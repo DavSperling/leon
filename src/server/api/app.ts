@@ -22,6 +22,7 @@ import { readRoutes } from './read-routes';
 import { reminderRoutes } from './reminder-routes';
 import type { ApiEnv } from './require-api-token';
 import { sessionRoutes } from './session-routes';
+import { createTrelloRoutes } from './trello-routes';
 
 export const app = new Hono<ApiEnv>().basePath('/api');
 
@@ -58,5 +59,7 @@ app.route('/linear', linearRoutes);
 app.route('/notion', notionRoutes);
 // Les alertes de Fathom : publiques, le jeton de leur adresse en fait foi.
 app.route('/fathom', fathomRoutes);
+// Les alertes de Trello : publiques, la signature de chacune en fait foi.
+app.route('/trello', createTrelloRoutes());
 app.notFound((c) => c.json({ error: 'Introuvable' }, 404));
 app.onError(handleApiError);

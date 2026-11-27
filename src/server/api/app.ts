@@ -10,6 +10,7 @@ import { briefingRoutes } from './briefing-routes';
 import { computerRoutes } from './computer-routes';
 import { contextRoutes } from './context-routes';
 import { faitsRoutes } from './faits-routes';
+import { fathomRoutes } from './fathom-routes';
 import { ingestRoutes } from './ingest-routes';
 import { linearRoutes } from './linear-routes';
 import { mcpRoutes } from './mcp-routes';
@@ -55,5 +56,7 @@ app.route('/microsoft', microsoftRoutes);
 app.route('/linear', linearRoutes);
 // Les alertes de Notion : publiques, la signature de chacune (X-Notion-Signature) en fait foi.
 app.route('/notion', notionRoutes);
+// Les alertes de Fathom : publiques, le jeton de leur adresse en fait foi.
+app.route('/fathom', fathomRoutes);
 app.notFound((c) => c.json({ error: 'Introuvable' }, 404));
 app.onError(handleApiError);

@@ -36,6 +36,9 @@ const PUBLIC = [
   // du corps avec LEON_NOTION_WEBHOOK_TOKEN, les fait compter (401 sinon), et elles ne font que rendre des connexions
   // dues. La demande de vérification d'un abonnement n'est que journalisée. Ses cas : notion-routes.db.test.ts.
   /^\/api\/notion\/webhooks$/,
+  // Les alertes de Fathom (fathom/webhook.ts) : seul le jeton de leur adresse, comparé en base à son empreinte, les
+  // fait compter, et elles ne font que rendre une connexion due. Leurs cas sont dans fathom-routes.db.test.ts.
+  /^\/api\/fathom\/webhooks\/:jeton$/,
 ];
 
 const isPublic = (path: string) => PUBLIC.some((pattern) => pattern.test(path));

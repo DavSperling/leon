@@ -17,7 +17,13 @@ import { setNotesRefused } from '@/server/auth/members';
 import { resolveTenantContext } from '@/server/auth/tenant-context';
 import { getViewerProfile } from '@/server/auth/viewer';
 import { logError } from '@/server/log';
-import { type ApiEnv, BEARER, requireApiToken, unauthorized } from './require-api-token';
+import {
+  type ApiEnv,
+  apiTokenGuard,
+  BEARER,
+  requireApiToken,
+  unauthorized,
+} from './require-api-token';
 
 // K5 et K6 du plan « CLI sans clone » : la CLI enregistre le jeton qu'elle a tiré en échangeant le code signé que la
 // page d'autorisation (S03) lui a rendu ; un jeton se révoque lui-même.
@@ -75,6 +81,7 @@ export const computerRoutes = new Hono<ComputerEnv>()
           ctx,
           `${COMPUTER_TOKEN_PREFIX}${ordinateur}`,
           c.var.token,
+          'ordinateur',
         );
       } catch {
         // L'erreur d'insertion porte dans son message l'empreinte, l'indice et le nom : on ne la journalise pas.
@@ -105,9 +112,9 @@ export const computerRoutes = new Hono<ComputerEnv>()
       );
     },
   )
-  // `leon logout` : le jeton qui fait la requête, et lui seul. Déjà révoqué entre-temps (deux appels à la fois) :
-  // le but est atteint, 204 quand même.
-  .delete('/jeton', requireApiToken, async (c) => {
+  // `leon logout`, ou « Se déconnecter » de l'extension (X6) : le jeton qui fait la requête, et lui seul. Déjà révoqué
+  // entre-temps (deux appels à la fois) : le but est atteint, 204 quand même.
+  .delete('/jeton', apiTokenGuard({ extension: true }), async (c) => {
     await revokeApiToken(c.var.ctx, c.var.tokenId);
     return c.body(null, 204);
   })

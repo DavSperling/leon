@@ -2,7 +2,8 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { API_PATHS, ViewerProfileSchema } from '@/capture/api-contract';
 import { INGEST_BODY_MAX_BYTES, IngestResultSchema } from '@/capture/turn';
-import { createApiToken } from '@/server/auth/api-tokens';
+import { createApiToken, generateApiToken, registerApiToken } from '@/server/auth/api-tokens';
+import type { TenantContext } from '@/server/auth/tenant-context';
 import { sources, turns } from '@/server/db/schema/memory';
 import { withTenant } from '@/server/db/with-tenant';
 import { enqueuePipelineStep } from '@/server/pipeline/queue';
@@ -213,6 +214,55 @@ describe('POST /api/v1/ingest', () => {
       });
       expect(response.status, kind).toBe(202);
     }
+  });
+
+  // X6 du plan de l'extension : un jeton `extension` n'écrit que des conversations ChatGPT et claude.ai.
+  describe('avec un jeton extension', () => {
+    async function extensionToken(ctx: TenantContext): Promise<string> {
+      const token = generateApiToken();
+      if (!(await registerApiToken(ctx, 'Extension', token, 'extension')))
+        throw new Error('jeton extension non enregistré');
+      return token;
+    }
+
+    it.each(['chatgpt', 'claude_ai'])('répond 202 à la source %s', async (kind) => {
+      const { paul } = await setup();
+      const token = await extensionToken(paul);
+      const body = { ...validBody(), source: { ...validBody().source, kind } };
+
+      const response = await apiRequest(API_PATHS.ingest, { token, body });
+
+      expect(response.status).toBe(202);
+      expect(IngestResultSchema.parse(await response.json())).toMatchObject({ inserted: 1 });
+    });
+
+    it.each(['claude_code', 'codex', 'cursor', 'antigravity'])(
+      'répond 403 à la source %s, sans rien écrire',
+      async (kind) => {
+        const { paul } = await setup();
+        const token = await extensionToken(paul);
+        const body = { ...validBody(), source: { ...validBody().source, kind } };
+
+        const response = await apiRequest(API_PATHS.ingest, { token, body });
+
+        expect(response.status).toBe(403);
+        expect(await response.json()).toEqual({ error: 'Source kind not allowed for this token' });
+        expect(await withTenant(paul, (tx) => tx.select({ id: sources.id }).from(sources))).toEqual(
+          [],
+        );
+        expect(enqueuePipelineStep).not.toHaveBeenCalled();
+      },
+    );
+
+    // Les sortes d'avant gardent leurs droits : un ordinateur envoie toujours ses sessions de code.
+    it('laisse un jeton d’ordinateur envoyer une session de code', async () => {
+      const { paul } = await setup();
+      const token = generateApiToken();
+      await registerApiToken(paul, 'Ordinateur : MacBook', token, 'ordinateur');
+      const body = { ...validBody(), source: { ...validBody().source, kind: 'claude_code' } };
+
+      expect((await apiRequest(API_PATHS.ingest, { token, body })).status).toBe(202);
+    });
   });
 
   it('répond 400 à un corps vide', async () => {

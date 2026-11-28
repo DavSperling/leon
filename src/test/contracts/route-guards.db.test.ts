@@ -28,6 +28,10 @@ import { createTestTenant } from '@/test/fixtures';
 // Les notifications de Microsoft Graph (POST /api/microsoft/notifications) arrivent sans jeton ni session : seul le
 // clientState de chacune, comparé en base à l'empreinte de son abonnement, la fait compter, et elle ne fait que rendre
 // une connexion due. Ses cas sont dans microsoft-routes.db.test.ts.
+//
+// Les alertes de Gmail (POST /api/google/notifications) arrivent de Google Cloud Pub/Sub, sans jeton ni session : seul
+// le secret au bout de l'adresse de l'abonnement (LEON_GMAIL_PUSH_TOKEN) les fait compter, et elles ne font que rendre
+// dues les connexions Gmail d'une adresse. Ses cas sont dans google-routes.db.test.ts.
 const PUBLIC = [
   /^\/api\/health$/,
   /^\/api\/auth\//,
@@ -43,6 +47,7 @@ const PUBLIC = [
   // fait compter, et elles ne font que rendre une connexion due. Leurs cas sont dans fathom-routes.db.test.ts.
   /^\/api\/fathom\/webhooks\/:jeton$/,
   /^\/api\/trello\/webhooks\/:token$/, // les alertes de Trello : la signature de chacune en fait foi
+  /^\/api\/google\/notifications$/,
 ];
 
 const isPublic = (path: string) => PUBLIC.some((pattern) => pattern.test(path));

@@ -81,9 +81,11 @@ const SECTIONS: LegalSection[] = [
             basic settings such as filters, signature and vacation reply. Leon does not ask to
             manage forwarding or who can access your mailbox. Today, Leon reads your email messages
             and their details, such as sender, recipients, subject and date, and skips your drafts.
-            If you turn on a Leon agent, it also writes reply drafts in your mailbox, sends one only
-            when you click Send, moves an email to your Gmail trash only when you click Delete, and
-            otherwise deletes only drafts it wrote.
+            Google alerts Leon as soon as an email arrives in your inbox, so that Leon imports it
+            right away; these alerts contain no content, only your email address. If you turn on a
+            Leon agent, it also writes reply drafts in your mailbox, sends one only when you click
+            Send, moves an email to your Gmail trash only when you click Delete, and otherwise
+            deletes only drafts it wrote.
           </li>
           <li>
             <strong>Google Drive:</strong> see, create, edit, share and delete your files. Today,
@@ -429,7 +431,7 @@ export default function Page() {
   return (
     <LegalPage
       title="Privacy Policy"
-      lead="How Leon collects, uses and protects your data, including the data you connect from Google and Microsoft. Last updated November 27, 2026."
+      lead="How Leon collects, uses and protects your data, including the data you connect from Google and Microsoft. Last updated November 28, 2026."
       sections={SECTIONS}
     />
   );

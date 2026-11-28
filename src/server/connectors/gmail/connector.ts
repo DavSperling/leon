@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { logError } from '@/server/log';
 import { type GoogleConfig, GoogleConfigSchema, googleHttp, googleOAuth } from '../google';
 import { ConnectorHttpError } from '../http';
 import type { Connector, SyncPage } from '../types';
@@ -22,6 +23,12 @@ import { threadsOf } from './map';
 // pour reprendre au même endroit après la limite d'un passage. Quand la liste est vide, un passage coûte
 // un seul crédit.
 //
+// Les alertes (google-routes.ts) : après une relève complète, une fois par jour, Leon redemande à Gmail de prévenir
+// son sujet Pub/Sub (LEON_GMAIL_TOPIC) de chaque mail reçu ; l'alerte rend la connexion due tout de suite. Seulement
+// par notre appli : Pipedream passe par la sienne. Un refus est journalisé et redemandé le lendemain ; la relève du
+// quart d'heure reste le filet. Une connexion retirée n'arrête pas la surveillance : elle s'éteint en sept jours, et
+// ses alertes ne trouvent plus de connexion.
+//
 // Non vérifié : que `after:` et `before:` en secondes depuis 1970 suivent la date de réception exacte
 // (la marge d'une heure couvre un écart) ; qu'un nextPageToken reste valable entre deux passages (s'il
 // est refusé, la fenêtre repart de zéro) ; le lien vers le fil (premier compte Google du navigateur).
@@ -29,6 +36,7 @@ import { threadsOf } from './map';
 // Les promotions, les réseaux sociaux, les brouillons et les discussions Chat ne disent rien de l'équipe.
 const FILTER = '-in:chats -in:drafts -category:promotions -category:social';
 const OVERLAP_S = 3600;
+const DAY_S = 86_400;
 
 const CursorSchema = z.object({
   done: z.number().int(), // secondes : la fenêtre précédente s'arrêtait là
@@ -39,6 +47,7 @@ const CursorSchema = z.object({
       skip: z.number().int().min(0), // messages déjà lus dans cette page
     })
     .nullable(),
+  watched: z.number().int().optional(), // secondes : la dernière demande d'alertes à Gmail
 });
 type Cursor = z.infer<typeof CursorSchema>;
 
@@ -54,6 +63,25 @@ function readCursor(text: string | null, since: Date): Cursor {
   } catch {
     return fresh;
   }
+}
+
+// Rend l'instant de la demande d'alertes à garder : la précédente si elle a moins d'un jour, ou s'il n'y a rien à
+// demander (pas de sujet, ou une connexion par Pipedream).
+async function watchInbox(
+  client: ReturnType<typeof gmailClient>,
+  config: GoogleConfig,
+  watched: number | undefined,
+): Promise<number | undefined> {
+  const topic = process.env.LEON_GMAIL_TOPIC;
+  const now = seconds(new Date());
+  if (!topic || config.authMode !== 'oauth') return watched;
+  if (watched !== undefined && now - watched < DAY_S) return watched;
+  try {
+    await client.watch(topic);
+  } catch (error) {
+    logError('gmail.watch_failed', error);
+  }
+  return now;
 }
 
 export const gmailConnector: Connector<GoogleConfig> = {
@@ -75,7 +103,7 @@ export const gmailConnector: Connector<GoogleConfig> = {
 
   async *sync(config, { cursor, since }, http): AsyncGenerator<SyncPage> {
     const client = gmailClient(googleHttp(config, http));
-    const { done, window: kept } = readCursor(cursor, since);
+    const { done, window: kept, watched } = readCursor(cursor, since);
     let window = kept ?? { before: seconds(new Date()), pageToken: null, skip: 0 };
     const q = `after:${done - OVERLAP_S} before:${window.before} ${FILTER}`;
     const save = (next: Cursor) => JSON.stringify(next);
@@ -98,12 +126,13 @@ export const gmailConnector: Connector<GoogleConfig> = {
         const slice = ids.slice(start, start + BATCH_SIZE);
         const items = threadsOf(await client.messages(slice));
         window = { ...window, skip: start + slice.length };
-        yield { items, cursor: save({ done, window }) };
+        yield { items, cursor: save({ done, window, watched }) };
       }
       if (!page.nextPageToken) break;
       window = { before: window.before, pageToken: page.nextPageToken, skip: 0 };
     }
     // Fenêtre lue jusqu'au bout : la suivante partira de son ouverture.
-    yield { items: [], cursor: save({ done: window.before, window: null }) };
+    const next = await watchInbox(client, config, watched);
+    yield { items: [], cursor: save({ done: window.before, window: null, watched: next }) };
   },
 };

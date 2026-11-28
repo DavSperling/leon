@@ -11,6 +11,7 @@ import { computerRoutes } from './computer-routes';
 import { contextRoutes } from './context-routes';
 import { faitsRoutes } from './faits-routes';
 import { fathomRoutes } from './fathom-routes';
+import { googleRoutes } from './google-routes';
 import { ingestRoutes } from './ingest-routes';
 import { linearRoutes } from './linear-routes';
 import { mcpRoutes } from './mcp-routes';
@@ -64,5 +65,7 @@ app.route('/fathom', fathomRoutes);
 app.route('/trello', createTrelloRoutes());
 // Les alertes de WhatsApp : publiques, la signature de chacune (X-Hub-Signature-256) en fait foi.
 app.route('/whatsapp', whatsappRoutes);
+// Les alertes de Gmail, par Google Cloud Pub/Sub : publiques, le secret au bout de l'adresse en fait foi.
+app.route('/google', googleRoutes);
 app.notFound((c) => c.json({ error: 'Introuvable' }, 404));
 app.onError(handleApiError);

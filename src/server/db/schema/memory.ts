@@ -159,6 +159,43 @@ export const lecons = pgTable('lecons', {
   acl: acl(),
 });
 
+// Les propositions du rêve (0105-propositions-memoire.sql, C15 du plan de la mémoire à disposition, T59) : privées à
+// leur personne (acl = [user_id], contrôlé par la base). Seul deleteAccount supprime des lignes ; l'app ne met à jour
+// que decision, decide_le et lecon_id.
+export const propositionsMemoire = pgTable('propositions_memoire', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: tenantId(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  projet: text('projet'),
+  regle: text('regle', {
+    enum: [
+      'echec_repete',
+      'fil_dormant',
+      'lecon_sans_preuve',
+      'notes_recurrentes',
+      'echec_disparu',
+      'reprise_repetee',
+    ],
+  }).notNull(),
+  cle: text('cle').notNull(),
+  action: text('action', { enum: ['ajouter', 'retirer', 'clore'] }).notNull(),
+  // Clés étrangères composées (tenant_id, lecon_id) et (tenant_id, fil_id) en SQL, on delete cascade.
+  leconId: uuid('lecon_id'),
+  filId: uuid('fil_id'),
+  versionCible: integer('version_cible'),
+  texte: text('texte').notNull(),
+  preuves: uuid('preuves').array().notNull(),
+  tours: uuid('tours').array().notNull().default(sql`'{}'::uuid[]`),
+  sessionsTouchees: integer('sessions_touchees'),
+  sessionsPeriode: integer('sessions_periode'),
+  creeLe: timestamp('cree_le', { withTimezone: true }).notNull().defaultNow(),
+  decision: text('decision', { enum: ['acceptee', 'rejetee', 'depassee'] }),
+  decideLe: timestamp('decide_le', { withTimezone: true }),
+  acl: acl(),
+});
+
 // Les fils déjà cités par le rappel dans une session (0065, T48) : jamais le message. Purgés après 24 h.
 export const rappelsCites = pgTable(
   'rappels_cites',

@@ -94,6 +94,8 @@ const COMPOSITE_KEYS = [
   'passages.source_id → sources',
   'passages.turn_id → turns',
   'passages_a_vectoriser.passage_id → passages',
+  'propositions_memoire.fil_id → sources',
+  'propositions_memoire.lecon_id → lecons',
   'rappels_cites.fil_id → sources',
   'read_log.lecon_id → lecons',
   'read_log.source_id → sources',

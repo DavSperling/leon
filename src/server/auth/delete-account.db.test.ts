@@ -285,6 +285,16 @@ describe('deleteAccount', () => {
               ($1, $5, $6, 1, 'Fil de Bob.', 'serveur', 'rangement', array[$5::uuid])`,
       [tenantId, alice.userId, aliceThread, privateSource.sourceId, bob.userId, bobThread],
     );
+    // Et les propositions du rêve (0105), tirées de sa mémoire, la décidée comprise, pas celle de Bob.
+    await adminPool.query(
+      `insert into propositions_memoire (tenant_id, user_id, regle, cle, action, fil_id, texte, preuves, decision, acl)
+       values ($1, $2, 'echec_repete', 'commande:pnpm test', 'ajouter', null, 'Relancer.', array[$4::uuid], null,
+               array[$2::uuid]),
+              ($1, $2, 'fil_dormant', 'fil:2026-11-01', 'clore', $5, '', array[$4::uuid], 'rejetee', array[$2::uuid]),
+              ($1, $3, 'echec_repete', 'commande:pnpm test', 'ajouter', null, 'Relancer.', array[$4::uuid], null,
+               array[$3::uuid])`,
+      [tenantId, alice.userId, bob.userId, privateSource.sourceId, sharedSource.sourceId],
+    );
     const email = await emailOf(alice);
     expect(await loginTraces(alice.userId)).toEqual({
       accounts: 1,
@@ -388,6 +398,11 @@ describe('deleteAccount', () => {
       [tenantId],
     );
     expect(versions).toEqual([{ owner_user_id: bob.userId }]);
+    const { rows: proposals } = await adminPool.query(
+      'select user_id from propositions_memoire where tenant_id = $1',
+      [tenantId],
+    );
+    expect(proposals).toEqual([{ user_id: bob.userId }]);
     expect(
       (await adminDb.select().from(connections).where(eq(connections.id, bobConnectionId))).length,
     ).toBe(1);

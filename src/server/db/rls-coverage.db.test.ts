@@ -29,6 +29,7 @@ const DELETE_ALLOWED = [
   'depots_equipe', // l'administrateur décoche un dépôt d'équipe ; un membre ordinaire ne peut pas (0047)
   'versions_memoire', // seule deleteAccount les efface, avec le reste de la personne (0052)
   'lecons', // seule deleteAccount les efface, avec le reste de la personne (0066)
+  'propositions_memoire', // seule deleteAccount les efface, avec le reste de la personne (0105)
   'lignes_fiche', // seule deleteAccount les efface, avec le reste de la personne (0076)
   'reponses_agent', // seule deleteAccount les efface, avec le reste de la personne (0078)
   'brouillons', // seule deleteAccount les efface, avec le reste de la personne (0080)

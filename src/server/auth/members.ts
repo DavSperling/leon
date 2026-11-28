@@ -169,6 +169,28 @@ export async function setNotesRefused(ctx: TenantContext, refused: boolean): Pro
   return rows.length > 0;
 }
 
+// L'interrupteur du rêve (D39, C15 du plan de la mémoire à disposition) : "reveCoupeLe", sur la seule ligne du lecteur,
+// comme le réglage `noter`. Daté, le rêve est coupé ; nul, il est allumé. Rend la date, null si le rêve est allumé ou si
+// le lecteur n'est plus membre.
+export async function dreamOffAt(ctx: TenantContext): Promise<Date | null> {
+  const [row] = await db
+    .select({ at: members.reveCoupeLe })
+    .from(members)
+    .where(and(eq(members.userId, ctx.userId), eq(members.organizationId, ctx.tenantId)))
+    .limit(1);
+  return row?.at ?? null;
+}
+
+// `off` : true coupe le rêve, false le rallume. Vrai si la ligne du lecteur existe.
+export async function setDreamOff(ctx: TenantContext, off: boolean): Promise<boolean> {
+  const rows = await db
+    .update(members)
+    .set({ reveCoupeLe: off ? sql`now()` : null })
+    .where(and(eq(members.userId, ctx.userId), eq(members.organizationId, ctx.tenantId)))
+    .returning({ id: members.id });
+  return rows.length > 0;
+}
+
 // Le lien en clair n'est renvoyé qu'ici, une seule fois ; null si le lecteur n'est ni propriétaire ni administrateur,
 // ou si le manager choisi n'est pas un membre de son organisation. Il porte le poste de l'invité et son manager
 // (appliqués à son arrivée), et le nom saisi pour s'y retrouver (vide = nul).

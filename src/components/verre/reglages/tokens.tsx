@@ -1,6 +1,6 @@
 'use client';
 
-import { KeyRound, Laptop, MessageSquare } from 'lucide-react';
+import { KeyRound, Laptop, MessageSquare, Puzzle } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useActionState, useId, useState, useTransition } from 'react';
 import { createTokenAction, revokeTokenAction } from '@/app/(app)/settings/actions';
@@ -23,19 +23,26 @@ import { Glyph } from './reglages';
 // Ce que l'écran dessine : ni la révocation ni l'échéance du renouvellement, que la page a déjà jugées.
 export type Token = Omit<ApiTokenRow, 'revokedAt' | 'refreshExpiresAt'>;
 
-export const GLYPHS = { ordinateur: Laptop, assistant: MessageSquare, manuel: KeyRound } as const;
+export const GLYPHS = {
+  ordinateur: Laptop,
+  assistant: MessageSquare,
+  manuel: KeyRound,
+  extension: Puzzle,
+} as const;
 
 // Les mots de la révocation selon la sorte du jeton : le message de succès, et ce que la confirmation annonce.
 const REVOKE_WORDS = {
   manuel: ['tokenRevoked', 'revokeDescription'],
   ordinateur: ['computerRevoked', 'computerRevokeDescription'],
   assistant: ['assistantRevoked', 'assistantRevokeDescription'],
+  extension: ['extensionRevoked', 'extensionRevokeDescription'],
 } as const;
 // Ce que chaque sorte reçoit de Leon : la phrase du panneau.
 const NOTES = {
   manuel: 'tokenDescription',
   ordinateur: 'computersDescription',
   assistant: 'assistantsDescription',
+  extension: 'extensionsDescription',
 } as const;
 
 /** La légende d'une carte : l'hôte d'un assistant (l'indice de son jeton change à chaque renouvellement), l'indice d'un jeton. */
@@ -80,7 +87,7 @@ export function TokenFacts({ token: t }: { token: Token }) {
 }
 
 /**
- * Le panneau d'une chose connectée (un ordinateur, un assistant, un jeton) : ce qu'elle est, ce qu'elle reçoit, et
+ * Le panneau d'une chose connectée (un ordinateur, un assistant, une extension, un jeton) : ce qu'elle est, ce qu'elle reçoit, et
  * « Déconnecter » ou « Révoquer », confirmé sur place. La carte s'en va quand la page se relit.
  */
 export function TokenPanel({

@@ -293,6 +293,20 @@ describe('jeton extension', () => {
     expect(calls().join('\n')).not.toContain(token.slice(5));
   });
 
+  // W11 : « Déconnecter » sur la carte de Réglages (revokeTokenAction → revokeApiToken) coupe l'extension à l'appel suivant.
+  it('déconnecté dans Réglages, GET /me le refuse et la ligne est révoquée', async () => {
+    const paul = await signUp();
+    const token = await extensionToken(paul);
+    expect((await send('GET', API_PATHS.me, token)).status).toBe(200);
+
+    const [row] = await listApiTokens(paul);
+    expect(row).toMatchObject({ kind: 'extension', name: 'Extension', revokedAt: null });
+    expect(await revokeApiToken(paul, row?.id ?? '')).toBe(true);
+
+    expect((await send('GET', API_PATHS.me, token)).status).toBe(401);
+    expect((await listApiTokens(paul))[0]?.revokedAt).toBeInstanceOf(Date);
+  });
+
   it('se révoque lui-même par DELETE /jeton, puis GET /me le refuse', async () => {
     const token = await extensionToken(await signUp());
 

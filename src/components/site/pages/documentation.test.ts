@@ -235,6 +235,25 @@ describe('la page Documentation', () => {
     }
   });
 
+  // Le rêve : la page et le Markdown disent ses limites (3 h, ni modèle ni réseau, vos seules données, 3 et 10) et la panne
+  // « aucune suggestion », avec les chiffres du code.
+  it.each(LOCALES)('décrit le rêve et la panne « aucune suggestion » (%s)', (locale, messages) => {
+    const { read, problems } = messages.site.documentation;
+    const settings = messages.memory;
+    const markdown = documentationMarkdown({ locale, messages, ...GIVEN });
+
+    for (const text of [textOf(render(locale)), markdown]) {
+      expect(text).toContain(textOf(read.dream).slice(0, 40));
+      expect(text).toContain(textOf(problems.noProposals.title));
+    }
+    for (const part of [read.dream, problems.noProposals.text]) expect(part).toContain('14');
+    expect(read.dream).toMatch(/\b3\b.*\b10\b/s);
+    // le texte reprend les mots de la section des Réglages
+    expect(problems.noProposals.text).toContain(settings.dreamTitle);
+    expect(problems.noProposals.text).toContain(settings.dreamToggle);
+    expect(problems.noProposals.title).toContain(settings.noProposals);
+  });
+
   // Un renvoi (see “…”, voyez « … ») cite le titre exact d'une autre entrée, ou celui d'une section de la page.
   it.each(LOCALES)('ses renvois citent des titres qui existent (%s)', (locale, messages) => {
     const d = messages.site.documentation;

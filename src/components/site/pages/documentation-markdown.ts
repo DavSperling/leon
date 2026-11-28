@@ -99,6 +99,7 @@ export const PROBLEMS = [
       'noReasoning',
       'notYet',
       'githubNotRead',
+      'noProposals',
     ],
   },
   {
@@ -215,7 +216,7 @@ export function documentationMarkdown({
     read: [
       md('read.lead'),
       fence('sh', READ_COMMANDS),
-      list((['output', 'consent', 'external'] as const).map((k) => md(`read.${k}`))),
+      list((['output', 'consent', 'external', 'dream'] as const).map((k) => md(`read.${k}`))),
     ],
     updates: [
       md('updates.auto'),

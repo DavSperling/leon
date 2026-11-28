@@ -249,7 +249,7 @@ export function DocumentationPage({
                   {p('read.lead')}
                   <Block>{READ_COMMANDS}</Block>
                   <ul className={cn(LIST, 'list-disc')}>
-                    {(['output', 'consent', 'external'] as const).map((item) => (
+                    {(['output', 'consent', 'external', 'dream'] as const).map((item) => (
                       <li key={item}>{rich(`read.${item}`)}</li>
                     ))}
                   </ul>

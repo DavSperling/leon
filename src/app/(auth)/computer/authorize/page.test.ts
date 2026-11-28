@@ -159,7 +159,7 @@ describe('page d’autorisation', () => {
   });
 
   it('n’est pas indexée et ne sort pas en référent : l’adresse porte l’etat et l’empreinte', async () => {
-    expect(await generateMetadata()).toEqual({
+    expect(await generateMetadata({ searchParams: Promise.resolve(PARAMS) })).toEqual({
       title: fr.computer.authorize.title,
       referrer: 'same-origin', // pas 'no-referrer' : un formulaire natif partirait avec « Origin: null », que Next refuse
       robots: { index: false, follow: false },
@@ -365,7 +365,7 @@ describe('la variante extension', () => {
     expect(text).toContain(t.title);
     expect(text).toContain(
       nb(
-        "Autoriser l'extension Leon de ce navigateur à envoyer vos conversations claude.ai et ChatGPT à Leon, dans l'espace Acme, en tant que paul@exemple.test ?",
+        'Autoriser l’extension Leon de ce navigateur à envoyer vos conversations claude.ai et ChatGPT à Leon, dans l’espace Acme, en tant que paul@exemple.test ?',
       ),
     );
     expect(text).toContain(nb(t.warning));
@@ -378,6 +378,21 @@ describe('la variante extension', () => {
       ['decision', 'cancel', 'Annuler'],
     ]);
   });
+
+  // Le titre de la fenêtre (launchWebAuthFlow, l'onglet) dit la même chose que la page, même sur un lien qui ne vaut rien.
+  it.each([
+    ['un lien valide', EXTENSION],
+    ['un lien qui ne vaut rien', { extension: 'a'.repeat(32) }],
+  ])(
+    '%s : le titre de la fenêtre est celui de l’extension, ni indexé ni en référent',
+    async (_name, params) => {
+      expect(await generateMetadata({ searchParams: Promise.resolve(params) })).toEqual({
+        title: t.title,
+        referrer: 'same-origin',
+        robots: { index: false, follow: false },
+      });
+    },
+  );
 
   it('envoie à l’action l’identifiant, l’etat et l’empreinte, rien d’autre', async () => {
     const page = await render({ ...EXTENSION, extension: EXTENSION_IDS.firefox.dev });
@@ -448,12 +463,12 @@ describe('la variante extension', () => {
     [
       'fr',
       fr,
-      "Autoriser l'extension Leon de ce navigateur à envoyer vos conversations claude.ai et ChatGPT à Leon, dans l'espace Acme, en tant que paul@exemple.test ?",
+      'Autoriser l’extension Leon de ce navigateur à envoyer vos conversations claude.ai et ChatGPT à Leon, dans l’espace Acme, en tant que paul@exemple.test ?',
     ],
     [
       'en',
       en,
-      'Allow the Leon extension in this browser to send your claude.ai and ChatGPT conversations to Leon, in the space Acme, as paul@exemple.test?',
+      'Authorize the Leon extension in this browser to send your claude.ai and ChatGPT conversations to Leon, in the Acme workspace, as paul@exemple.test?',
     ],
   ] as const)(
     'la question se lit en %s, avec l’espace et l’e-mail',
@@ -470,18 +485,18 @@ describe('la variante extension', () => {
 
   it('l’avertissement nomme les deux gestes : accepter l’écran de Leon, cliquer Se connecter', () => {
     expect(fr.computer.authorize.extension.warning).toBe(
-      "Si vous ne venez pas d'accepter l'écran de Leon ou de cliquer Se connecter dans l'extension Leon, annulez.",
+      'Si vous ne venez pas d’accepter l’écran de Leon ou de cliquer Se connecter dans l’extension Leon, annulez.',
     );
     expect(en.computer.authorize.extension.warning).toBe(
-      'If you did not just accept the Leon screen or click Sign in in the Leon extension, cancel.',
+      'If you didn’t just accept the Leon screen or click Sign in in the Leon extension, cancel.',
     );
   });
 
   it('les autres textes de la variante, en anglais et en français', () => {
     expect(fr.computer.authorize.extension).toMatchObject({
-      title: "Connecter l'extension",
+      title: 'Connecter l’extension',
       invalidText:
-        "Ce lien de connexion n'est plus valable. Retournez dans l'extension Leon et cliquez de nouveau sur Se connecter.",
+        'Ce lien de connexion n’est plus valable. Retournez dans l’extension Leon et cliquez de nouveau sur Se connecter.',
     });
     expect(en.computer.authorize.extension).toMatchObject({
       title: 'Connect the extension',

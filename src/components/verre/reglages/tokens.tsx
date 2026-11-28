@@ -133,7 +133,8 @@ export function TokenPanel({
               title: tr(computer ? 'disconnectNamed' : 'revokeNamed', { name: t.name }),
               text: tr(descriptionKey),
               yes: tr(computer ? 'disconnect' : 'revoke'),
-              no: tr('keep'),
+              // « La garder » : une extension est féminine, les autres sortes non.
+              no: tr(t.kind === 'extension' ? 'keepExtension' : 'keep'),
               busy: pending,
               busyLabel: tr(computer ? 'disconnecting' : 'revoking'),
               onYes: revoke,

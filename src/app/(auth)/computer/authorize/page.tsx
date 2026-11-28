@@ -11,17 +11,26 @@ import { getSession, getUserContext } from '@/server/auth/session';
 import { getViewerProfile } from '@/server/auth/viewer';
 import { authorizeComputerAction } from './actions';
 
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
 // L'adresse porte l'etat et l'empreinte : elle ne part dans aucun en-tête Referer vers un autre site et la page n'est pas
 // indexée. « same-origin » et non « no-referrer » : un formulaire natif (avant l'hydratation, ou sans JavaScript) partirait
 // avec « Origin: null », que Next refuse.
-// shortcut: la variante de l'extension garde le titre de fenêtre de l'ordinateur, à lever dès qu'on peut changer
-// l'appel de generateMetadata dans page.test.ts (lire `extension` ici demande searchParams, que Next veut obligatoire).
-export async function generateMetadata(): Promise<Metadata> {
+// Le titre de la fenêtre suit la même règle que le texte d'un lien non valide : tout lien qui porte `extension` est la
+// variante.
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}): Promise<Metadata> {
   const t = await getTranslations('computer.authorize');
-  return { title: t('title'), referrer: 'same-origin', robots: { index: false, follow: false } };
+  const raw = await searchParams;
+  return {
+    title: t(raw.extension !== undefined ? 'extension.title' : 'title'),
+    referrer: 'same-origin',
+    robots: { index: false, follow: false },
+  };
 }
-
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 // Les lignes du texte de chaque case, celles du terminal (LECTURE_LINES, RAPPEL_LINES, testés mot pour mot).
 const USAGE_LINES = ['p1', 'p2', 'p3'] as const;

@@ -1008,6 +1008,7 @@
     "manage": "Gérer",
     "setUp": "Configurer",
     "keep": "Le garder",
+    "keepExtension": "La garder",
     "connectedTitle": "Connectés",
     "addTitle": "Ajouter",
     "nothingConnected": "Rien de connecté pour l’instant",
@@ -2438,10 +2439,10 @@
       "invalidTitle": "Lien non valide",
       "invalidText": "Ce lien d’autorisation est incomplet ou mal formé. Relancez leon login dans votre terminal.",
       "extension": {
-        "title": "Connecter l'extension",
-        "question": "Autoriser l'extension Leon de ce navigateur à envoyer vos conversations claude.ai et ChatGPT à Leon, dans l'espace {space}, en tant que {email} ?",
-        "warning": "Si vous ne venez pas d'accepter l'écran de Leon ou de cliquer Se connecter dans l'extension Leon, annulez.",
-        "invalidText": "Ce lien de connexion n'est plus valable. Retournez dans l'extension Leon et cliquez de nouveau sur Se connecter."
+        "title": "Connecter l’extension",
+        "question": "Autoriser l’extension Leon de ce navigateur à envoyer vos conversations claude.ai et ChatGPT à Leon, dans l’espace {space}, en tant que {email} ?",
+        "warning": "Si vous ne venez pas d’accepter l’écran de Leon ou de cliquer Se connecter dans l’extension Leon, annulez.",
+        "invalidText": "Ce lien de connexion n’est plus valable. Retournez dans l’extension Leon et cliquez de nouveau sur Se connecter."
       }
     },
     "connected": {

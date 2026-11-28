@@ -99,10 +99,11 @@ export const EXTENSION_IDS: Record<ExtensionBrowser, { store: string | null; dev
   firefox: { store: null, dev: 'leon-dev@leonmemory.com' },
 };
 
-// En production, ceux des magasins seulement, une fois remplis : une extension de développement s'installe sans
-// magasin, n'importe qui peut en charger une avec la même clé ou le même gecko.id. Ailleurs, tous ceux qui sont remplis.
+// Ceux des magasins partout, une fois remplis. Ceux de développement seulement là où NODE_ENV dit « development » ou
+// « test » : une extension de développement s'installe sans magasin, n'importe qui peut en charger une avec la même
+// clé ou le même gecko.id, et un NODE_ENV absent ou mal écrit en ligne ne doit pas les ouvrir.
 export function acceptedExtensionIds({
-  production = env.NODE_ENV === 'production',
+  production = env.NODE_ENV !== 'development' && env.NODE_ENV !== 'test',
   ids = EXTENSION_IDS,
 } = {}): ExtensionTarget[] {
   return (['chrome', 'firefox'] as const).flatMap((browser) =>

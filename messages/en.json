@@ -1008,6 +1008,7 @@
     "manage": "Manage",
     "setUp": "Set up",
     "keep": "Keep it",
+    "keepExtension": "Keep it",
     "connectedTitle": "Connected",
     "addTitle": "Add",
     "nothingConnected": "Nothing connected yet",
@@ -2439,8 +2440,8 @@
       "invalidText": "This authorization link is incomplete or malformed. Run leon login again in your terminal.",
       "extension": {
         "title": "Connect the extension",
-        "question": "Allow the Leon extension in this browser to send your claude.ai and ChatGPT conversations to Leon, in the space {space}, as {email}?",
-        "warning": "If you did not just accept the Leon screen or click Sign in in the Leon extension, cancel.",
+        "question": "Authorize the Leon extension in this browser to send your claude.ai and ChatGPT conversations to Leon, in the {space} workspace, as {email}?",
+        "warning": "If you didn’t just accept the Leon screen or click Sign in in the Leon extension, cancel.",
         "invalidText": "This sign-in link is no longer valid. Go back to the Leon extension and click Sign in again."
       }
     },

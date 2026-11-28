@@ -310,14 +310,25 @@ describe('la variante extension (X1)', () => {
     expect(parseAuthorizeParams({ ...RAW, port: null, usages: null })).toEqual(CHROME_PARAMS);
   });
 
-  it('en production, les identifiants de développement sont refusés (X2)', () => {
-    env.NODE_ENV = 'production';
+  // Un NODE_ENV absent ou mal écrit en ligne ne doit pas ouvrir les identifiants de développement.
+  it.each(['production', 'Production', 'staging', undefined])(
+    'avec NODE_ENV = %s, les identifiants de développement sont refusés (X2)',
+    (value) => {
+      env.NODE_ENV = value;
 
-    expect(parseAuthorizeParams(RAW)).toBeNull();
-    expect(parseAuthorizeParams({ ...RAW, extension: FIREFOX })).toBeNull();
-    expect(pathAfterSignIn(`/computer/authorize?${new URLSearchParams(RAW)}`)).toBe('/');
-    // Le flux de la CLI ne change pas.
-    expect(parseAuthorizeParams(GOOD)).toEqual(PARAMS);
+      expect(parseAuthorizeParams(RAW)).toBeNull();
+      expect(parseAuthorizeParams({ ...RAW, extension: FIREFOX })).toBeNull();
+      expect(pathAfterSignIn(`/computer/authorize?${new URLSearchParams(RAW)}`)).toBe('/');
+      // Le flux de la CLI ne change pas.
+      expect(parseAuthorizeParams(GOOD)).toEqual(PARAMS);
+    },
+  );
+
+  it.each(['development', 'test'])('avec NODE_ENV = %s, ils sont acceptés', (value) => {
+    env.NODE_ENV = value;
+
+    expect(parseAuthorizeParams(RAW)).toEqual(CHROME_PARAMS);
+    expect(parseAuthorizeParams({ ...RAW, extension: FIREFOX })).toEqual(FIREFOX_PARAMS);
   });
 
   it('authorizeQuery et authorizePath rebâtissent l’adresse de la variante, gecko.id encodé', () => {

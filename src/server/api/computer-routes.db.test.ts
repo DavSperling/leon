@@ -582,14 +582,17 @@ describe('POST /api/v1/ordinateurs : l’échange de l’extension (X5)', () => 
     }
   });
 
-  it('un code d’ordinateur donne toujours une ligne ordinateur, même nommée Extension', async () => {
+  // « extension » en minuscules : le nom exact que l'extension envoie, et celui d'un Mac nommé ainsi.
+  it('un code d’ordinateur donne toujours une ligne ordinateur, même nommée Extension ou extension', async () => {
     const { paul } = await setup();
-    const token = generateApiToken();
+    for (const nom of ['Extension', 'extension']) {
+      const token = generateApiToken();
 
-    expect((await exchange(token, codeFor(token, paul), 'Extension')).status).toBe(201);
-    expect(await rowsOf(token)).toMatchObject([
-      { name: 'Ordinateur : Extension', kind: 'ordinateur' },
-    ]);
+      expect((await exchange(token, codeFor(token, paul), nom)).status).toBe(201);
+      expect(await rowsOf(token)).toMatchObject([
+        { name: `Ordinateur : ${nom}`, kind: 'ordinateur' },
+      ]);
+    }
   });
 
   it('la sorte ne vient jamais du corps : un champ de plus rend 400, aucune ligne', async () => {

@@ -194,7 +194,8 @@ describe('page de Réglages : jetons, ordinateurs et assistants connectés', () 
   });
 
   // W11 : le jeton tiré par « Se connecter » de l'extension (nommé « Extension » par l'échange) a sa propre liste, sous
-  // le nom traduit de sa sorte ; deux navigateurs se distinguent par l'indice, que la carte montre.
+  // le titre traduit du panneau de la tuile (`extensionTitle`) ; deux navigateurs se distinguent par l'indice, que la
+  // carte montre.
   it('range un jeton extension dans sa propre liste, sous le nom traduit, ni parmi les ordinateurs ni parmi les jetons', async () => {
     const shown = await integrations([
       token('e1', 'Extension', 'extension'),

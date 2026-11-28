@@ -1029,6 +1029,7 @@
     "connectedLabelExtension": "Connectée le",
     "lastUsed": "Dernière utilisation",
     "neverUsedFact": "Jamais utilisé",
+    "neverUsedFactExtension": "Jamais utilisée",
     "addressLabel": "Adresse",
     "disconnect": "Déconnecter",
     "disconnectNamed": "Déconnecter « {name} » ?",

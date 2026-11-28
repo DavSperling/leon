@@ -14,7 +14,8 @@ vi.mock('@/app/(app)/settings/actions', () => ({
   createTokenAction: vi.fn(),
 }));
 
-// Une extension branchée par « Se connecter » : la page lui a déjà donné le nom traduit de sa sorte (W11).
+// Une extension branchée par « Se connecter » : la page lui a déjà donné le titre traduit du panneau de la tuile,
+// `extensionTitle` (W11).
 const CHROME: Token = {
   id: 'e1',
   name: 'Browser extension',
@@ -80,13 +81,16 @@ describe('IntegrationsSettings, avec une extension branchée', () => {
     const facts = wrap(createElement(TokenFacts, { token: CHROME }));
     expect(facts).toContain('>Connected<');
     expect(facts).toContain('>Last used<');
+    // une extension est féminine ; un ordinateur garde « Connecté le » et « Jamais utilisé »
     const french = wrap(createElement(TokenFacts, { token: ZEN }), 'fr');
-    expect(french).toContain('Jamais utilisé');
-    // une extension est féminine ; un ordinateur garde « Connecté le »
     expect(french).toContain('>Connectée le<');
-    expect(
-      wrap(createElement(TokenFacts, { token: { ...ZEN, kind: 'ordinateur' } }), 'fr'),
-    ).toContain('>Connecté le<');
+    expect(french).toContain('>Jamais utilisée<');
+    const computer = wrap(
+      createElement(TokenFacts, { token: { ...ZEN, kind: 'ordinateur' } }),
+      'fr',
+    );
+    expect(computer).toContain('>Connecté le<');
+    expect(computer).toContain('>Jamais utilisé<');
   });
 });
 

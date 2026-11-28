@@ -44,12 +44,13 @@ const NOTES = {
   assistant: 'assistantsDescription',
   extension: 'extensionsDescription',
 } as const;
-// La date du panneau. « Connectée le » : une extension est féminine, comme pour « La garder ».
-const DATE_LABELS = {
-  manuel: 'createdLabel',
-  ordinateur: 'connectedLabel',
-  assistant: 'connectedLabel',
-  extension: 'connectedLabelExtension',
+// Les mots du panneau qui s'accordent : le libellé de la date, et « jamais utilisé ». Une extension est féminine
+// (« Connectée le », « Jamais utilisée »), comme pour « La garder ».
+const FACT_WORDS = {
+  manuel: ['createdLabel', 'neverUsedFact'],
+  ordinateur: ['connectedLabel', 'neverUsedFact'],
+  assistant: ['connectedLabel', 'neverUsedFact'],
+  extension: ['connectedLabelExtension', 'neverUsedFactExtension'],
 } as const;
 
 /** La légende d'une carte : l'hôte d'un assistant (l'indice de son jeton change à chaque renouvellement), l'indice d'un jeton. */
@@ -63,6 +64,7 @@ export function captionOf(token: Token, computerLabel: string): string {
 export function TokenFacts({ token: t }: { token: Token }) {
   const tr = useTranslations('settings');
   const locale = useLocale();
+  const [dateLabel, neverUsed] = FACT_WORDS[t.kind];
   return (
     <Facts>
       {/* le client, seulement s'il ne redit pas le titre du panneau */}
@@ -77,7 +79,7 @@ export function TokenFacts({ token: t }: { token: Token }) {
           <code className="font-mono text-ui">leon_…{t.hint}</code>
         </Fact>
       )}
-      <Fact label={tr(DATE_LABELS[t.kind])}>
+      <Fact label={tr(dateLabel)}>
         <time dateTime={t.createdAt.toISOString()}>{formatDate(t.createdAt, locale)}</time>
       </Fact>
       <Fact label={tr('lastUsed')}>
@@ -86,7 +88,7 @@ export function TokenFacts({ token: t }: { token: Token }) {
             {formatRelative(t.lastUsedAt, new Date(), locale)}
           </time>
         ) : (
-          tr('neverUsedFact')
+          tr(neverUsed)
         )}
       </Fact>
     </Facts>

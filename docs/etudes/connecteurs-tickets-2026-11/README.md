@@ -2,13 +2,13 @@
 
 Étude du 27/11/2026. Demande : que chaque outil prévienne Leon dès que quelque chose arrive, comme Microsoft. Il faut aussi tout préparer pour un branchement en un clic, dire ce que Leon fait de leurs données, et permettre d'écrire des tickets chez eux.
 
-Méthode : un agent Sonnet par outil a lu le code de Leon et la documentation officielle de l'éditeur, avec une adresse pour chaque fait. Un cinquième a cartographié ce que Leon avait déjà. Cinq agents Opus ont ensuite construit une PR chacun (#278 à #282). Un relecteur Sonnet indépendant a relu les alertes ; ses constats, vérifiés dans le code, ont été corrigés. Rien n'a été essayé avec un vrai compte.
+Méthode : un agent Sonnet par outil a lu le code de Leon et la documentation officielle de l'éditeur, avec une adresse pour chaque fait. Un cinquième a cartographié ce que Leon avait déjà. Cinq agents Opus ont ensuite construit une PR chacun (#278 à #282). Un relecteur Sonnet indépendant a relu les alertes ; ses constats, vérifiés dans le code, ont été corrigés. Rien n'a été essayé avec un vrai compte. Les consoles de Linear, Notion et Trello ont été réglées le 28/11, avant les fusions ; ce qu'on y a appris est noté dans chaque section.
 
 ## En bref
 
 | Outil | Branchement | Alertes | Ce que Leon garde de plus | Écrire chez eux |
 |---|---|---|---|---|
-| Linear | En un clic, déjà en place | Une adresse pour toute l'appli, réglée une fois dans la console Linear | L'état, l'assigné, la priorité, les labels, l'échéance | Créer un ticket |
+| Linear | En un clic, déjà en place | Une adresse pour toute l'appli, réglée une fois dans la console Linear ; une connexion d'avant doit se rebrancher une fois | L'état, l'assigné, la priorité, les labels, l'échéance | Créer un ticket |
 | Notion | En un clic, déjà en place | Un abonnement réglé une fois dans la console Notion | Le statut, le responsable, l'échéance d'une ligne de base | Créer une page dans une base |
 | Trello | Clé collée à la main ; **un clic ajouté** (OAuth 2.0 d'Atlassian) | Un webhook par tableau, posé seul par Leon | La liste, l'échéance, les étiquettes, les membres | Créer une carte |
 | Fathom | Clé collée à la main (gardée) | Un webhook par personne, posé seul par Leon | Le résumé et les actions à mener, même avec la transcription | Rien à écrire chez Fathom : ses actions deviennent des tickets ailleurs |
@@ -41,10 +41,12 @@ Pas d'alerte :
 
 **Données (PR #278).** Une ligne en tête de chaque ticket : état, assigné, priorité, labels, cycle, échéance. Un ticket qui n'a qu'un titre est désormais gardé.
 
-**À régler chez Linear**, appli « Leon », section Webhooks :
+**Réglé chez Linear le 28/11**, appli « Leon », section Webhooks :
 - adresse `https://leonmemory.com/api/linear/webhooks` ;
-- ressources Issues, Issue comments, Project updates ;
-- tout de suite après, recopier le secret de signature dans Railway sous `LEON_LINEAR_WEBHOOK_SECRET` et redéployer. Sans lui, Leon répond 503, et Linear peut désactiver un webhook qui échoue trop souvent.
+- événements Issues, Comments, Project updates ;
+- secret de signature posé dans Railway sous `LEON_LINEAR_WEBHOOK_SECRET`. Sans lui, Leon répond 503, et Linear peut désactiver un webhook qui échoue trop souvent.
+
+**Appris en réglant.** Linear ne crée le webhook d'une organisation qu'au moment où elle autorise l'appli. Une connexion branchée avant le 28/11 ne reçoit donc aucune alerte tant qu'elle n'a pas été rebranchée une fois : « Reconnecter » dans la fiche Linear de Leon. D'ici là, elle reste relue tous les quarts d'heure.
 
 **Risque connu.** Les tickets des équipes privées de Linear sont visibles de toute l'entreprise dans Leon. La PR #70 corrige cela et attend toujours depuis octobre. Les alertes ne créent pas la fuite, mais la rendent plus rapide.
 
@@ -56,10 +58,10 @@ Pas d'alerte :
 
 **Données (PR #279).** Une ligne en tête de chaque ligne de base : statut, sélections, responsables, dates, cases à cocher, nombres et textes courts. Une base de tâches Notion devient donc lisible dans Leon. Une ligne qui n'a qu'un titre et des propriétés est gardée.
 
-**À régler chez Notion**, après la mise en ligne :
-- onglet Webhooks › Créer un abonnement › `https://leonmemory.com/api/notion/webhooks` ;
+**Chez Notion.** L'abonnement a été créé le 28/11, avant la mise en ligne. Il n'est pas encore vérifié :
+- onglet Webhooks › abonnement `https://leonmemory.com/api/notion/webhooks`, version d'API 2026-03-11 ;
 - événements : page créée, contenu modifié, propriétés modifiées, page supprimée, commentaire créé ;
-- lire le jeton dans les journaux de Railway (ligne `notion.webhook_verification`), le poser dans Railway sous `LEON_NOTION_WEBHOOK_TOKEN`, redéployer, et seulement ensuite cliquer « Verify » dans Notion. Notion n'envoie rien avant : aucune alerte n'est refusée entre les deux.
+- reste à faire une fois #279 en ligne : redemander le jeton à Notion (le premier est parti avant que Leon sache le lire). Puis le lire dans les journaux de Railway (ligne `notion.webhook_verification`), le poser dans Railway sous `LEON_NOTION_WEBHOOK_TOKEN`, redéployer, et seulement ensuite cliquer « Verify » dans Notion. Notion n'envoie rien avant : aucune alerte n'est refusée entre les deux.
 
 **Non vérifié.** La doc ne dit pas qu'un seul abonnement couvre tous les espaces qui installent la connexion. Il faut l'essayer avec deux espaces. Un espace qui n'a partagé aucune page avec Leon ne reçoit rien.
 
@@ -75,14 +77,14 @@ Pas d'alerte :
 
 **Données (PR #281).** Une ligne d'état pour chaque carte : liste, échéance, étiquettes, membres. Une carte qui n'a qu'un titre est désormais gardée. Les checklists restent de côté. Une étiquette ou un membre ajouté seul ne fait pas relire la carte tout de suite.
 
-**À régler chez Trello**, avec un compte Trello de l'équipe :
-- trello.com/apps/admin › onglet OAuth 2.0 › client « Confidential », rattaché à une appli et non à un Power-Up ;
+**Réglé chez Trello le 28/11**, avec un compte Trello de l'équipe :
+- trello.com/apps/admin › appli « Leon » de type intégration, pas Power-Up (Trello ne laisse pas changer ce choix ensuite) › onglet OAuth 2.0 › client « Confidential » ;
 - adresses de retour `https://leonmemory.com/api/v1/connexions/oauth/trello/retour` et `http://localhost:3000/api/v1/connexions/oauth/trello/retour` ;
 - droits `read:board:trello`, `read:member:trello` et `write:board:trello` ;
-- identifiant et secret dans Railway sous `LEON_OAUTH_TRELLO_ID` et `LEON_OAUTH_TRELLO_SECRET` (ce secret signe aussi les alertes) ;
-- Cloudflare ne doit bloquer `/api/trello/webhooks/*` ni en HEAD ni en POST.
+- identifiant et secret posés dans Railway sous `LEON_OAUTH_TRELLO_ID` et `LEON_OAUTH_TRELLO_SECRET` (ce secret signe aussi les alertes) ;
+- à vérifier : Cloudflare ne doit bloquer `/api/trello/webhooks/*` ni en HEAD ni en POST.
 
-**Non vérifié.** Atlassian écrit que les jetons OAuth 2.0 d'un Power-Up sont limités à un espace de travail, pas ceux d'une appli. Il faut vérifier que notre client compte bien comme une appli. Restent aussi à essayer : l'adresse d'échange du jeton (la page en écrit deux), l'absence d'« audience », la création d'un webhook en JSON, et la signature d'une alerte qui contient des accents.
+**Non vérifié.** Atlassian écrit que les jetons OAuth 2.0 d'un Power-Up sont limités à un espace de travail, pas ceux d'une appli. Notre client est rattaché à une intégration : ses jetons devraient donc voir tous les tableaux de la personne, à confirmer au premier branchement. Restent aussi à essayer : l'adresse d'échange du jeton (la page en écrit deux), l'absence d'« audience », la création d'un webhook en JSON, et la signature d'une alerte qui contient des accents.
 
 ## Fathom
 
@@ -131,10 +133,10 @@ Les passages nouveaux sont ensuite indexés (vecteurs), comme avant. La relève 
 
 ## Ce qu'il reste à faire, dans l'ordre
 
-1. Fusionner dans l'ordre #278, #279, #280, #281, puis #282, qui a besoin du bouton Trello de #281. Après la première, chaque PR demande une remise à jour sur main : des conflits simples, deux lignes ajoutées au même endroit (la liste des routes, le contrat des routes publiques). Les migrations 0099 à 0103 s'appliquent dans n'importe quel ordre.
-2. Linear : dans la console, régler le webhook, puis poser tout de suite `LEON_LINEAR_WEBHOOK_SECRET` sur Railway et redéployer (section Linear).
-3. Notion : créer l'abonnement, lire le jeton dans les journaux de Railway, le poser sur Railway, redéployer, puis cliquer « Verify » (section Notion).
-4. Trello : se connecter à trello.com/apps/admin, créer le client OAuth 2.0, poser ses deux variables sur Railway (section Trello).
+1. Fusion : #278, #279, #280, #281 puis #282 fusionnées le 28/11, dans cet ordre, chacune remise à jour sur main et avec sa CI verte. Les migrations 0099 à 0103 s'appliquent dans n'importe quel ordre.
+2. Linear : console réglée et secret posé le 28/11. Reste à rebrancher une fois chaque connexion Linear d'avant (section Linear).
+3. Notion : abonnement créé le 28/11. Reste à redemander le jeton, le poser sur Railway, redéployer, puis cliquer « Verify » (section Notion).
+4. Trello : client OAuth 2.0 créé et variables posées le 28/11. Reste à essayer le bouton (section Trello).
 5. Fathom : rien à régler pour les alertes. L'OAuth attend une inscription et une revue par Fathom.
 6. Essayer en vrai, outil par outil : brancher, changer un ticket, une page, une carte, finir une réunion, et regarder Leon se mettre à jour dans la minute. Puis faire créer un ticket, une carte et une page depuis une discussion.
 

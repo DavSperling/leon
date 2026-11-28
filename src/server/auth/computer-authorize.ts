@@ -1,11 +1,14 @@
+import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { AUTHORIZE_USAGES } from '@/capture/api-contract';
+import { env } from '@/server/env';
 import { oauthReturnPath } from '@/server/oauth/authorize';
 import { AUTHORIZE_PATH } from '@/server/oauth/metadata';
 
 // Les paramètres de la page d'autorisation (K3 du plan « CLI sans clone »), qu'on les lise dans l'adresse de la page,
 // dans le formulaire de l'action ou dans le champ de retour de la connexion : une seule règle, partout.
-// Le retour vers l'ordinateur se bâtit ici, à partir du port entier validé ; aucune adresse reçue ne s'y retrouve.
+// Le retour se bâtit ici, à partir du port entier validé ou d'un identifiant de EXTENSION_IDS ; aucune adresse reçue
+// ne s'y retrouve.
 
 // `usages` (T64, C16 du plan de la mémoire à disposition) : les cases que `leon setup` demande, séparées par des
 // virgules. Facultatif, et jamais une raison de refuser le lien : une valeur que la page ne sait pas montrer (une CLI
@@ -54,13 +57,53 @@ export const authorizeQuery = ({ port, etat, empreinte, usages }: AuthorizeParam
 export const authorizePath = (params: AuthorizeParams) =>
   `/computer/authorize?${authorizeQuery(params)}`;
 
-// « Autoriser » : le code signé ; « Annuler » : refus=1. Toujours http://127.0.0.1:<port>/retour (la CLI n'écoute que là).
+export type ExtensionBrowser = 'chrome' | 'firefox';
+export type ExtensionTarget = { browser: ExtensionBrowser; id: string };
+
+// X2 : les extensions que la page sait autoriser. `store` : rempli au lot 5 (W13). `dev` : sous Chrome, l'identifiant
+// que donne la clé publique de extension/lib/extension-keys.ts ; sous Firefox, un gecko.id choisi.
+// src/test/contracts/extension-id.test.ts relie chacun à sa clé ou à son retour.
+export const EXTENSION_IDS: Record<ExtensionBrowser, { store: string | null; dev: string }> = {
+  chrome: { store: null, dev: 'paafilgmaeadhbpfibjpiffhgkjpjani' },
+  firefox: { store: null, dev: 'leon-dev@leonmemory.com' },
+};
+
+// En production, ceux des magasins seulement, une fois remplis : une extension de développement s'installe sans
+// magasin, n'importe qui peut en charger une avec la même clé ou le même gecko.id. Ailleurs, tous ceux qui sont remplis.
+export function acceptedExtensionIds({
+  production = env.NODE_ENV === 'production',
+  ids = EXTENSION_IDS,
+} = {}): ExtensionTarget[] {
+  return (['chrome', 'firefox'] as const).flatMap((browser) =>
+    [ids[browser].store, production ? null : ids[browser].dev]
+      .filter((id) => id !== null)
+      .map((id) => ({ browser, id })),
+  );
+}
+
+// X3 : l'adresse que le navigateur réserve à l'extension. Firefox : le SHA-1 des octets UTF-8 du gecko.id, en
+// hexadécimal, comme getRedirectURL (toolkit/components/extensions/child/ext-identity.js).
+const extensionReturn = ({ browser, id }: ExtensionTarget) =>
+  browser === 'chrome'
+    ? `https://${id}.chromiumapp.org/`
+    : `https://${createHash('sha1').update(id, 'utf8').digest('hex')}.extensions.allizom.org/`;
+
+// « Autoriser » : le code signé ; « Annuler » : refus=1. Pour un ordinateur, toujours http://127.0.0.1:<port>/retour
+// (la CLI n'écoute que là) ; pour une extension, son retour de X3, bâti depuis un identifiant de EXTENSION_IDS.
 // Les cases n'y sont jamais : elles ne partent que dans la charge signée du code.
-export function returnUrl({ port, etat }: AuthorizeParams, outcome: { code: string } | 'refus') {
+export function returnUrl(
+  params: Pick<AuthorizeParams, 'port' | 'etat'> | { extension: ExtensionTarget; etat: string },
+  outcome: { code: string } | 'refus',
+) {
+  const { etat } = params;
   const query = new URLSearchParams(
     outcome === 'refus' ? { refus: '1', etat } : { code: outcome.code, etat },
   );
-  return `http://127.0.0.1:${port}/retour?${query}`;
+  const base =
+    'extension' in params
+      ? extensionReturn(params.extension)
+      : `http://127.0.0.1:${params.port}/retour`;
+  return `${base}?${query}`;
 }
 
 // La section Mémoire des réglages (T55) : sa reconnexion (/sign-in?retour=memoire) y ramène, par cette seule valeur.

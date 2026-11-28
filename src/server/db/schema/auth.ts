@@ -50,7 +50,7 @@ export const members = pgTable('member', {
   rattachementManuel: boolean('rattachementManuel').notNull().default(false),
   // Le réglage `noter` du compte (0068, C16) : daté, `remember` refuse d'écrire ; nul, il écrit (members.ts).
   noterRefuseLe: timestamp('noterRefuseLe', { withTimezone: true }),
-  // L'interrupteur du rêve (0105, C15) : daté, le rêve est coupé ; nul, il est allumé (members.ts).
+  // L'interrupteur du rêve (0107, C15) : daté, le rêve est coupé ; nul, il est allumé (members.ts).
   reveCoupeLe: timestamp('reveCoupeLe', { withTimezone: true }),
 });
 

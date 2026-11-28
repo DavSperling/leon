@@ -10,7 +10,7 @@ import { withTenant } from '@/server/db/with-tenant';
 import { adminDb, adminPool } from '@/test/db';
 import { createTestTenant, seedThread } from '@/test/fixtures';
 
-// Migration 0105 : les propositions du rêve (C15 du plan de la mémoire à disposition, T59), privées à leur personne
+// Migration 0107 : les propositions du rêve (C15 du plan de la mémoire à disposition, T59), privées à leur personne
 // quoi qu'écrive le code, l'interrupteur du rêve dans `member` et reves_a_faire().
 
 const PROJET = 'github.com/acme/leon';

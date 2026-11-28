@@ -285,7 +285,7 @@ describe('deleteAccount', () => {
               ($1, $5, $6, 1, 'Fil de Bob.', 'serveur', 'rangement', array[$5::uuid])`,
       [tenantId, alice.userId, aliceThread, privateSource.sourceId, bob.userId, bobThread],
     );
-    // Et les propositions du rêve (0105), tirées de sa mémoire, la décidée comprise, pas celle de Bob.
+    // Et les propositions du rêve (0107), tirées de sa mémoire, la décidée comprise, pas celle de Bob.
     await adminPool.query(
       `insert into propositions_memoire (tenant_id, user_id, regle, cle, action, fil_id, texte, preuves, decision, acl)
        values ($1, $2, 'echec_repete', 'commande:pnpm test', 'ajouter', null, 'Relancer.', array[$4::uuid], null,

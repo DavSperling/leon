@@ -1,4 +1,4 @@
--- 0105-propositions-memoire.sql : les propositions du rêve (D39, C15 du plan de la mémoire à disposition, T59). Chaque
+-- 0107-propositions-memoire.sql : les propositions du rêve (D39, C15 du plan de la mémoire à disposition, T59). Chaque
 -- nuit, des règles sans modèle relisent la mémoire d'une personne et lui proposent d'ajouter une leçon, d'en retirer
 -- une ou de clore un fil ; rien ne change sans son accord. Privées à la personne (acl = [user_id], contrôlé par la
 -- base), sans politique equipe_lit : ni son manager, ni un administrateur, ni un collègue ne les lisent. Jamais

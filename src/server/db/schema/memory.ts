@@ -159,7 +159,7 @@ export const lecons = pgTable('lecons', {
   acl: acl(),
 });
 
-// Les propositions du rêve (0105-propositions-memoire.sql, C15 du plan de la mémoire à disposition, T59) : privées à
+// Les propositions du rêve (0107-propositions-memoire.sql, C15 du plan de la mémoire à disposition, T59) : privées à
 // leur personne (acl = [user_id], contrôlé par la base). Seul deleteAccount supprime des lignes ; l'app ne met à jour
 // que decision, decide_le et lecon_id.
 export const propositionsMemoire = pgTable('propositions_memoire', {

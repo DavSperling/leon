@@ -223,7 +223,7 @@ export async function deleteAccount(
     // Ses notes, écrites par ses agents (D38, A12), partent avec elle ; l'app ne supprime pas de source :
     // supprimer_notes_du_compte (0067) le fait, bornée à ses notes dans cette organisation.
     await tx.execute(sql`select supprimer_notes_du_compte()`);
-    // Les propositions du rêve (0105), tirées de sa mémoire et privées : aucune cascade ne joue, la ligne user reste.
+    // Les propositions du rêve (0107), tirées de sa mémoire et privées : aucune cascade ne joue, la ligne user reste.
     await tx.delete(propositionsMemoire).where(eq(propositionsMemoire.userId, ctx.userId));
     // Ses leçons, privées et tirées de sa mémoire (C13) ; leurs lectures partent en cascade.
     await tx.delete(lecons).where(eq(lecons.ownerUserId, ctx.userId));

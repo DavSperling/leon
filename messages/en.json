@@ -1311,7 +1311,15 @@
     "errorNotFound": "This no longer exists. The list was reloaded.",
     "errorInvalid": "This isn’t valid. Write between 1 and {max} characters.",
     "errorFailed": "Something went wrong. Try again.",
-    "loadFailed": "Couldn’t load your memory. Reload the page."
+    "loadFailed": "Couldn’t load your memory. Reload the page.",
+    "dream": {
+      "echecCommande": "`{commande}` failed in {n} of {m} sessions since {depuis}: …",
+      "echecOutil": "The `{outil}` tool failed in {n} of {m} sessions since {depuis}: …",
+      "filDormant": "No session on the thread `{fil}` since {derniere}, {prs, plural, =0 {and it has no pull request} one {and its pull request is merged or closed} other {and its # pull requests are merged or closed}}: close it?",
+      "leconSansPreuve": "All the evidence for this lesson is more than 90 days old (the latest is from {derniere}): is it still useful?",
+      "echecDisparu": "`{commande}` succeeded in {n} of {m} sessions since {depuis}, without a single failure: is this lesson still useful?",
+      "reprise": "When `{x}` fails, `{y}` made it pass ({n} of {m} sessions)."
+    }
   },
   "fiche": {
     "title": "Work profile",

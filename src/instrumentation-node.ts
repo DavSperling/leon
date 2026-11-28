@@ -50,6 +50,9 @@ export async function startNodeInstrumentation() {
   // L'état des fils (T43) : par le modèle après un résumé nouveau ; sans modèle, la liste déterministe.
   const { startFilStateWorker } = await import('@/server/sessions/thread-state-worker');
   await startFilStateWorker({ llm });
+  // Le rêve (T60) : chaque nuit, des propositions tirées de la mémoire de chacun, par des règles ; ni modèle ni vecteur.
+  const { startDreamWorker } = await import('@/server/memory/dream-worker');
+  await startDreamWorker();
   // La relève des connecteurs a besoin de sa propre clé, celle qui déchiffre les clés des outils.
   if (env.LEON_CONNECTORS_KEY) {
     const { startConnectorWorker } = await import('@/server/connectors/worker');

@@ -52,6 +52,11 @@ vi.mock('@/server/sessions/thread-state-worker', () => ({
     mocks.order.push('etats');
   }),
 }));
+vi.mock('@/server/memory/dream-worker', () => ({
+  startDreamWorker: vi.fn(async () => {
+    mocks.order.push('reve');
+  }),
+}));
 vi.mock('@/server/connectors/worker', () => ({
   startConnectorWorker: vi.fn(async () => {
     mocks.order.push('connecteurs');
@@ -66,6 +71,7 @@ const { startBriefingWorker } = await import('@/server/briefing/worker');
 const { startThreadsWorker } = await import('@/server/sessions/threads');
 const { startFilStateWorker } = await import('@/server/sessions/thread-state-worker');
 const { warnIncompleteOAuthPairs } = await import('@/server/connectors/oauth-env');
+const { startDreamWorker } = await import('@/server/memory/dream-worker');
 
 const NO_KEY = 'LEON_CONNECTORS_KEY absente';
 
@@ -92,7 +98,7 @@ afterEach(() => {
 });
 
 describe('démarrage des tâches de fond', () => {
-  it('lance l’indexation, le point du matin, la fiche, les brouillons, le résumé, le rangement des sessions, la liaison des sources et l’état des fils, puis la relève des connecteurs, même sans clé Anthropic', async () => {
+  it('lance l’indexation, le point du matin, la fiche, les brouillons, le résumé, le rangement des sessions, la liaison des sources et l’état des fils et le rêve, puis la relève des connecteurs, même sans clé Anthropic', async () => {
     mocks.env.LEON_CONNECTORS_KEY = 'cle-de-test';
 
     await startNodeInstrumentation();
@@ -107,6 +113,7 @@ describe('démarrage des tâches de fond', () => {
       'fils',
       'liens',
       'etats',
+      'reve',
       'connecteurs',
     ]);
   });
@@ -133,6 +140,7 @@ describe('démarrage des tâches de fond', () => {
       'fils',
       'liens',
       'etats',
+      'reve',
       'connecteurs',
     ]);
   });
@@ -151,6 +159,7 @@ describe('démarrage des tâches de fond', () => {
       'fils',
       'liens',
       'etats',
+      'reve',
     ]);
   });
 
@@ -180,6 +189,7 @@ describe('démarrage des tâches de fond', () => {
       'fils',
       'liens',
       'etats',
+      'reve',
     ]);
   });
 
@@ -323,5 +333,18 @@ describe('état des fils', () => {
     await startNodeInstrumentation();
 
     expect(startFilStateWorker).toHaveBeenCalledExactlyOnceWith({ llm: null });
+  });
+});
+
+// Le rêve (T60) : des règles, sans modèle ni vecteur, quelle que soit la configuration.
+describe('rêve', () => {
+  it('démarre son worker sans rien lui donner, même avec un modèle et un fournisseur de vecteurs réglés', async () => {
+    mocks.env.LEON_LLM = 'factice';
+    mocks.env.LEON_EMBEDDINGS = 'factice';
+    vi.mocked(startDreamWorker).mockClear();
+
+    await startNodeInstrumentation();
+
+    expect(startDreamWorker).toHaveBeenCalledExactlyOnceWith();
   });
 });

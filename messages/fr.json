@@ -1311,7 +1311,15 @@
     "errorNotFound": "Cela n’existe plus. La liste est rechargée.",
     "errorInvalid": "Ce n’est pas valide. Écrivez entre 1 et {max} caractères.",
     "errorFailed": "Une erreur est survenue. Réessayez.",
-    "loadFailed": "Impossible de charger votre mémoire. Rechargez la page."
+    "loadFailed": "Impossible de charger votre mémoire. Rechargez la page.",
+    "dream": {
+      "echecCommande": "`{commande}` a échoué dans {n} sessions sur {m} depuis le {depuis} : …",
+      "echecOutil": "L’outil `{outil}` a échoué dans {n} sessions sur {m} depuis le {depuis} : …",
+      "filDormant": "Aucune session sur le fil `{fil}` depuis le {derniere}, {prs, plural, =0 {et il n’a aucune PR} one {et sa PR est fusionnée ou fermée} other {et ses # PR sont fusionnées ou fermées}} : le clore ?",
+      "leconSansPreuve": "Toutes les preuves de cette leçon ont plus de 90 jours (la plus récente date du {derniere}) : sert-elle encore ?",
+      "echecDisparu": "`{commande}` a réussi dans {n} sessions sur {m} depuis le {depuis}, sans un échec : cette leçon sert-elle encore ?",
+      "reprise": "Quand `{x}` échoue, `{y}` l’a fait passer ({n} sessions sur {m})."
+    }
   },
   "fiche": {
     "title": "Ma fiche",

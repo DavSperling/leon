@@ -39,6 +39,7 @@ const PUBLIC = [
   // Les alertes de Fathom (fathom/webhook.ts) : seul le jeton de leur adresse, comparé en base à son empreinte, les
   // fait compter, et elles ne font que rendre une connexion due. Leurs cas sont dans fathom-routes.db.test.ts.
   /^\/api\/fathom\/webhooks\/:jeton$/,
+  /^\/api\/trello\/webhooks\/:token$/, // les alertes de Trello : la signature de chacune en fait foi
 ];
 
 const isPublic = (path: string) => PUBLIC.some((pattern) => pattern.test(path));

@@ -24,3 +24,19 @@ describe('une session du site seulement', () => {
     expect(offenders).toEqual([]);
   });
 });
+
+// T61 (C15, choix du rédacteur 16) : aucune route à jeton ni aucun outil MCP ne lit, n'accepte ni ne rejette une
+// proposition du rêve. Par l'import du module, quel que soit le nom de la fonction appelée, tests compris.
+describe('les propositions du rêve, au site seulement', () => {
+  it('aucun fichier de src/server/api ni de src/server/mcp n’importe proposals.ts', () => {
+    const offenders = [
+      ...listFiles('src/server/api/**/*.{ts,tsx}'),
+      ...listFiles('src/server/mcp/**/*.{ts,tsx}'),
+    ].filter((path) =>
+      /['"](@\/server\/memory|(\.\.?\/)+(server\/)?memory)\/proposals(\.ts)?['"]/.test(
+        readText(path),
+      ),
+    );
+    expect(offenders).toEqual([]);
+  });
+});

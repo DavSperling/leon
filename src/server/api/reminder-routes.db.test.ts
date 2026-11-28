@@ -320,6 +320,23 @@ describe('POST /api/v1/rappel', () => {
     expect(rows).toEqual([]);
   });
 
+  it('un fil clos (T61) n’est cité que pour une session sur sa branche', async () => {
+    const [paul] = await team();
+    const id = await fil(paul, {
+      branches: ['paul/clos'],
+      mots: [{ id: await pr(paul), mots: 'Purge des rappels' }],
+    });
+    await adminDb
+      .update(sources)
+      .set({
+        metadata: sql`${sources.metadata} || '{"clos_le": "2026-11-20T10:00:00.000Z"}'::jsonb`,
+      })
+      .where(eq(sources.id, id));
+
+    expect(await texte(await post(paul.token))).toBe('');
+    expect(await texte(await post(paul.token, { branche: 'paul/clos' }))).toContain(id);
+  });
+
   it('une PR liée rendue privée ne laisse plus ses mots', async () => {
     const [paul, marie] = await team();
     const source = await pr(paul);

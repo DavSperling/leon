@@ -31,6 +31,7 @@ const THREAD: MemoryThread = {
   titre: 'Refonte du rappel',
   projet: 'github.com/acme/app',
   absorbe: false,
+  clos: false,
   n: 2,
   versions: [version(1), version(2, { ecritPar: 'humain', motif: 'restauration' })],
 };

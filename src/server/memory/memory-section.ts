@@ -29,6 +29,8 @@ export type MemoryThread = {
   projet: string | null;
   // Fusionné dans un autre fil (D21) : il reste, masqué ailleurs, avec ses versions.
   absorbe: boolean;
+  // Clos par une proposition acceptée (T61) : hors du sommaire, de la liste des fils et du rappel, il reste ici.
+  clos: boolean;
   // Le numéro de sa dernière version, lisible ou non (0 sans version) : celui que « Remettre » attend (D34).
   n: number;
   versions: MemoryVersion[];
@@ -78,6 +80,7 @@ export async function listMemoryThreads(ctx: TenantContext): Promise<MemoryThrea
         titre: filTitle(fil),
         projet: typeof projet === 'string' ? projet : null,
         absorbe: fil.metadata.absorbe_par != null,
+        clos: fil.metadata.clos_le != null,
         n: history?.n ?? 0,
         versions: history?.versions ?? [],
       };

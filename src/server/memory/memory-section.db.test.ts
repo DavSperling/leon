@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { setManager } from '@/server/auth/organisation';
 import type { TenantContext } from '@/server/auth/tenant-context';
@@ -137,6 +137,7 @@ describe('listMemoryThreads', () => {
       titre: 'feat/garde',
       projet: PROJET,
       absorbe: false,
+      clos: false,
       n: 3,
       versions: [1, 2, 3].map((n) => ({
         n,
@@ -149,6 +150,19 @@ describe('listMemoryThreads', () => {
       absorbe: true,
       versions: [{ n: 1 }],
     });
+  });
+
+  it('un fil clos (T61) reste dans la liste, marqué clos', async () => {
+    const [alice] = await pair();
+    const fil = await thread(alice);
+    await adminDb
+      .update(sources)
+      .set({
+        metadata: sql`${sources.metadata} || '{"clos_le": "2026-11-20T10:00:00.000Z"}'::jsonb`,
+      })
+      .where(eq(sources.id, fil));
+
+    expect(await listMemoryThreads(alice)).toMatchObject([{ id: fil, clos: true, absorbe: false }]);
   });
 
   it('une version illisible (une entrée devenue privée) n’est pas listée', async () => {

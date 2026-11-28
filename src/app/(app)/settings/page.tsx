@@ -14,7 +14,13 @@ import { SettingsTabs } from '@/components/verre/reglages/settings-tabs';
 import { WorkspaceSettings } from '@/components/verre/reglages/workspace';
 import { COMPUTER_TOKEN_PREFIX, listApiTokens } from '@/server/auth/api-tokens';
 import { deletionInfo } from '@/server/auth/delete-account';
-import { canInvite, getMembership, listMembers, notesRefusedAt } from '@/server/auth/members';
+import {
+  canInvite,
+  dreamOffAt,
+  getMembership,
+  listMembers,
+  notesRefusedAt,
+} from '@/server/auth/members';
 import { managersSeeAll } from '@/server/auth/organisation';
 import {
   getSession,
@@ -35,6 +41,7 @@ import {
   listMemoryRepos,
   listMemoryThreads,
 } from '@/server/memory/memory-section';
+import { listProposals } from '@/server/memory/proposals';
 import { RESOURCE } from '@/server/oauth/metadata';
 import { readFicheScreen } from '@/server/portrait/screen';
 
@@ -93,13 +100,17 @@ export default async function SettingsPage({
       listMemoryNotes(ctx),
       listMemoryRepos(ctx),
       notesRefusedAt(ctx),
+      listProposals(ctx),
+      dreamOffAt(ctx),
     ]).then(
-      ([threads, lessons, notes, repos, refusedAt]) => ({
+      ([threads, lessons, notes, repos, refusedAt, proposals, dreamOff]) => ({
         threads,
         lessons,
         notes,
         repos,
         notesOpen: refusedAt === null, // le réglage `noter` du compte (T65)
+        proposals,
+        dreamOn: dreamOff === null, // l'interrupteur du rêve (T61)
       }),
       (error) => {
         logError('settings.memory', error);

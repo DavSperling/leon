@@ -6,7 +6,7 @@ import { IntegrationsSettings } from '@/components/verre/reglages/integrations';
 import { MemorySection } from '@/components/verre/reglages/memoire';
 import { SettingsTabs } from '@/components/verre/reglages/settings-tabs';
 import { type ApiTokenRow, listApiTokens } from '@/server/auth/api-tokens';
-import { notesRefusedAt } from '@/server/auth/members';
+import { dreamOffAt, notesRefusedAt } from '@/server/auth/members';
 import { signedInRecently } from '@/server/auth/session';
 import { claudeCodeInstructions, installCommand } from '@/server/cli/install-command';
 import {
@@ -15,6 +15,7 @@ import {
   listMemoryRepos,
   listMemoryThreads,
 } from '@/server/memory/memory-section';
+import { listProposals } from '@/server/memory/proposals';
 import { RESOURCE } from '@/server/oauth/metadata';
 import { readFicheScreen } from '@/server/portrait/screen';
 import SettingsPage from './page';
@@ -43,6 +44,7 @@ vi.mock('@/server/memory/memory-section', () => ({
   listMemoryNotes: vi.fn(async () => []),
   listMemoryRepos: vi.fn(async () => []),
 }));
+vi.mock('@/server/memory/proposals', () => ({ listProposals: vi.fn(async () => []) }));
 vi.mock('@/server/portrait/screen', () => ({
   readFicheScreen: vi.fn(async () => ({
     etat: 'sans-boite',
@@ -56,6 +58,7 @@ vi.mock('@/server/auth/members', () => ({
   canInvite: vi.fn(async () => false),
   getMembership: vi.fn(async () => null),
   notesRefusedAt: vi.fn(async () => null),
+  dreamOffAt: vi.fn(async () => null),
 }));
 vi.mock('@/server/auth/delete-account', () => ({
   deletionInfo: vi.fn(async () => ({ isOwner: false })),
@@ -288,7 +291,21 @@ describe('page de Réglages : l’onglet Mémoire', () => {
       notes: [],
       repos: ['github.com/acme/app'],
       notesOpen: true,
+      proposals: [],
+      dreamOn: true,
     });
+  });
+
+  // T61 : les suggestions du rêve, lues sous les droits de la personne, et l'interrupteur de "reveCoupeLe".
+  it('donne à la section les suggestions de la personne et l’état du rêve', async () => {
+    const proposals = [{ id: 'p1' }] as never;
+    vi.mocked(listProposals).mockResolvedValueOnce(proposals);
+    vi.mocked(dreamOffAt).mockResolvedValueOnce(new Date('2026-11-01T10:00:00Z'));
+
+    expect((await memoire())?.data).toMatchObject({ proposals, dreamOn: false });
+    expect(listProposals).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: 'u1', tenantId: 't1' }),
+    );
   });
 
   // T65 (C16) : l'interrupteur des notes montre le réglage `noter` du compte, lu sur la ligne du lecteur.
@@ -310,6 +327,8 @@ describe('page de Réglages : l’onglet Mémoire', () => {
     vi.mocked(listMemoryLessons).mockRejectedValueOnce(new Error('base absente'));
     expect((await memoire())?.data).toBeNull();
     vi.mocked(listMemoryNotes).mockRejectedValueOnce(new Error('base absente'));
+    expect((await memoire())?.data).toBeNull();
+    vi.mocked(listProposals).mockRejectedValueOnce(new Error('base absente'));
     expect((await memoire())?.data).toBeNull();
   });
 });

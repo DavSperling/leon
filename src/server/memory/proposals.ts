@@ -34,7 +34,7 @@ export type Proposal = Pick<
   cle: string | null;
   preuves: ProposalProof[];
 };
-export type AcceptResult = 'acceptee' | 'depassee' | 'introuvable' | 'invalide';
+export type AcceptResult = 'acceptee' | 'depassee' | 'introuvable' | 'invalide' | 'reconnexion';
 
 const EXTRAIT_MAX = 200;
 const IdSchema = z.uuid();
@@ -216,10 +216,11 @@ async function apply(tx: Tx, ctx: TenantContext, p: Row, texte: string): Promise
 // celui-là, sinon celui de la proposition) ; vide, il est refusé et rien n'est écrit. Les verrous dans l'ordre de
 // deleteAccount : l'organisation, puis la cible, puis la proposition. Une preuve devenue invisible, une leçon corrigée
 // ou retirée, un fil absorbé, versionné ou repris depuis la rédaction : « dépassée », sans rien écrire d'autre. La
-// connexion récente qu'un « ajouter » exige (D37) se vérifie dans l'action du site, avant l'appel.
+// connexion récente qu'un « ajouter » exige (D37) : `recent` vient de l'action du site, qui seule voit la session ; sans
+// elle, « reconnexion », la proposition reste ouverte et rien n'est écrit.
 export async function acceptProposal(
   ctx: TenantContext,
-  input: { id: string; texte?: string },
+  input: { id: string; texte?: string; recent: boolean },
 ): Promise<AcceptResult> {
   if (!IdSchema.safeParse(input.id).success) return 'introuvable';
   return withTenant(ctx, async (tx) => {
@@ -235,6 +236,7 @@ export async function acceptProposal(
         ),
       );
     if (!p) return 'introuvable';
+    if (p.action === 'ajouter' && !input.recent) return 'reconnexion';
     const texte = TexteSchema.safeParse(input.texte ?? p.texte);
     if (p.action === 'ajouter' && !texte.success) return 'invalide';
     const locked =

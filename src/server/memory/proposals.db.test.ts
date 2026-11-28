@@ -329,7 +329,7 @@ describe('acceptProposal : ajouter', () => {
     const preuves = await sessions(alice, 3);
     const id = await proposal(alice, { preuves });
 
-    expect(await acceptProposal(alice, { id })).toBe('acceptee');
+    expect(await acceptProposal(alice, { recent: true, id })).toBe('acceptee');
 
     const [lesson] = await lessonsOf(alice);
     expect(lesson).toMatchObject({ origine: 'regle', projet: PROJET, frequence: 3 });
@@ -360,19 +360,32 @@ describe('acceptProposal : ajouter', () => {
       tours: [a.tour],
     });
 
-    expect(await acceptProposal(alice, { id })).toBe('invalide');
-    expect(await acceptProposal(alice, { id, texte: '   ' })).toBe('invalide');
-    expect(await acceptProposal(alice, { id, texte: 'x'.repeat(301) })).toBe('invalide');
+    expect(await acceptProposal(alice, { recent: true, id })).toBe('invalide');
+    expect(await acceptProposal(alice, { recent: true, id, texte: '   ' })).toBe('invalide');
+    expect(await acceptProposal(alice, { recent: true, id, texte: 'x'.repeat(301) })).toBe(
+      'invalide',
+    );
     expect(await stateOf(id)).toMatchObject({ decision: null });
     expect(await lessonsOf(alice)).toEqual([]);
 
     const key = `sk-ant-${'aB3dE5gH7jK9mN1pQ2sT'.repeat(2)}`;
-    expect(await acceptProposal(alice, { id, texte: `Lancer docker d'abord. ${key}` })).toBe(
-      'acceptee',
-    );
+    expect(
+      await acceptProposal(alice, { recent: true, id, texte: `Lancer docker d'abord. ${key}` }),
+    ).toBe('acceptee');
     expect((await listLessons(alice, PROJET)).map((one) => one.texte)).toEqual([
       `Lancer docker d'abord. ${SECRET_MASK}`,
     ]);
+  });
+
+  it('sans connexion récente : « reconnexion », la proposition reste ouverte et rien n’est écrit', async () => {
+    const [alice] = (await team()) as [TenantContext];
+    const id = await proposal(alice, { preuves: await sessions(alice, 3) });
+
+    expect(await acceptProposal(alice, { recent: false, id })).toBe('reconnexion');
+
+    expect(await stateOf(id)).toMatchObject({ decision: null, leconId: null });
+    expect(await lessonsOf(alice)).toEqual([]);
+    expect(await acceptProposal(alice, { recent: true, id })).toBe('acceptee');
   });
 
   it('deux acceptations simultanées : une seule leçon, l’autre « introuvable »', async () => {
@@ -380,8 +393,8 @@ describe('acceptProposal : ajouter', () => {
     const id = await proposal(alice, { preuves: await sessions(alice, 3) });
 
     const results = await Promise.all([
-      acceptProposal(alice, { id }),
-      acceptProposal(alice, { id }),
+      acceptProposal(alice, { recent: true, id }),
+      acceptProposal(alice, { recent: true, id }),
     ]);
 
     expect(results.toSorted()).toEqual(['acceptee', 'introuvable']);
@@ -397,7 +410,7 @@ describe('acceptProposal : ajouter', () => {
       .set({ acl: [bob.userId] })
       .where(eq(sources.id, preuves[0] as string));
 
-    expect(await acceptProposal(alice, { id })).toBe('depassee');
+    expect(await acceptProposal(alice, { recent: true, id })).toBe('depassee');
     expect(await stateOf(id)).toMatchObject({ decision: 'depassee', decideLe: expect.any(Date) });
     expect(await lessonsOf(alice)).toEqual([]);
   });
@@ -415,10 +428,12 @@ describe('acceptProposal : ajouter', () => {
     expect(await setManager(carla, await memberOf(alice), await memberOf(bob))).toBe('ok');
     const id = await proposal(alice, { preuves: await sessions(alice, 3) });
 
-    expect(await acceptProposal({ ...bob, equipe: true }, { id })).toBe('introuvable');
-    expect(await acceptProposal(carla, { id })).toBe('introuvable');
+    expect(await acceptProposal({ ...bob, equipe: true }, { recent: true, id })).toBe(
+      'introuvable',
+    );
+    expect(await acceptProposal(carla, { recent: true, id })).toBe('introuvable');
     expect(await rejectProposal({ ...bob, equipe: true }, id)).toBe(false);
-    expect(await acceptProposal(alice, { id: 'pas-un-uuid' })).toBe('introuvable');
+    expect(await acceptProposal(alice, { recent: true, id: 'pas-un-uuid' })).toBe('introuvable');
     expect(await stateOf(id)).toMatchObject({ decision: null });
     expect(await adminDb.select().from(lecons).where(eq(lecons.tenantId, alice.tenantId))).toEqual(
       [],
@@ -436,7 +451,7 @@ describe('acceptProposal : ajouter', () => {
     expect(await has()).toBe(true);
     const id = await proposal(alice, { preuves });
     expect(await rejectProposal(alice, id)).toBe(true);
-    expect(await acceptProposal(alice, { id })).toBe('introuvable');
+    expect(await acceptProposal(alice, { recent: true, id })).toBe('introuvable');
     expect(await rejectProposal(alice, id)).toBe(false);
     expect(await has()).toBe(false);
 
@@ -462,8 +477,8 @@ describe('acceptProposal : ajouter', () => {
       preuves: await sessions(alice, 1),
     });
 
-    expect(await acceptProposal(alice, { id: rare })).toBe('acceptee');
-    expect(await acceptProposal(alice, { id: frequente })).toBe('acceptee');
+    expect(await acceptProposal(alice, { recent: true, id: rare })).toBe('acceptee');
+    expect(await acceptProposal(alice, { recent: true, id: frequente })).toBe('acceptee');
 
     expect((await listLessons(alice, PROJET)).map((one) => one.texte)).toEqual([
       'Fréquente.',
@@ -479,7 +494,7 @@ describe('acceptProposal : ajouter', () => {
       texte: `Avant ${X}, lancer ${Y}.`,
       preuves: [await session(alice, { ts: ilYa(30) })],
     });
-    expect(await acceptProposal(alice, { id })).toBe('acceptee');
+    expect(await acceptProposal(alice, { recent: true, id })).toBe('acceptee');
     const leconId = (await stateOf(id))?.leconId;
     expect(leconId).toEqual(expect.any(String));
     await adminDb
@@ -508,7 +523,7 @@ describe('acceptProposal : ajouter', () => {
       const { rows } = await holding.query<{ xid: string }>(
         'select pg_current_xact_id()::text as xid',
       );
-      const accepting = acceptProposal(alice, { id });
+      const accepting = acceptProposal(alice, { recent: true, id });
       await waitForWaiter(rows[0]?.xid ?? '');
       await holding.query('commit');
 
@@ -552,8 +567,9 @@ describe('acceptProposal : retirer', () => {
       }),
     );
 
-    expect(await acceptProposal(alice, { id: a })).toBe('acceptee');
-    expect(await acceptProposal(alice, { id: b })).toBe('depassee');
+    // Retirer n'exige pas de connexion récente (D37).
+    expect(await acceptProposal(alice, { recent: false, id: a })).toBe('acceptee');
+    expect(await acceptProposal(alice, { recent: false, id: b })).toBe('depassee');
 
     const retired = Object.fromEntries(
       (await lessonsOf(alice)).map((one) => [one.id, one.retireeLe !== null]),
@@ -587,7 +603,8 @@ describe('acceptProposal : clore', () => {
       (before.sessions as Array<{ id: string }>)[0]?.id ?? '',
     ]);
 
-    expect(await acceptProposal(alice, { id: p })).toBe('acceptee');
+    // Clore n'exige pas de connexion récente (D37).
+    expect(await acceptProposal(alice, { recent: false, id: p })).toBe('acceptee');
 
     const after = await filSessions(id);
     expect(after.clos_le).toEqual(expect.any(String));
@@ -619,8 +636,8 @@ describe('acceptProposal : clore', () => {
       })
       .where(eq(sources.id, absorbe));
 
-    expect(await acceptProposal(alice, { id: a })).toBe('depassee');
-    expect(await acceptProposal(alice, { id: b })).toBe('depassee');
+    expect(await acceptProposal(alice, { recent: true, id: a })).toBe('depassee');
+    expect(await acceptProposal(alice, { recent: true, id: b })).toBe('depassee');
     expect((await filSessions(plusRecent)).clos_le).toBeUndefined();
     expect((await filSessions(absorbe)).clos_le).toBeUndefined();
   });

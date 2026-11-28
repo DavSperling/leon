@@ -60,7 +60,14 @@ describe('providers', () => {
       'crisp',
       'missive',
     ]);
-    expect(ofFamily('mails')).toEqual(['outlook', 'gmail', 'slack', 'teams', 'teamschats']);
+    expect(ofFamily('mails')).toEqual([
+      'outlook',
+      'gmail',
+      'slack',
+      'teams',
+      'teamschats',
+      'whatsapp',
+    ]);
   });
 
   it('écrit les noms comme les éditeurs', () => {

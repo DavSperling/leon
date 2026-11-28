@@ -23,6 +23,7 @@ import { reminderRoutes } from './reminder-routes';
 import type { ApiEnv } from './require-api-token';
 import { sessionRoutes } from './session-routes';
 import { createTrelloRoutes } from './trello-routes';
+import { whatsappRoutes } from './whatsapp-routes';
 
 export const app = new Hono<ApiEnv>().basePath('/api');
 
@@ -61,5 +62,7 @@ app.route('/notion', notionRoutes);
 app.route('/fathom', fathomRoutes);
 // Les alertes de Trello : publiques, la signature de chacune en fait foi.
 app.route('/trello', createTrelloRoutes());
+// Les alertes de WhatsApp : publiques, la signature de chacune (X-Hub-Signature-256) en fait foi.
+app.route('/whatsapp', whatsappRoutes);
 app.notFound((c) => c.json({ error: 'Introuvable' }, 404));
 app.onError(handleApiError);

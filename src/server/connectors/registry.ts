@@ -43,9 +43,10 @@ import { teamsChatsConnector, teamsConnector } from './teams/connector';
 import { tldvConnector } from './tldv/connector';
 import { trelloConnector } from './trello/connector';
 import type { AnyConnector } from './types';
+import { whatsappConnector } from './whatsapp/connector';
 import { zendeskConnector } from './zendesk/connector';
 
-// Les 45 connecteurs, un par outil. Un bouchon (null) apparaît « bientôt » dans l'interface.
+// Les 46 connecteurs, un par outil. Un bouchon (null) apparaît « bientôt » dans l'interface.
 export const CONNECTORS: Record<ProviderId, AnyConnector | null> = {
   github: githubConnector,
   notion: notionConnector,
@@ -92,6 +93,7 @@ export const CONNECTORS: Record<ProviderId, AnyConnector | null> = {
   onedrive: onedriveConnector,
   teams: teamsConnector,
   teamschats: teamsChatsConnector,
+  whatsapp: whatsappConnector,
 };
 
 export function getConnector(id: ProviderId): AnyConnector | null {

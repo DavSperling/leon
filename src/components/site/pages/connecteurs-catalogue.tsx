@@ -39,6 +39,7 @@ const OAUTH = new Set<ProviderId>([
   'slack',
   'teams',
   'teamschats',
+  'whatsapp',
 ]);
 
 const FAMILY_OF = new Map<ProviderId, ProviderFamily>(

@@ -485,10 +485,10 @@ describe('la variante extension', () => {
 
   it('l’avertissement nomme les deux gestes : accepter l’écran de Leon, cliquer Se connecter', () => {
     expect(fr.computer.authorize.extension.warning).toBe(
-      'Si vous ne venez pas d’accepter l’écran de Leon ou de cliquer Se connecter dans l’extension Leon, annulez.',
+      'Si vous ne venez pas d’accepter l’écran de Leon ou de cliquer sur « Se connecter » dans l’extension Leon, annulez.',
     );
     expect(en.computer.authorize.extension.warning).toBe(
-      'If you didn’t just accept the Leon screen or click Sign in in the Leon extension, cancel.',
+      'If you didn’t just accept the Leon screen or click “Sign in” in the Leon extension, cancel.',
     );
   });
 
@@ -496,12 +496,12 @@ describe('la variante extension', () => {
     expect(fr.computer.authorize.extension).toMatchObject({
       title: 'Connecter l’extension',
       invalidText:
-        'Ce lien de connexion n’est plus valable. Retournez dans l’extension Leon et cliquez de nouveau sur Se connecter.',
+        'Ce lien de connexion n’est plus valable. Retournez dans l’extension Leon et cliquez de nouveau sur « Se connecter ».',
     });
     expect(en.computer.authorize.extension).toMatchObject({
       title: 'Connect the extension',
       invalidText:
-        'This sign-in link is no longer valid. Go back to the Leon extension and click Sign in again.',
+        'This sign-in link is no longer valid. Go back to the Leon extension and click “Sign in” again.',
     });
   });
 });

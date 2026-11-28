@@ -44,6 +44,13 @@ const NOTES = {
   assistant: 'assistantsDescription',
   extension: 'extensionsDescription',
 } as const;
+// La date du panneau. « Connectée le » : une extension est féminine, comme pour « La garder ».
+const DATE_LABELS = {
+  manuel: 'createdLabel',
+  ordinateur: 'connectedLabel',
+  assistant: 'connectedLabel',
+  extension: 'connectedLabelExtension',
+} as const;
 
 /** La légende d'une carte : l'hôte d'un assistant (l'indice de son jeton change à chaque renouvellement), l'indice d'un jeton. */
 export function captionOf(token: Token, computerLabel: string): string {
@@ -70,7 +77,7 @@ export function TokenFacts({ token: t }: { token: Token }) {
           <code className="font-mono text-ui">leon_…{t.hint}</code>
         </Fact>
       )}
-      <Fact label={t.kind === 'manuel' ? tr('createdLabel') : tr('connectedLabel')}>
+      <Fact label={tr(DATE_LABELS[t.kind])}>
         <time dateTime={t.createdAt.toISOString()}>{formatDate(t.createdAt, locale)}</time>
       </Fact>
       <Fact label={tr('lastUsed')}>

@@ -80,15 +80,23 @@ describe('IntegrationsSettings, avec une extension branchée', () => {
     const facts = wrap(createElement(TokenFacts, { token: CHROME }));
     expect(facts).toContain('>Connected<');
     expect(facts).toContain('>Last used<');
-    expect(wrap(createElement(TokenFacts, { token: ZEN }), 'fr')).toContain('Jamais utilisé');
+    const french = wrap(createElement(TokenFacts, { token: ZEN }), 'fr');
+    expect(french).toContain('Jamais utilisé');
+    // une extension est féminine ; un ordinateur garde « Connecté le »
+    expect(french).toContain('>Connectée le<');
+    expect(
+      wrap(createElement(TokenFacts, { token: { ...ZEN, kind: 'ordinateur' } }), 'fr'),
+    ).toContain('>Connecté le<');
   });
 });
 
 // Les mots de la carte, décidés pour W11 ; la déconnexion suit la forme de l'ordinateur et de l'assistant.
 describe('les textes de la carte de l’extension', () => {
-  it('nomme la sorte et dit ce qu’elle envoie, dans les deux langues', () => {
-    expect(en.settings.kindExtension).toBe('Browser extension');
-    expect(fr.settings.kindExtension).toBe('Extension navigateur');
+  it('nomme la carte et dit ce qu’elle envoie, dans les deux langues', () => {
+    // le nom de la carte est le titre du panneau de la tuile ; le mot de la tuile reste court, pour ne pas y être coupé
+    expect(en.settings.extensionTitle).toBe('Browser extension');
+    expect(fr.settings.extensionTitle).toBe('Extension navigateur');
+    expect(fr.settings.kindExtension).toBe('Extension');
     expect(en.settings.extensionsDescription).toBe(
       'Sends the conversations captured on claude.ai and ChatGPT to Leon.',
     );
@@ -100,9 +108,9 @@ describe('les textes de la carte de l’extension', () => {
   it('se déconnecte avec ses propres mots, qui disent comment la reconnecter', () => {
     expect(en.settings.extensionRevoked).toBe('Extension disconnected.');
     expect(fr.settings.extensionRevoked).toBe('Extension déconnectée.');
-    expect(en.settings.extensionRevokeDescription).toMatch(/click Sign in in the Leon extension/);
+    expect(en.settings.extensionRevokeDescription).toMatch(/click “Sign in” in the Leon extension/);
     expect(fr.settings.extensionRevokeDescription).toMatch(
-      /cliquez Se connecter dans l’extension Leon/,
+      /cliquez sur « Se connecter » dans l’extension Leon/,
     );
     expect(en.settings.disconnect).toBe('Disconnect');
     expect(fr.settings.disconnect).toBe('Déconnecter');

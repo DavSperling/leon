@@ -927,7 +927,7 @@ function ProposalsSection({
         ) : (
           <EmptyState
             title={t('noProposals')}
-            description={t('noProposalsHint')}
+            description={on ? t('noProposalsHint') : t('noProposalsOff')}
             className="py-8"
           />
         )}

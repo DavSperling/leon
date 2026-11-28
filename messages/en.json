@@ -1320,6 +1320,7 @@
     "proposalsList": "Suggestions",
     "noProposals": "No suggestion yet.",
     "noProposalsHint": "Leon needs about two weeks of sessions before it finds something.",
+    "noProposalsOff": "The nightly search is off. Turn it on above and Leon looks again tonight.",
     "actionAdd": "Add a lesson",
     "actionRemove": "Remove a lesson",
     "actionClose": "Close a thread",

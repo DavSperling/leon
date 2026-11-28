@@ -115,6 +115,8 @@ const LANCEURS = [
   'biome check',
   'biome lint',
 ];
+// Les lectures de fichier de Codex (`sed -n …`, `nl -ba …`), réduites à leur exécutable : jamais un remède non plus.
+const LECTURES = ['sed', 'nl'];
 const ORDRE: DreamRule[] = [
   'reprise_repetee',
   'echec_repete',
@@ -224,7 +226,7 @@ async function reprises(tx: Tx, win: Window): Promise<DreamCandidate[]> {
       from xs cross join lateral (
         select r.texte from rc r
         where r.id = xs.id and r.agent = xs.agent and r.ord > xs.i and r.ord < xs.ord and not r.erreur
-          and r.texte <> xs.texte and r.texte <> all(${textArray([...COMMANDES_EXCLUES, ...LANCEURS])})
+          and r.texte <> xs.texte and r.texte <> all(${textArray([...COMMANDES_EXCLUES, ...LANCEURS, ...LECTURES])})
           and r.texte not like 'pnpm test:%'
         order by r.ord desc limit 1) y
       where not xs.erreur and xs.avant and xs.texte <> all(${textArray(COMMANDES_EXCLUES)}))
@@ -413,8 +415,13 @@ type NoteRow = {
 // notes_recurrentes : des notes `leon note` proches, dans 3 sessions vérifiées du même dépôt. Une note compte si sa
 // session existe comme session de code de la personne (même kind, même external_id, même dépôt), datée dans la
 // fenêtre ; jamais `remember` (`mcp:…`). Les groupes, sans transitivité : de la plus récente à la plus ancienne, une
-// note et toutes ses proches encore libres.
+// note et toutes ses proches encore libres. Une note déjà citée par une proposition non dépassée n'est plus libre :
+// sinon chaque note proche de plus ferait une autre clé, et les mêmes notes reviendraient.
 async function notes(tx: Tx, { ctx, depuis }: Window): Promise<DreamCandidate[]> {
+  const { rows: cites } = await tx.execute<{ id: string }>(sql`
+    select unnest(preuves) as id from propositions_memoire
+    where tenant_id = ${ctx.tenantId} and user_id = ${ctx.userId} and regle = 'notes_recurrentes'
+      and decision is distinct from 'depassee'`);
   const since = sql`${depuis}::timestamptz`;
   const { rows } = await tx.execute<NoteRow>(sql`
       with code as (
@@ -442,7 +449,7 @@ async function notes(tx: Tx, { ctx, depuis }: Window): Promise<DreamCandidate[]>
           and similarity(a.texte, b.texte) >= ${TRIGRAMMES_SEUIL}) as proches,
         (select count(*) from code c where c.projet = a.projet)::int as m
       from n a order by a.ts desc, a.id`);
-  const used = new Set<string>();
+  const used = new Set(cites.map((row) => row.id));
   const found: DreamCandidate[] = [];
   for (const row of rows) {
     if (used.has(row.id)) continue;
@@ -531,6 +538,8 @@ export async function dreamCandidates(
       ...(await notes(tx, win)),
     ];
     const known = await decided(tx, ctx);
-    return ordered(found.filter((c) => !known.has(keyOf(c))));
+    // La priorité avant les clés connues : une reprise déjà écrite tait toujours l'échec de son X, et une leçon déjà
+    // proposée au retrait par une règle ne l'est pas par l'autre la nuit suivante.
+    return ordered(found).filter((c) => !known.has(keyOf(c)));
   });
 }

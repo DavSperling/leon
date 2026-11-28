@@ -220,6 +220,7 @@ async function proposition(
     decision: 'acceptee' | 'rejetee' | 'depassee' | null;
     leconId?: string;
     filId?: string;
+    preuves?: string[];
   },
 ) {
   await adminDb.insert(propositionsMemoire).values({
@@ -232,7 +233,7 @@ async function proposition(
     leconId: input.leconId ?? null,
     filId: input.filId ?? null,
     texte: '',
-    preuves: [randomUUID()],
+    preuves: input.preuves ?? [randomUUID()],
     decision: input.decision,
     decideLe: input.decision === null ? null : ilYa(1),
     acl: [ctx.userId],
@@ -499,6 +500,8 @@ describe('reprise_repetee', () => {
     // « pnpm test:db 2>&1 » comme X : une commande seule (T58), elle compte.
     const ids = await sessions(alice, 3, { commandes: reprise });
     await neutre(alice);
+    // Antigravity ne relève pas une réussite : hors du dénominateur.
+    await neutre(alice, { kind: 'antigravity' });
 
     expect(await of(alice, 'echec_repete')).toEqual([]);
     expect(await of(alice, 'reprise_repetee')).toEqual([
@@ -532,7 +535,15 @@ describe('reprise_repetee', () => {
   });
 
   it('les Y écartés : lectures, `git` seul et lanceurs de vérification ; le dernier Y permis compte', async () => {
-    for (const entre of [[ok('cd')], [ok('git status')], [ok('pnpm typecheck')], [ok('git')]]) {
+    // `sed -n` et `nl -ba` : les lectures de fichier de Codex, réduites à leur exécutable.
+    for (const entre of [
+      [ok('cd')],
+      [ok('git status')],
+      [ok('pnpm typecheck')],
+      [ok('git')],
+      [ok('sed')],
+      [ok('nl')],
+    ]) {
       const [alice] = await team();
       await sessions(alice, 3, { commandes: [ko(X), ...entre, ok(X)] });
       expect(await of(alice, 'reprise_repetee')).toEqual([]);
@@ -594,6 +605,15 @@ describe('reprise_repetee', () => {
     const list = await dreamCandidates(alice, NOW);
     expect(list.map((c) => c.regle)).toEqual(['reprise_repetee']);
   });
+
+  it('les nuits suivantes, sa reprise ouverte, rejetée ou acceptée : jamais l’échec répété de X', async () => {
+    for (const decision of [null, 'rejetee', 'acceptee'] as const) {
+      const [alice] = await team();
+      await sessions(alice, 3, { commandes: reprise });
+      await proposition(alice, { regle: 'reprise_repetee', cle: `${X} → ${Y}`, decision });
+      expect(await dreamCandidates(alice, NOW)).toEqual([]);
+    }
+  });
 });
 
 describe('echec_disparu', () => {
@@ -616,6 +636,8 @@ describe('echec_disparu', () => {
     const [alice] = await team();
     const id = await leconSur(alice);
     const ids = await sessions(alice, 5, { commandes: [ok(X)] });
+    // Antigravity ne relève pas une réussite : hors du dénominateur.
+    await neutre(alice, { kind: 'antigravity' });
 
     expect(await of(alice, 'echec_disparu')).toEqual([
       {
@@ -783,6 +805,15 @@ describe('lecon_sans_preuve', () => {
     await sessions(alice, 5, { commandes: [ok(X)] });
     const list = await dreamCandidates(alice, NOW);
     expect(list.map((c) => [c.regle, c.leconId])).toEqual([['echec_disparu', id]]);
+
+    // La nuit suivante, `echec_disparu` ouverte sur cette leçon : pas de `lecon_sans_preuve` à côté.
+    await proposition(alice, {
+      regle: 'echec_disparu',
+      cle: `${id}:1`,
+      decision: null,
+      leconId: id,
+    });
+    expect(await dreamCandidates(alice, NOW)).toEqual([]);
   });
 
   it('un rejet ne revient pas pour la même version ; une version corrigée peut revenir', async () => {
@@ -986,6 +1017,27 @@ describe('notes_recurrentes', () => {
         gabarit: null,
       },
     ]);
+  });
+
+  it('une note proche de plus, quand ses voisines sont déjà citées par une proposition ouverte ou rejetée : rien', async () => {
+    for (const decision of [null, 'rejetee'] as const) {
+      const [alice] = await team();
+      const notes = [];
+      for (const [i, texte] of PROCHES.entries()) {
+        await session(alice, { externalId: `session-${i}`, ts: ilYa(i + 2) });
+        notes.push(await note(alice, { texte, session: `session-${i}`, ts: ilYa(i + 2) }));
+      }
+      const ids = notes.map((n) => n.id);
+      await proposition(alice, {
+        regle: 'notes_recurrentes',
+        cle: ids.toSorted().join(','),
+        decision,
+        preuves: ids,
+      });
+      await session(alice, { externalId: 'session-3', ts: ilYa(1) });
+      await note(alice, { texte: PROCHES[0] ?? '', session: 'session-3', ts: ilYa(1) });
+      expect(await of(alice, 'notes_recurrentes')).toEqual([]);
+    }
   });
 
   it('le seuil : les notes trop loin n’entrent pas dans le groupe', async () => {

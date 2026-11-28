@@ -1320,6 +1320,7 @@
     "proposalsList": "Suggestions",
     "noProposals": "Aucune suggestion pour l’instant.",
     "noProposalsHint": "Leon a besoin d’environ deux semaines de sessions avant de trouver quelque chose.",
+    "noProposalsOff": "La recherche de nuit est coupée. Rallumez-la ci-dessus et Leon cherche de nouveau cette nuit.",
     "actionAdd": "Ajouter une leçon",
     "actionRemove": "Retirer une leçon",
     "actionClose": "Clore un fil",

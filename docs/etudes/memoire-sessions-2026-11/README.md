@@ -135,11 +135,3 @@ L'ordre des lots et le détail des tâches sont dans le [plan](../../plans/2026-
 4. **Le seuil** : en dessous de combien d'échanges on ne résume pas (6 proposé).
 5. **Qui lit un dépôt d'équipe dans Leon** : tous les membres, ou seulement ceux qui y ont accès sur GitHub. D règle ce qui est relevé, pas encore qui le lit.
 6. **B et C** : reportés (02/11).
-
-## 6. Où en est le lot 15 (le rêve, 28/11)
-
-Le détail est dans le [plan de la mémoire à disposition](../../plans/2026-11-03-memoire-a-disposition.md) (section « Lot 15 »).
-
-- **PR 1, la capture (T58)** : fusionnée le 28/11 (#285). Les faits d'une session portent désormais `suite`, `outils_en_erreur` et `commandes_agents`.
-- **PR 2, le rêve (T59 à T61)** : écrite sur la branche `amos/reve-nuit`, à fusionner. La table `propositions_memoire` et l'interrupteur du rêve (migration 0105) ; le travail de nuit, à 3 h (heure de Paris), sans modèle, avec ses six règles ; dans Réglages › Mémoire, la section « Suggestions de la nuit », où la personne accepte ou rejette, et la documentation du site. Amos n'accepte aucune suggestion avant la fin de T68 (il peut en rejeter).
-- **T62, la mesure** : reste à faire, au moins 14 jours après la mise en ligne de la PR 2. Elle se comparera à la mesure du 19/11, sans la refaire « sans rêve ».

@@ -526,6 +526,13 @@ describe('les suggestions du rêve', () => {
     expect(text(html)).toContain('about two weeks');
   });
 
+  it('rêve coupé et sans suggestion : l’état vide nomme l’interrupteur', () => {
+    const html = render({ data: data([], { dreamOn: false }) });
+
+    expect(text(html)).toContain('The nightly search is off.');
+    expect(text(html)).not.toContain('about two weeks');
+  });
+
   it('sans connexion récente : plus d’« Ajouter la leçon », un avis ; rejeter, retirer et clore restent', () => {
     const html = render({ recent: false, data: data([ADD, REMOVE, CLOSE]) });
     const labels = buttons(html).map((button) => button.label);

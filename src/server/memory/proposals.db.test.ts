@@ -641,6 +641,45 @@ describe('acceptProposal : clore', () => {
     expect((await filSessions(plusRecent)).clos_le).toBeUndefined();
     expect((await filSessions(absorbe)).clos_le).toBeUndefined();
   });
+
+  it('l’état du fil a reçu une version depuis la proposition : dépassée ; à la version courante : acceptée', async () => {
+    const [alice] = (await team()) as [TenantContext];
+    const date = ilYa(20);
+    const bouge = await fil(alice, date);
+    const courant = await fil(alice, date);
+    const proof = async (filId: string) =>
+      ((await filSessions(filId)).sessions as Array<{ id: string }>)[0]?.id ?? '';
+    const a = await clore(alice, bouge, date, [await proof(bouge)]);
+    for (const filId of [bouge, courant]) {
+      const written = await withTenant(alice, (tx) =>
+        writeVersion(tx, alice, {
+          sourceId: filId,
+          attendue: 0,
+          texte: 'Où j’en suis.',
+          entrees: [],
+          ecritPar: 'serveur',
+          motif: 'rangement',
+        }),
+      );
+      expect(written).toEqual({ n: 1 });
+    }
+    const b = await proposal(alice, {
+      regle: 'fil_dormant',
+      cle: `${courant}:${date.toISOString()}`,
+      action: 'clore',
+      filId: courant,
+      versionCible: 1,
+      sessionsTouchees: null,
+      sessionsPeriode: null,
+      texte: 'Clore le fil alice/essai.',
+      preuves: [await proof(courant)],
+    });
+
+    expect(await acceptProposal(alice, { recent: true, id: a })).toBe('depassee');
+    expect((await filSessions(bouge)).clos_le).toBeUndefined();
+    expect(await acceptProposal(alice, { recent: true, id: b })).toBe('acceptee');
+    expect((await filSessions(courant)).clos_le).toEqual(expect.any(String));
+  });
 });
 
 // L'invariant de T68 : tant qu'aucune proposition n'est acceptée, le bloc de début de session et le rappel ne changent

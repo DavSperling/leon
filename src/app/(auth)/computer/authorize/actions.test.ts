@@ -1,7 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { authorizePath } from '@/server/auth/computer-authorize';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { authorizePath, EXTENSION_IDS } from '@/server/auth/computer-authorize';
 import { verifyComputerCode } from '@/server/auth/computer-code';
 import { getUserContext } from '@/server/auth/session';
+import { env } from '@/server/env';
 import { authorizeComputerAction } from './actions';
 
 vi.mock('@/server/auth/session', () => ({ getUserContext: vi.fn() }));
@@ -174,5 +175,93 @@ describe('paramètres invalides', () => {
 
   it('un paramètre manquant, de même', async () => {
     expect(await target({ port: '4242', decision: 'allow' })).toBe('/computer/authorize');
+  });
+});
+
+// La variante de l'extension (X1 à X4 du plan de l'extension) : le retour est celui que le navigateur réserve à
+// l'extension, bâti depuis EXTENSION_IDS ; le code porte `k: 'extension'`, sans case.
+describe('la variante extension', () => {
+  const CHROME = EXTENSION_IDS.chrome.dev;
+  const FIREFOX = EXTENSION_IDS.firefox.dev;
+  const EXTENSION = { extension: CHROME, etat: ETAT, empreinte: EMPREINTE };
+  // Calculé une fois à la main : printf '%s' 'leon-dev@leonmemory.com' | shasum -a 1
+  const FIREFOX_RETURN = 'https://97ecdf90eebb1bb3f839bc8c4c860aba15c9a3bd.extensions.allizom.org/';
+  const NODE_ENV = env.NODE_ENV;
+  afterEach(() => {
+    env.NODE_ENV = NODE_ENV;
+  });
+
+  it('« Autoriser » sous Chrome : vers chromiumapp.org, avec un code de la sorte extension', async () => {
+    const url = new URL(await target({ ...EXTENSION, decision: 'allow' }));
+
+    expect(`${url.origin}${url.pathname}`).toBe(`https://${CHROME}.chromiumapp.org/`);
+    expect([...url.searchParams.keys()]).toEqual(['code', 'etat']);
+    expect(url.searchParams.get('etat')).toBe(ETAT);
+    expect(verifyComputerCode(url.searchParams.get('code') ?? '')).toEqual({
+      v: 1,
+      e: EMPREINTE,
+      u: 'u1',
+      t: 't1',
+      x: expect.any(Number),
+      k: 'extension',
+    });
+  });
+
+  it('« Autoriser » sous Firefox : vers le SHA-1 du gecko.id, sur extensions.allizom.org', async () => {
+    const url = new URL(await target({ ...EXTENSION, extension: FIREFOX, decision: 'allow' }));
+
+    expect(`${url.origin}${url.pathname}`).toBe(FIREFOX_RETURN);
+    expect(verifyComputerCode(url.searchParams.get('code') ?? '')?.k).toBe('extension');
+  });
+
+  it('une case postée ne part jamais dans le code de l’extension', async () => {
+    const url = new URL(await target({ ...EXTENSION, decision: 'allow' }, ['lecture', 'noter']));
+    const payload = verifyComputerCode(url.searchParams.get('code') ?? '');
+
+    expect(payload?.m).toBeUndefined();
+    expect(payload?.g).toBeUndefined();
+  });
+
+  it('« Annuler » : refus=1 sur le retour de l’extension, sans signer ni lire la session', async () => {
+    expect(await target({ ...EXTENSION, extension: FIREFOX, decision: 'cancel' })).toBe(
+      `${FIREFOX_RETURN}?refus=1&etat=${ETAT}`,
+    );
+    expect(await target(EXTENSION)).toBe(`https://${CHROME}.chromiumapp.org/?refus=1&etat=${ETAT}`);
+    expect(getUserContext).not.toHaveBeenCalled();
+  });
+
+  it('sans session ni espace, ne signe rien et rend la main à la page de la variante', async () => {
+    vi.mocked(getUserContext).mockResolvedValue(null);
+
+    expect(await target({ ...EXTENSION, decision: 'allow' })).toBe(
+      `/computer/authorize?extension=${CHROME}&etat=${ETAT}&empreinte=${EMPREINTE}`,
+    );
+  });
+
+  it.each([
+    ['un identifiant hors de la liste', { extension: 'a'.repeat(32) }],
+    ['une adresse à la place de l’identifiant', { extension: 'https://evil.example/' }],
+    ['port et extension ensemble', { port: '4242' }],
+    ['usages avec extension', { usages: 'lecture' }],
+    ['un etat trop court', { etat: 'court' }],
+  ])(
+    '%s : rien n’est signé, le navigateur retourne sur la page d’erreur de l’extension',
+    async (_name, over) => {
+      for (const decision of ['allow', 'cancel']) {
+        expect(await target({ ...EXTENSION, ...over, decision })).toBe(
+          '/computer/authorize?extension=',
+        );
+      }
+      expect(getUserContext).not.toHaveBeenCalled();
+    },
+  );
+
+  it('en production, un identifiant de développement : rien n’est signé, la page d’erreur', async () => {
+    env.NODE_ENV = 'production';
+
+    expect(await target({ ...EXTENSION, decision: 'allow' })).toBe(
+      '/computer/authorize?extension=',
+    );
+    expect(getUserContext).not.toHaveBeenCalled();
   });
 });

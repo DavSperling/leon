@@ -26,11 +26,14 @@ import {
 } from './require-api-token';
 
 // K5 et K6 du plan « CLI sans clone » : la CLI enregistre le jeton qu'elle a tiré en échangeant le code signé que la
-// page d'autorisation (S03) lui a rendu ; un jeton se révoque lui-même.
+// page d'autorisation (S03) lui a rendu ; un jeton se révoque lui-même. L'extension fait de même (X5 du plan de
+// l'extension), avec un code de la sorte `extension`.
 
 const BODY_MAX_BYTES = 2 * 1024;
 const NAME_MAX_CHARS = 60;
 const NAME_FALLBACK = 'ordinateur';
+// X5 du plan de l'extension : le nom de la ligne d'un code `k: 'extension'`, quel que soit le `nom` envoyé.
+const EXTENSION_NAME = 'Extension';
 
 const BodySchema = z.strictObject({ code: z.string(), nom: z.string() });
 
@@ -73,15 +76,17 @@ export const computerRoutes = new Hono<ComputerEnv>()
       const ctx = await resolveTenantContext(claims.u, claims.t);
       if (!ctx) return unauthorized(c);
 
-      const ordinateur = cleanName(nom);
+      // La sorte vient du code signé, jamais du corps : une extension n'a ni nom choisi ni case (X5).
+      const extension = claims.k === 'extension';
+      const ordinateur = extension ? EXTENSION_NAME : cleanName(nom);
       const { organizationName, email } = await getViewerProfile(ctx);
       let registered: Awaited<ReturnType<typeof registerApiToken>>;
       try {
         registered = await registerApiToken(
           ctx,
-          `${COMPUTER_TOKEN_PREFIX}${ordinateur}`,
+          extension ? EXTENSION_NAME : `${COMPUTER_TOKEN_PREFIX}${ordinateur}`,
           c.var.token,
-          'ordinateur',
+          extension ? 'extension' : 'ordinateur',
         );
       } catch {
         // L'erreur d'insertion porte dans son message l'empreinte, l'indice et le nom : on ne la journalise pas.
@@ -90,7 +95,7 @@ export const computerRoutes = new Hono<ComputerEnv>()
       }
       if (!registered) return c.json({ error: 'Token already registered' }, 409);
       // Les cases de la page (T64, C16) : cochées (`usages`) et décochées (`refus`), recalculées depuis la charge signée.
-      const shown = claims.m ?? [];
+      const shown = extension ? [] : (claims.m ?? []);
       const ticked = claims.g ?? [];
       // Le réglage `noter` du compte suit la case (T65, C16) : cochée, nul ; décochée, daté ; absente, inchangé. Après
       // l'enregistrement seulement : un 401 ou un 409 n'y touche pas. Un échec ne défait pas la connexion, déjà faite :

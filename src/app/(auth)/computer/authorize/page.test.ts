@@ -1,13 +1,15 @@
 import { redirect } from 'next/navigation';
 import { createTranslator } from 'next-intl';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LECTURE_LINES, NOTER_LINES, RAPPEL_LINES } from '@/cli/install-hooks';
 import { Button } from '@/components/verre/ui/button';
 import { nb } from '@/lib/verre/nb';
+import { EXTENSION_IDS } from '@/server/auth/computer-authorize';
 import { notesRefusedAt } from '@/server/auth/members';
 import { getSession, getUserContext } from '@/server/auth/session';
 import { getViewerProfile } from '@/server/auth/viewer';
+import { env } from '@/server/env';
 import en from '../../../../../messages/en.json';
 import fr from '../../../../../messages/fr.json';
 import { authorizeComputerAction } from './actions';
@@ -333,6 +335,158 @@ describe('textes', () => {
       warning: 'If you didn’t run the command yourself, or ask Claude Code to run it, cancel.',
       allow: 'Authorize',
       cancel: 'Cancel',
+    });
+  });
+});
+
+// La variante de l'extension (X1 du plan de l'extension) : son titre, sa question avec l'espace et l'e-mail, son
+// avertissement, sans cases. Un lien qui porte `extension` et ne vaut rien dit de retourner dans l'extension.
+describe('la variante extension', () => {
+  const CHROME = EXTENSION_IDS.chrome.dev;
+  const EXTENSION = { extension: CHROME, etat: ETAT, empreinte: EMPREINTE };
+  const t = fr.computer.authorize.extension;
+  const NODE_ENV = env.NODE_ENV;
+
+  beforeEach(() => {
+    vi.mocked(getViewerProfile).mockResolvedValue({
+      organizationName: 'Acme',
+      email: 'paul@exemple.test',
+    } as never);
+  });
+  afterEach(() => {
+    env.NODE_ENV = NODE_ENV;
+  });
+
+  it('montre le titre, la question avec l’espace et l’e-mail, l’avertissement, sans case', async () => {
+    const page = await render(EXTENSION);
+
+    expect(redirect).not.toHaveBeenCalled();
+    const text = textOf(page);
+    expect(text).toContain(t.title);
+    expect(text).toContain(
+      nb(
+        "Autoriser l'extension Leon de ce navigateur à envoyer vos conversations claude.ai et ChatGPT à Leon, dans l'espace Acme, en tant que paul@exemple.test ?",
+      ),
+    );
+    expect(text).toContain(nb(t.warning));
+    expect(text).not.toContain(fr.computer.authorize.title);
+    expect(text).not.toContain(fr.computer.authorize.warning);
+    expect(elements(page).some((el) => el.props.type === 'checkbox')).toBe(false);
+    const buttons = elements(page).filter((el) => el.type === Button);
+    expect(buttons.map((el) => [el.props.name, el.props.value, textOf(el)])).toEqual([
+      ['decision', 'allow', 'Autoriser'],
+      ['decision', 'cancel', 'Annuler'],
+    ]);
+  });
+
+  it('envoie à l’action l’identifiant, l’etat et l’empreinte, rien d’autre', async () => {
+    const page = await render({ ...EXTENSION, extension: EXTENSION_IDS.firefox.dev });
+
+    const [form] = elements(page).filter((el) => el.type === 'form');
+    expect(form?.props.action).toBe(authorizeComputerAction);
+    const hidden = elements(form).filter((el) => el.type === 'input');
+    expect(hidden.map((el) => [el.props.type, el.props.name, el.props.value])).toEqual([
+      ['hidden', 'extension', EXTENSION_IDS.firefox.dev],
+      ['hidden', 'etat', ETAT],
+      ['hidden', 'empreinte', EMPREINTE],
+    ]);
+  });
+
+  it.each([
+    ['un identifiant hors de la liste', { extension: 'a'.repeat(32) }],
+    ['une adresse de retour glissée dans la requête', { redirect_uri: 'https://evil.example/' }],
+    ['port et extension ensemble', { port: '4242' }],
+    ['usages avec extension', { usages: 'lecture' }],
+    ['un etat trop court', { etat: 'court' }],
+    ['un identifiant vide', { extension: '' }],
+  ])(
+    '%s : la page d’erreur de l’extension, sans formulaire ni redirection',
+    async (_name, over) => {
+      const page = await render({ ...EXTENSION, ...over });
+
+      expect(elements(page).some((el) => el.type === 'form' || el.type === Button)).toBe(false);
+      const text = textOf(page);
+      expect(text).toContain(fr.computer.authorize.invalidTitle);
+      expect(text).toContain(nb(t.invalidText));
+      expect(text).not.toContain(nb(fr.computer.authorize.invalidText));
+      expect(JSON.stringify(text)).not.toMatch(/evil|aaaa/);
+      expect(getSession).not.toHaveBeenCalled();
+      expect(redirect).not.toHaveBeenCalled();
+    },
+  );
+
+  it('en production, les identifiants de développement mènent à la page d’erreur, sans redirection', async () => {
+    env.NODE_ENV = 'production';
+
+    for (const extension of [CHROME, EXTENSION_IDS.firefox.dev]) {
+      const page = await render({ ...EXTENSION, extension });
+
+      expect(elements(page).some((el) => el.type === 'form')).toBe(false);
+      expect(textOf(page)).toContain(nb(t.invalidText));
+    }
+    expect(getSession).not.toHaveBeenCalled();
+    expect(redirect).not.toHaveBeenCalled();
+  });
+
+  it('sans session, renvoie vers /sign-in avec les trois paramètres de la variante', async () => {
+    vi.mocked(getSession).mockResolvedValue(null);
+
+    await redirectsTo(
+      { ...EXTENSION, extension: EXTENSION_IDS.firefox.dev },
+      `/sign-in?extension=leon-dev%40leonmemory.com&etat=${ETAT}&empreinte=${EMPREINTE}`,
+    );
+    expect(getUserContext).not.toHaveBeenCalled();
+  });
+
+  it('une session sans espace va à l’onboarding', async () => {
+    vi.mocked(getUserContext).mockResolvedValue(null);
+
+    await redirectsTo(EXTENSION, '/welcome');
+  });
+
+  it.each([
+    [
+      'fr',
+      fr,
+      "Autoriser l'extension Leon de ce navigateur à envoyer vos conversations claude.ai et ChatGPT à Leon, dans l'espace Acme, en tant que paul@exemple.test ?",
+    ],
+    [
+      'en',
+      en,
+      'Allow the Leon extension in this browser to send your claude.ai and ChatGPT conversations to Leon, in the space Acme, as paul@exemple.test?',
+    ],
+  ] as const)(
+    'la question se lit en %s, avec l’espace et l’e-mail',
+    (locale, messages, expected) => {
+      const translate = createTranslator({
+        locale,
+        messages,
+        namespace: 'computer.authorize.extension',
+      });
+
+      expect(translate('question', { space: 'Acme', email: 'paul@exemple.test' })).toBe(expected);
+    },
+  );
+
+  it('l’avertissement nomme les deux gestes : accepter l’écran de Leon, cliquer Se connecter', () => {
+    expect(fr.computer.authorize.extension.warning).toBe(
+      "Si vous ne venez pas d'accepter l'écran de Leon ou de cliquer Se connecter dans l'extension Leon, annulez.",
+    );
+    expect(en.computer.authorize.extension.warning).toBe(
+      'If you did not just accept the Leon screen or click Sign in in the Leon extension, cancel.',
+    );
+  });
+
+  it('les autres textes de la variante, en anglais et en français', () => {
+    expect(fr.computer.authorize.extension).toMatchObject({
+      title: "Connecter l'extension",
+      invalidText:
+        "Ce lien de connexion n'est plus valable. Retournez dans l'extension Leon et cliquez de nouveau sur Se connecter.",
+    });
+    expect(en.computer.authorize.extension).toMatchObject({
+      title: 'Connect the extension',
+      invalidText:
+        'This sign-in link is no longer valid. Go back to the Leon extension and click Sign in again.',
     });
   });
 });

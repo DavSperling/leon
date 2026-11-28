@@ -8,8 +8,8 @@ import { env } from '@/server/env';
 // que POST /api/v1/ordinateurs S04 vérifie : K4 du plan « CLI sans clone »), puis « oauth-client » (le client_id
 // d'une inscription, sans expiration) et « oauth-code » (le code d'autorisation, 2 minutes) du MCP distant.
 // Pour « ordinateur », l'usage unique tient à l'unicité de api_tokens.token_hash ; la charge porte l'empreinte du
-// jeton que la CLI a tiré (jamais le jeton), l'utilisateur et l'espace qui ont autorisé ; seule la CLI qui détient
-// le jeton de cette empreinte peut échanger le code.
+// jeton que la CLI (ou l'extension) a tiré (jamais le jeton), l'utilisateur et l'espace qui ont autorisé ; seul qui
+// détient le jeton de cette empreinte peut échanger le code.
 
 const VERSION = 1;
 const TTL_SECONDS = 120;
@@ -24,6 +24,8 @@ const PayloadSchema = z.strictObject({
   u: z.string().min(1),
   t: z.string().min(1),
   x: z.number().int(), // expiration, secondes depuis 1970
+  // La sorte du jeton (X4 du plan de l'extension), posée par l'action de la variante. Absente : un ordinateur.
+  k: z.literal('extension').optional(),
   // Les cases de la page (T64, C16 du plan de la mémoire à disposition) : montrées (m), puis cochées parmi elles (g).
   // Lisibles de qui voit l'adresse de retour, mais pas modifiables. Absentes quand la page n'en montrait aucune.
   m: UsagesSchema.optional(),
@@ -81,9 +83,9 @@ export function verifyPayload(
 }
 
 // Sans case montrée, ni m ni g : le code est alors celui d'avant T64, qu'un serveur plus ancien (deux instances pendant
-// un déploiement) vérifie encore.
+// un déploiement) vérifie encore. Sans k, de même ; un serveur d'avant k refuse un code d'extension (charge stricte).
 export function signComputerCode(
-  claims: Pick<ComputerCodePayload, 'e' | 'u' | 't'> & { m?: Usage[]; g?: Usage[] },
+  claims: Pick<ComputerCodePayload, 'e' | 'u' | 't' | 'k'> & { m?: Usage[]; g?: Usage[] },
   { secret, now = Date.now() }: Options = {},
 ): string {
   const payload: ComputerCodePayload = {
@@ -92,6 +94,7 @@ export function signComputerCode(
     u: claims.u,
     t: claims.t,
     x: Math.floor(now / 1000) + TTL_SECONDS,
+    ...(claims.k ? { k: claims.k } : {}),
     ...(claims.m?.length ? { m: claims.m, g: claims.g ?? [] } : {}),
   };
   return signPayload(PURPOSE, payload, { secret });

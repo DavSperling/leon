@@ -15,6 +15,7 @@ import { linearRoutes } from './linear-routes';
 import { mcpRoutes } from './mcp-routes';
 import { microsoftRoutes } from './microsoft-routes';
 import { notesRoutes } from './notes-routes';
+import { notionRoutes } from './notion-routes';
 import { oauthRoutes } from './oauth-routes';
 import { readRoutes } from './read-routes';
 import { reminderRoutes } from './reminder-routes';
@@ -52,5 +53,7 @@ app.route('/v1/connexions/oauth', createOAuthRoutes({ getConnector }));
 app.route('/microsoft', microsoftRoutes);
 // Les alertes de Linear : publiques, la signature du corps en fait foi.
 app.route('/linear', linearRoutes);
+// Les alertes de Notion : publiques, la signature de chacune (X-Notion-Signature) en fait foi.
+app.route('/notion', notionRoutes);
 app.notFound((c) => c.json({ error: 'Introuvable' }, 404));
 app.onError(handleApiError);

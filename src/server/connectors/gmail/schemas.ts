@@ -44,3 +44,6 @@ export const ThreadSchema = z.object({
 
 // Le brouillon créé : seul son identifiant est gardé.
 export const DraftSchema = z.object({ id: z.string().min(1).max(200) });
+
+// La surveillance acceptée (watch) : le point de l'historique d'où partent les alertes.
+export const WatchSchema = z.object({ historyId: z.string().min(1) });

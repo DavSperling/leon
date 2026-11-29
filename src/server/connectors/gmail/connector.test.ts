@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { logError } from '@/server/log';
 import { collect, type FakeRoute, testHttp } from '@/test/fake-fetch';
 import { ConnectorAuthError, ConnectorHttpError } from '../http';
 import { normalizeItem } from '../normalize';
@@ -7,6 +8,8 @@ import { gmailClient, parseBatch } from './client';
 import { gmailConnector } from './connector';
 import { parseAddress, parseAddressList, textOf, threadsOf } from './map';
 import type { GmailMessage } from './schemas';
+
+vi.mock('@/server/log', () => ({ logError: vi.fn() }));
 
 const config = {
   authMode: 'pipedream',
@@ -795,6 +798,114 @@ describe('gmailClient : un brouillon de réponse dans un fil', () => {
     await expect(client.replyHeaders('t1', 'm1')).rejects.toBeInstanceOf(ConnectorAuthError);
     await expect(client.createDraft('t1', 'VG86IGxlYQ')).rejects.toMatchObject({
       message: 'Unexpected response',
+    });
+  });
+});
+
+describe('gmailConnector : les alertes de Gmail (0105)', () => {
+  const TOPIC = 'projects/leon-essai/topics/gmail';
+  const WATCH = `${GMAIL}/gmail/v1/users/me/watch`;
+  const oauth = { authMode: 'oauth', accessToken: 'jeton-essai' } as const;
+  const empty: FakeRoute = { url: LIST, json: { resultSizeEstimate: 0 } };
+  const watchRoute: FakeRoute = {
+    method: 'POST',
+    url: WATCH,
+    json: { historyId: '1234567890', expiration: '1431990098200' },
+  };
+  const watchedAt = (page: SyncPage | undefined) => cursorOf(page)?.watched;
+  const watchCalls = (calls: Array<{ url: string }>) => calls.filter((call) => call.url === WATCH);
+
+  async function run(
+    routes: FakeRoute[],
+    cursor: string | null = null,
+    chosen: typeof oauth | typeof config = oauth,
+  ) {
+    const { http, calls } = testHttp(gmailConnector, chosen, routes);
+    const pages = await collect(gmailConnector.sync(chosen, { cursor, since: SINCE }, http));
+    return { pages, calls };
+  }
+
+  beforeEach(() => {
+    vi.stubEnv('LEON_GMAIL_TOPIC', TOPIC);
+    vi.mocked(logError).mockClear();
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('après une relève complète, demande à Gmail d’alerter le sujet de Leon pour la boîte de réception', async () => {
+    const { pages, calls } = await run([empty, watchRoute]);
+
+    expect(watchCalls(calls)).toHaveLength(1);
+    expect(calls[1]?.method).toBe('POST');
+    expect(calls[1]?.body).toEqual({
+      topicName: TOPIC,
+      labelIds: ['INBOX'],
+      labelFilterBehavior: 'INCLUDE',
+    });
+    expect(cursorOf(pages.at(-1))).toEqual({
+      done: seconds(NOW),
+      window: null,
+      watched: seconds(NOW),
+    });
+  });
+
+  it('ne la redemande qu’une fois par jour, et garde l’instant de la dernière demande', async () => {
+    const recent = JSON.stringify({
+      done: seconds(NOW) - 900,
+      window: null,
+      watched: seconds(NOW) - 23 * 3600,
+    });
+    const kept = await run([empty], recent);
+    expect(watchCalls(kept.calls)).toHaveLength(0);
+    expect(watchedAt(kept.pages.at(-1))).toBe(seconds(NOW) - 23 * 3600);
+
+    const old = JSON.stringify({
+      done: seconds(NOW) - 900,
+      window: null,
+      watched: seconds(NOW) - 25 * 3600,
+    });
+    const renewed = await run([empty, watchRoute], old);
+    expect(watchCalls(renewed.calls)).toHaveLength(1);
+    expect(watchedAt(renewed.pages.at(-1))).toBe(seconds(NOW));
+  });
+
+  it('garde l’instant de la demande dans les pages d’une fenêtre en cours', async () => {
+    const watched = seconds(NOW) - 3600;
+    const cursor = JSON.stringify({ done: seconds(NOW) - 900, window: null, watched });
+    const { pages } = await run(
+      [
+        listRoute(['m1']),
+        batchRoute([
+          { status: 200, json: message('m1', 't-m1', { at: '2026-10-24T10:00:00Z', text: 'x' }) },
+        ]),
+      ],
+      cursor,
+    );
+    expect(pages.map(watchedAt)).toEqual([watched, watched]);
+  });
+
+  it('ne demande rien sans sujet réglé, ni pour une connexion par Pipedream', async () => {
+    const piped = await run([empty], null, config);
+    expect(watchCalls(piped.calls)).toHaveLength(0);
+    expect(watchedAt(piped.pages.at(-1))).toBeUndefined();
+
+    vi.stubEnv('LEON_GMAIL_TOPIC', '');
+    const unset = await run([empty]);
+    expect(watchCalls(unset.calls)).toHaveLength(0);
+    expect(watchedAt(unset.pages.at(-1))).toBeUndefined();
+  });
+
+  it('un refus de Gmail est journalisé sans faire échouer la relève, et redemandé le lendemain', async () => {
+    const { pages, calls } = await run([
+      empty,
+      { method: 'POST', url: WATCH, status: 403, json: {} },
+    ]);
+
+    expect(watchCalls(calls)).toHaveLength(1);
+    expect(logError).toHaveBeenCalledWith('gmail.watch_failed', expect.any(Error));
+    expect(cursorOf(pages.at(-1))).toEqual({
+      done: seconds(NOW),
+      window: null,
+      watched: seconds(NOW),
     });
   });
 });

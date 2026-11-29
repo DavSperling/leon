@@ -15,6 +15,7 @@ import {
   MessageSchema,
   ProfileSchema,
   ThreadSchema,
+  WatchSchema,
 } from './schemas';
 
 // Les requêtes vers l'API Gmail. Les messages se lisent par lots (une requête, donc un crédit Pipedream,
@@ -146,6 +147,22 @@ export function gmailClient(http: ConnectorHttp) {
   return {
     profile() {
       return http.json({ url: `${GMAIL}/gmail/v1/users/me/profile` }, ProfileSchema);
+    },
+
+    // Fait alerter le sujet Pub/Sub de Leon à chaque changement de la boîte de réception
+    // (https://developers.google.com/workspace/gmail/api/guides/push, lu le 28/11/2026) : à refaire au moins tous les
+    // sept jours, Google conseille chaque jour ; la refaire remplace la surveillance en cours. La boîte de réception
+    // seulement : un mail reçu alerte, pas un brouillon (ceux de Leon compris) ni un envoi, que la relève du quart
+    // d'heure prend.
+    async watch(topicName: string): Promise<void> {
+      await http.json(
+        {
+          url: `${GMAIL}/gmail/v1/users/me/watch`,
+          method: 'POST',
+          body: { topicName, labelIds: ['INBOX'], labelFilterBehavior: 'INCLUDE' },
+        },
+        WatchSchema,
+      );
     },
 
     list(q: string, pageToken: string | null) {

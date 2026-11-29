@@ -33,7 +33,7 @@ export type ApiTokenRow = {
   refreshExpiresAt: Date | null; // un assistant dont le renouvellement est échu ne se reconnectera plus
 };
 
-type ApiTokenKind = (typeof apiTokens.$inferSelect)['kind'];
+export type ApiTokenKind = (typeof apiTokens.$inferSelect)['kind'];
 
 const LAST_USED_PRECISION_MS = 60_000; // évite une écriture à chaque requête
 // Les jetons des assistants : accès d'une heure (exporté : `expires_in` de la route des jetons), renouvellement de
@@ -76,13 +76,15 @@ export async function createApiToken(
   return { id: row.id, token, hint };
 }
 
-// Le jeton naît sur l'ordinateur de l'utilisateur (leon login) : on n'enregistre ici que celui qu'on nous présente,
-// et il n'est jamais renvoyé. null si ce jeton est déjà en base : l'unicité de token_hash fait l'usage unique du
-// code d'autorisation. ON CONFLICT plutôt qu'un 23505 rattrapé, qui abandonnerait une transaction en cours.
+// Le jeton naît chez l'utilisateur (leon login, ou « Se connecter » de l'extension) : on n'enregistre ici que celui
+// qu'on nous présente, et il n'est jamais renvoyé. Sa sorte vient de l'appelant, qui la tient du code signé, jamais du
+// corps de la requête. null si ce jeton est déjà en base : l'unicité de token_hash fait l'usage unique du code
+// d'autorisation. ON CONFLICT plutôt qu'un 23505 rattrapé, qui abandonnerait une transaction en cours.
 export async function registerApiToken(
   ctx: TenantContext,
   name: string,
   token: string,
+  kind: 'ordinateur' | 'extension',
 ): Promise<{ id: string } | null> {
   // Le message ne recopie rien du jeton.
   if (!API_TOKEN_PATTERN.test(token)) throw new Error('jeton mal formé');
@@ -94,7 +96,7 @@ export async function registerApiToken(
       name,
       tokenHash: hashApiToken(token),
       tokenHint: token.slice(-4),
-      kind: 'ordinateur',
+      kind,
     })
     .onConflictDoNothing({ target: apiTokens.tokenHash })
     .returning({ id: apiTokens.id });

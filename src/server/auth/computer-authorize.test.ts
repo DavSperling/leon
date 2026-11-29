@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { env } from '@/server/env';
 import { oauthReturnPath } from '@/server/oauth/authorize';
 import {
   authorizePath,
   authorizeQuery,
+  EXTENSION_IDS,
   MEMORY_RETURN_PATH,
   parseAuthorizeParams,
   pathAfterSignIn,
@@ -250,5 +252,109 @@ describe('pathAfterSignIn : le retour vers la section Mémoire', () => {
     ['un autre chemin', '/settings/../x#memoire'],
   ])('refuse %s : l’accueil', (_name, value) => {
     expect(pathAfterSignIn(value)).toBe('/');
+  });
+});
+
+// X1 à X3 du plan de l'extension : `extension=<id>&etat=<e>&empreinte=<h>`. Exactement ces trois clés ; le retour se
+// bâtit depuis un identifiant de EXTENSION_IDS, jamais depuis la requête.
+describe('la variante extension (X1)', () => {
+  const CHROME = EXTENSION_IDS.chrome.dev;
+  const FIREFOX = EXTENSION_IDS.firefox.dev;
+  const RAW = { extension: CHROME, etat: ETAT, empreinte: EMPREINTE };
+  const CHROME_PARAMS = {
+    extension: { browser: 'chrome', id: CHROME },
+    etat: ETAT,
+    empreinte: EMPREINTE,
+  } as const;
+  const FIREFOX_PARAMS = {
+    ...CHROME_PARAMS,
+    extension: { browser: 'firefox', id: FIREFOX },
+  } as const;
+  // Calculé une fois à la main : printf '%s' 'leon-dev@leonmemory.com' | shasum -a 1
+  const FIREFOX_RETURN = 'https://97ecdf90eebb1bb3f839bc8c4c860aba15c9a3bd.extensions.allizom.org/';
+
+  const NODE_ENV = env.NODE_ENV;
+  afterEach(() => {
+    env.NODE_ENV = NODE_ENV;
+  });
+
+  it('rend l’extension de la liste, sous Chrome comme sous Firefox', () => {
+    expect(parseAuthorizeParams(RAW)).toEqual(CHROME_PARAMS);
+    expect(parseAuthorizeParams({ ...RAW, extension: FIREFOX })).toEqual(FIREFOX_PARAMS);
+  });
+
+  it.each([
+    ['un identifiant hors de la liste', { extension: 'a'.repeat(32) }],
+    ['l’identifiant en majuscules', { extension: CHROME.toUpperCase() }],
+    ['un identifiant vide', { extension: '' }],
+    ['un identifiant répété', { extension: [CHROME, CHROME] }],
+    ['un gecko.id voisin', { extension: 'leon@leonmemory.com' }],
+    [
+      'une adresse à la place de l’identifiant',
+      { extension: `https://${CHROME}.chromiumapp.org/` },
+    ],
+    ['une adresse de retour glissée dans la requête', { redirect_uri: 'https://evil.example/' }],
+    ['un retour glissé sous un autre nom', { retour: 'https://evil.example/' }],
+    ['un paramètre inconnu', { suite: '/settings' }],
+    ['port et extension ensemble', { port: '4242' }],
+    ['un port vide avec extension', { port: '' }],
+    ['usages avec extension', { usages: 'lecture' }],
+    ['un etat trop court', { etat: 'court' }],
+    ['une empreinte de 63 caractères', { empreinte: 'a'.repeat(63) }],
+    ['une empreinte absente', { empreinte: undefined }],
+  ])('refuse %s', (_name, over) => {
+    expect(parseAuthorizeParams({ ...RAW, ...over })).toBeNull();
+  });
+
+  it('une clé de valeur nulle compte comme absente (les champs d’un formulaire)', () => {
+    expect(parseAuthorizeParams({ ...RAW, port: null, usages: null })).toEqual(CHROME_PARAMS);
+  });
+
+  // Un NODE_ENV absent ou mal écrit en ligne ne doit pas ouvrir les identifiants de développement.
+  it.each(['production', 'Production', 'staging', undefined])(
+    'avec NODE_ENV = %s, les identifiants de développement sont refusés (X2)',
+    (value) => {
+      env.NODE_ENV = value;
+
+      expect(parseAuthorizeParams(RAW)).toBeNull();
+      expect(parseAuthorizeParams({ ...RAW, extension: FIREFOX })).toBeNull();
+      expect(pathAfterSignIn(`/computer/authorize?${new URLSearchParams(RAW)}`)).toBe('/');
+      // Le flux de la CLI ne change pas.
+      expect(parseAuthorizeParams(GOOD)).toEqual(PARAMS);
+    },
+  );
+
+  it.each(['development', 'test'])('avec NODE_ENV = %s, ils sont acceptés', (value) => {
+    env.NODE_ENV = value;
+
+    expect(parseAuthorizeParams(RAW)).toEqual(CHROME_PARAMS);
+    expect(parseAuthorizeParams({ ...RAW, extension: FIREFOX })).toEqual(FIREFOX_PARAMS);
+  });
+
+  it('authorizeQuery et authorizePath rebâtissent l’adresse de la variante, gecko.id encodé', () => {
+    expect(authorizeQuery(CHROME_PARAMS)).toBe(
+      `extension=${CHROME}&etat=${ETAT}&empreinte=${EMPREINTE}`,
+    );
+    expect(authorizePath(FIREFOX_PARAMS)).toBe(
+      `/computer/authorize?extension=leon-dev%40leonmemory.com&etat=${ETAT}&empreinte=${EMPREINTE}`,
+    );
+  });
+
+  it('pathAfterSignIn rend le chemin de la variante, et refuse un paramètre en trop', () => {
+    for (const params of [CHROME_PARAMS, FIREFOX_PARAMS]) {
+      expect(pathAfterSignIn(authorizePath(params))).toBe(authorizePath(params));
+      expect(pathAfterSignIn(`${authorizePath(params)}&redirect_uri=https://evil.example/`)).toBe(
+        '/',
+      );
+      expect(pathAfterSignIn(`${authorizePath(params)}&port=4242`)).toBe('/');
+    }
+    expect(pathAfterSignIn(authorizePath(CHROME_PARAMS).replace(CHROME, 'b'.repeat(32)))).toBe('/');
+  });
+
+  it('returnUrl envoie vers le retour de l’extension, bâti depuis la liste (X3)', () => {
+    expect(returnUrl(CHROME_PARAMS, { code: 'a.b' })).toBe(
+      `https://${CHROME}.chromiumapp.org/?code=a.b&etat=${ETAT}`,
+    );
+    expect(returnUrl(FIREFOX_PARAMS, 'refus')).toBe(`${FIREFOX_RETURN}?refus=1&etat=${ETAT}`);
   });
 });

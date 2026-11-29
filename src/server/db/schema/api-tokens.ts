@@ -2,7 +2,8 @@ import { jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { organizations, users } from './auth';
 
 // Jetons d'accès : seul le SHA-256 du jeton est stocké. Pas de RLS, toujours filtrés par user_id et tenant_id.
-// kind : manuel (Réglages), ordinateur (`leon login`) ou assistant (OAuth) ; seul un assistant expire et se renouvelle.
+// kind : manuel (Réglages), ordinateur (`leon login`), assistant (OAuth) ou extension (« Se connecter » de l'extension,
+// 0104) ; seul un assistant expire et se renouvelle.
 export const apiTokens = pgTable('api_tokens', {
   id: uuid('id').primaryKey().defaultRandom(),
   tenantId: uuid('tenant_id')
@@ -17,7 +18,7 @@ export const apiTokens = pgTable('api_tokens', {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
   revokedAt: timestamp('revoked_at', { withTimezone: true }),
-  kind: text('kind', { enum: ['manuel', 'ordinateur', 'assistant'] })
+  kind: text('kind', { enum: ['manuel', 'ordinateur', 'assistant', 'extension'] })
     .notNull()
     .default('manuel'),
   clientName: text('client_name'),

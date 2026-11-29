@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { auth } from '@/server/auth/auth';
-import { authorizePath } from '@/server/auth/computer-authorize';
+import { authorizePath, EXTENSION_IDS } from '@/server/auth/computer-authorize';
 import { joinWithInvitation } from '@/server/auth/members';
 import { authAttemptAllowed } from '@/server/auth/rate-limit';
 import { getSession, getUserContext, signInWithPassword } from '@/server/auth/session';
@@ -639,6 +639,77 @@ describe('retour vers la section Mémoire', () => {
     ['un retour inconnu', '/settings#securite'],
     ['un autre site', 'https://evil.example/settings#memoire'],
     ['la valeur courte', 'memoire'],
+  ])('%s : retour à l’accueil', async (_name, retour) => {
+    vi.mocked(signInWithPassword).mockResolvedValue({ ok: true });
+
+    await expect(signInAction({}, form({ ...signedIn, retour }))).rejects.toThrow(redirectsTo('/'));
+    await expect(verifyTwoFactorAction({}, form({ code: '123456', retour }))).rejects.toThrow(
+      redirectsTo('/'),
+    );
+  });
+});
+
+// L'extension (X1 du plan de l'extension) : /computer/authorize?extension=… envoie vers /sign-in, et chaque connexion
+// faite de là revient à la même demande, rebâtie. Le champ `retour` revient d'un navigateur : un paramètre en trop, un
+// identifiant hors de la liste, et c'est l'accueil.
+describe('retour à l’autorisation d’une extension', () => {
+  const EXTENSION = authorizePath({
+    extension: { browser: 'chrome', id: EXTENSION_IDS.chrome.dev },
+    etat: 'AbCdEfGhIjKlMnOpQrStUv',
+    empreinte: 'a1'.repeat(32),
+  });
+  const redirectsTo = (path: string) => new Error(`NEXT_REDIRECT ${path}`);
+  const signedIn = { email: 'paul@example.com', password: 'motdepasse-solide' };
+  // Un test plus haut laisse verifyTOTP refuser tout code (mockRejectedValue survit à clearAllMocks).
+  beforeEach(() => {
+    vi.mocked(auth.api.verifyTOTP).mockResolvedValue(undefined as never);
+  });
+
+  it('le mot de passe y revient', async () => {
+    vi.mocked(signInWithPassword).mockResolvedValue({ ok: true });
+
+    expect(EXTENSION).toMatch(/^\/computer\/authorize\?extension=[a-p]{32}&etat=/);
+    await expect(signInAction({}, form({ ...signedIn, retour: EXTENSION }))).rejects.toThrow(
+      redirectsTo(EXTENSION),
+    );
+  });
+
+  it('la 2FA aussi, avec un code ou un code de secours', async () => {
+    for (const code of ['123456', 'V5qHD-kSFGw']) {
+      await expect(verifyTwoFactorAction({}, form({ code, retour: EXTENSION }))).rejects.toThrow(
+        redirectsTo(EXTENSION),
+      );
+    }
+  });
+
+  it('Google, Microsoft et le SSO y reviennent ; un compte neuf passe par l’onboarding', async () => {
+    vi.mocked(auth.api.signInSocial).mockResolvedValue({
+      url: 'https://accounts.google.com/x',
+    } as never);
+    vi.mocked(auth.api.signInSSO).mockResolvedValue({ url: 'https://idp.example/x' } as never);
+
+    await expect(
+      socialSignInAction(form({ provider: 'google', retour: EXTENSION })),
+    ).rejects.toThrow('NEXT_REDIRECT https://accounts.google.com/x');
+    await expect(
+      ssoSignInAction({}, form({ email: 'jeanne@acme.com', retour: EXTENSION })),
+    ).rejects.toThrow('NEXT_REDIRECT https://idp.example/x');
+
+    for (const call of [
+      vi.mocked(auth.api.signInSocial).mock.calls[0],
+      vi.mocked(auth.api.signInSSO).mock.calls[0],
+    ])
+      expect(call?.[0]?.body).toMatchObject({
+        callbackURL: EXTENSION,
+        newUserCallbackURL: '/welcome',
+      });
+  });
+
+  it.each([
+    ['une adresse de retour glissée', `${EXTENSION}&redirect_uri=https://evil.example/`],
+    ['port et extension ensemble', `${EXTENSION}&port=4242`],
+    ['usages avec extension', `${EXTENSION}&usages=lecture`],
+    ['un identifiant hors de la liste', EXTENSION.replace(/extension=[a-p]{32}/, 'extension=x')],
   ])('%s : retour à l’accueil', async (_name, retour) => {
     vi.mocked(signInWithPassword).mockResolvedValue({ ok: true });
 

@@ -177,6 +177,42 @@ describe('code signé de l’ordinateur : les cases de la page', () => {
   });
 });
 
+// La sorte du jeton (X4 du plan de l'extension) : `k: 'extension'`, posé par l'action de la variante. Absent, c'est un
+// ordinateur, comme avant : le code d'un ordinateur garde ses octets.
+describe('code signé : la sorte extension (X4)', () => {
+  const EXTENSION = { ...GOOD, k: 'extension' };
+
+  it('k se relit signé, à la suite de x', () => {
+    const code = signComputerCode({ ...CLAIMS, k: 'extension' }, OPTS);
+
+    expect(verifyComputerCode(code, OPTS)).toEqual(EXTENSION);
+    expect(code).toBe(signed(EXTENSION));
+  });
+
+  it('sans k, le code est celui d’un ordinateur, octet pour octet', () => {
+    expect(signComputerCode(CLAIMS, OPTS)).toBe(signed(GOOD));
+    expect(verifyComputerCode(signed(GOOD), OPTS)?.k).toBeUndefined();
+  });
+
+  it('un k ajouté ou retiré sous la signature d’origine est refusé', () => {
+    const [, computer = ''] = signComputerCode(CLAIMS, OPTS).split('.');
+    const [, extension = ''] = signComputerCode({ ...CLAIMS, k: 'extension' }, OPTS).split('.');
+    const body = (payload: unknown) => Buffer.from(JSON.stringify(payload)).toString('base64url');
+
+    expect(verifyComputerCode(`${body(EXTENSION)}.${computer}`, OPTS)).toBeNull();
+    expect(verifyComputerCode(`${body(GOOD)}.${extension}`, OPTS)).toBeNull();
+  });
+
+  it.each([
+    ['une autre sorte', { ...GOOD, k: 'ordinateur' }],
+    ['la sorte des assistants', { ...GOOD, k: 'assistant' }],
+    ['une sorte en majuscules', { ...GOOD, k: 'Extension' }],
+    ['une sorte qui n’est pas du texte', { ...GOOD, k: true }],
+  ])('refuse, même bien signée : %s', (_, payload) => {
+    expect(verifyComputerCode(signed(payload), OPTS)).toBeNull();
+  });
+});
+
 // La signature générale (M02) : même forme que K4, une clé par but (info « leon:<but>:v1 »). Recalculée ici, hors du code testé.
 const signedFor = (purpose: string, payload: unknown, secret = SECRET) => {
   const body = Buffer.from(

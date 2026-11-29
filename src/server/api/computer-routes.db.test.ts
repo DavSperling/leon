@@ -531,3 +531,108 @@ describe('DELETE /api/v1/jeton', () => {
     await expectUnauthorized(await apiRequest(API_PATHS.me, { token }));
   });
 });
+
+// X5 du plan de l'extension : la sorte vient du code signé (`k: 'extension'`), jamais du corps. Un code d'extension
+// donne une ligne `extension` nommée « Extension », quel que soit le nom envoyé ; un code d'ordinateur, toujours
+// `ordinateur`.
+describe('POST /api/v1/ordinateurs : l’échange de l’extension (X5)', () => {
+  const extensionCode = (token: string, who: TenantContext) =>
+    signComputerCode({ e: hashApiToken(token), u: who.userId, t: who.tenantId, k: 'extension' });
+
+  it('un code d’extension : 201, une ligne extension nommée Extension, quel que soit le nom', async () => {
+    const { paul } = await setup();
+    const token = generateApiToken();
+
+    const response = await exchange(token, extensionCode(token, paul), 'MacBook-Pro');
+
+    expect(response.status).toBe(201);
+    const [account] = await adminDb
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, paul.userId));
+    expect(await response.json()).toEqual({
+      espace: 'Organisation de test',
+      ordinateur: 'Extension',
+      compte: account?.email,
+      usages: [],
+      refus: [],
+    });
+    expect(await rowsOf(token)).toMatchObject([
+      {
+        userId: paul.userId,
+        tenantId: paul.tenantId,
+        name: 'Extension',
+        kind: 'extension',
+        tokenHint: token.slice(-4),
+        revokedAt: null,
+      },
+    ]);
+    // Le jeton d'extension ouvre /me, et pas ce qui lit la mémoire (W09).
+    expect((await apiRequest(API_PATHS.me, { token })).status).toBe(200);
+    await expectUnauthorized(await apiRequest(API_PATHS.usages, { token, body: { noter: false } }));
+  });
+
+  it('le nom envoyé par l’extension (« extension ») ou un nom vide n’y change rien', async () => {
+    const { paul } = await setup();
+    for (const nom of ['extension', '', 'Ordinateur : piège']) {
+      const token = generateApiToken();
+
+      expect((await exchange(token, extensionCode(token, paul), nom)).status).toBe(201);
+      expect(await rowsOf(token)).toMatchObject([{ name: 'Extension', kind: 'extension' }]);
+    }
+  });
+
+  // « extension » en minuscules : le nom exact que l'extension envoie, et celui d'un Mac nommé ainsi.
+  it('un code d’ordinateur donne toujours une ligne ordinateur, même nommée Extension ou extension', async () => {
+    const { paul } = await setup();
+    for (const nom of ['Extension', 'extension']) {
+      const token = generateApiToken();
+
+      expect((await exchange(token, codeFor(token, paul), nom)).status).toBe(201);
+      expect(await rowsOf(token)).toMatchObject([
+        { name: `Ordinateur : ${nom}`, kind: 'ordinateur' },
+      ]);
+    }
+  });
+
+  it('la sorte ne vient jamais du corps : un champ de plus rend 400, aucune ligne', async () => {
+    const { paul } = await setup();
+    const token = generateApiToken();
+
+    for (const extra of [{ kind: 'extension' }, { k: 'extension' }]) {
+      const response = await apiRequest(API_PATHS.ordinateurs, {
+        token,
+        body: { code: codeFor(token, paul), nom: 'Mac', ...extra },
+      });
+      expect(response.status).toBe(400);
+    }
+    expect(await rowsOf(token)).toEqual([]);
+  });
+
+  it('le même code d’extension deux fois : 409, une seule ligne', async () => {
+    const { paul } = await setup();
+    const token = generateApiToken();
+    const code = extensionCode(token, paul);
+
+    expect((await exchange(token, code)).status).toBe(201);
+    expect((await exchange(token, code)).status).toBe(409);
+    expect(await rowsOf(token)).toHaveLength(1);
+  });
+
+  it('un code d’extension pour une autre empreinte : 401, aucune ligne', async () => {
+    const { paul } = await setup();
+    const token = generateApiToken();
+
+    await expectUnauthorized(await exchange(token, extensionCode(generateApiToken(), paul)));
+    expect(await rowsOf(token)).toEqual([]);
+  });
+
+  it('l’échange d’une extension ne touche pas au réglage noter du compte', async () => {
+    const { paul } = await setup();
+    await dateNoter(paul);
+    const token = generateApiToken();
+
+    expect((await exchange(token, extensionCode(token, paul))).status).toBe(201);
+    expect(await noterRefuseLe(paul)).toEqual(new Date('2026-11-01T10:00:00Z'));
+  });
+});

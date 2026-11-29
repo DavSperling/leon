@@ -22,6 +22,7 @@ const ANCHORS: Record<string, Add> = {
 export type IntegrationsProps = {
   computers: Token[];
   assistants: Token[];
+  extensions: Token[];
   tokens: Token[];
   command: string | null;
   instructions: string | null;
@@ -31,12 +32,13 @@ export type IntegrationsProps = {
 };
 
 /**
- * Le groupe Assistants : ce qui est connecté (ordinateurs, assistants, jetons) en cartes, puis ce qu'on peut ajouter en
+ * Le groupe Assistants : ce qui est connecté (ordinateurs, assistants, extensions, jetons) en cartes, puis ce qu'on peut ajouter en
  * tuiles. Le détail et la révocation vivent dans le panneau de chaque carte ; chaque tuile ouvre comment le connecter.
  */
 export function IntegrationsSettings({
   computers,
   assistants,
+  extensions,
   tokens,
   command,
   instructions,
@@ -87,7 +89,12 @@ export function IntegrationsSettings({
     setAdding(null);
   };
 
-  const connected = [...computers, ...assistants, ...tokens.filter((x) => x.hint !== created)];
+  const connected = [
+    ...computers,
+    ...assistants,
+    ...extensions,
+    ...tokens.filter((x) => x.hint !== created),
+  ];
   const gone = thing !== null && !thingOpen && !connected.some((x) => x.id === thing.id);
 
   // Révoquée ou déconnectée, la carte disparaît avec le focus : il passe à la carte suivante, sinon au titre.
@@ -124,7 +131,10 @@ export function IntegrationsSettings({
                   )
                 }
                 caption={captionOf(x, t('kindComputer'))}
-                label={t('manageNamed', { name: x.name })}
+                // Les extensions portent toutes le même nom : l'indice de la légende les distingue aussi à l'oreille.
+                label={t('manageNamed', {
+                  name: x.kind === 'extension' ? `${x.name} ${captionOf(x, '')}` : x.name,
+                })}
                 onClick={() => {
                   thingIndex.current = i;
                   setThing(x);

@@ -117,12 +117,17 @@ export default async function SettingsPage({
   const live = allTokens
     .filter((token) => !token.revokedAt)
     .map(({ revokedAt: _, ...token }) => token);
-  // Trois listes, une par sorte de jeton : les ordinateurs connectés par `leon login` (sous leur nom sans le préfixe),
-  // les assistants branchés par OAuth, et les jetons personnels (les autres).
+  // Quatre listes, une par sorte de jeton : les ordinateurs connectés par `leon login` (sous leur nom sans le préfixe),
+  // les assistants branchés par OAuth, les extensions branchées par « Se connecter » (sous le titre traduit du panneau
+  // de la tuile, « Extension navigateur » : l'échange les nomme toutes « Extension », et `kindExtension`, le mot court
+  // de la tuile, y serait coupé s'il s'allongeait), et les jetons personnels (les autres, collés dans l'extension ou non).
   const tokens = live.filter((token) => token.kind === 'manuel');
   const computers = live
     .filter((token) => token.kind === 'ordinateur')
     .map((token) => ({ ...token, name: token.name.slice(COMPUTER_TOKEN_PREFIX.length) }));
+  const extensions = live
+    .filter((token) => token.kind === 'extension')
+    .map((token) => ({ ...token, name: t('extensionTitle') }));
   // Un assistant dont le renouvellement est échu ne se reconnectera plus : il n'est pas listé.
   const now = new Date();
   const assistants = live.filter(
@@ -158,6 +163,7 @@ export default async function SettingsPage({
             <IntegrationsSettings
               computers={computers}
               assistants={assistants}
+              extensions={extensions}
               tokens={tokens}
               command={installCommand()}
               instructions={claudeCodeInstructions(claude)}

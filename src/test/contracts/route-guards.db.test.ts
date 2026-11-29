@@ -1,6 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { app } from '@/server/api/app';
+import { generateApiToken, registerApiToken } from '@/server/auth/api-tokens';
+import type { TenantContext } from '@/server/auth/tenant-context';
+import { createTestTenant } from '@/test/fixtures';
 
 // Toute route de l'API demande une identité : un jeton (CLI, extension, MCP) ou une session de l'interface. Appelée
 // sans rien, elle répond 401 ou 403, jamais 200, 404 ou 500. Une route ajoutée sans `requireApiToken` ni
@@ -70,18 +73,49 @@ describe('gardes des routes de l’API', () => {
   });
 
   it.each(guarded)('%s répond 401 ou 403 sans identité', async (route) => {
-    const [declared = 'GET', path = ''] = route.split(' ');
-    const method = declared === 'ALL' ? 'POST' : declared;
-    const withBody = method !== 'GET' && method !== 'HEAD';
-    const response = await app.request(
-      path.replace(/:[^/]+/g, () => randomUUID()).replace(/\*/g, 'x'),
-      {
-        method,
-        headers: withBody ? { 'content-type': 'application/json' } : {},
-        body: withBody ? '{}' : undefined,
-      },
-    );
-
-    expect([401, 403]).toContain(response.status);
+    expect([401, 403]).toContain((await call(route)).status);
   });
 });
+
+// La sorte `extension` (X6 du plan de l'extension sur les magasins) : son jeton n'ouvre que ces trois routes. Refuser
+// est le défaut du garde : toute autre route de la liste, une route ajoutée demain comprise, lui répond 401 ou 403.
+// POST /api/v1/ordinateurs ne cherche pas le jeton en base, il l'enregistre : son code signé le garde (ses cas sont dans
+// computer-routes.db.test.ts).
+const EXTENSION_ROUTES = ['GET /api/v1/me', 'POST /api/v1/ingest', 'DELETE /api/v1/jeton'];
+
+describe('gardes des routes de l’API, avec un jeton extension', () => {
+  let paul: TenantContext;
+  beforeAll(async () => {
+    const { members } = await createTestTenant(['Paul']);
+    if (!members[0]) throw new Error('membre de test manquant');
+    paul = members[0];
+  });
+
+  it('les trois routes qu’il ouvre sont des routes gardées', () => {
+    expect(guarded).toEqual(expect.arrayContaining(EXTENSION_ROUTES));
+  });
+
+  it.each(
+    guarded.filter((route) => ![...EXTENSION_ROUTES, 'POST /api/v1/ordinateurs'].includes(route)),
+  )('%s répond 401 ou 403 à un jeton extension', async (route) => {
+    const token = generateApiToken();
+    await registerApiToken(paul, 'Extension', token, 'extension');
+
+    expect([401, 403]).toContain((await call(route, token)).status);
+  });
+});
+
+// Appelle la route déclarée (« GET /api/v1/me »), ses paramètres remplacés, avec un corps vide et, s'il y en a un, le jeton.
+async function call(route: string, token?: string): Promise<Response> {
+  const [declared = 'GET', path = ''] = route.split(' ');
+  const method = declared === 'ALL' ? 'POST' : declared;
+  const withBody = method !== 'GET' && method !== 'HEAD';
+  return app.request(path.replace(/:[^/]+/g, () => randomUUID()).replace(/\*/g, 'x'), {
+    method,
+    headers: {
+      ...(withBody ? { 'content-type': 'application/json' } : {}),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: withBody ? '{}' : undefined,
+  });
+}

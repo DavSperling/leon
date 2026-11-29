@@ -1032,6 +1032,7 @@
     "manage": "Manage",
     "setUp": "Set up",
     "keep": "Keep it",
+    "keepExtension": "Keep it",
     "connectedTitle": "Connected",
     "addTitle": "Add",
     "nothingConnected": "Nothing connected yet",
@@ -1049,8 +1050,10 @@
     "manageNamed": "Manage {name}",
     "createdLabel": "Created",
     "connectedLabel": "Connected",
+    "connectedLabelExtension": "Connected",
     "lastUsed": "Last used",
     "neverUsedFact": "Never used",
+    "neverUsedFactExtension": "Never used",
     "addressLabel": "Address",
     "disconnect": "Disconnect",
     "disconnectNamed": "Disconnect “{name}”?",
@@ -1150,6 +1153,9 @@
     "computersLead": "To connect a computer, open a terminal on it and paste this command. Your browser will open so you can authorize it.",
     "computerRevoked": "Computer disconnected.",
     "computerRevokeDescription": "This computer will stop sending your sessions to Leon. To connect it again, run ~/.leon/bin/leon login on it, or paste the command above again.",
+    "extensionsDescription": "Sends the conversations captured on claude.ai and ChatGPT to Leon.",
+    "extensionRevoked": "Extension disconnected.",
+    "extensionRevokeDescription": "This extension will stop sending your conversations to Leon. To connect it again, click “Sign in” in the Leon extension.",
     "tokenCreated": "Token created",
     "pasteToken": "Paste it into the tool you’re connecting.",
     "copyToken": "Copy it now; it won’t be shown again.",
@@ -2457,7 +2463,13 @@
       "allow": "Authorize",
       "cancel": "Cancel",
       "invalidTitle": "Link not valid",
-      "invalidText": "This authorization link is incomplete or malformed. Run leon login again in your terminal."
+      "invalidText": "This authorization link is incomplete or malformed. Run leon login again in your terminal.",
+      "extension": {
+        "title": "Connect the extension",
+        "question": "Authorize the Leon extension in this browser to send your claude.ai and ChatGPT conversations to Leon, in the {space} workspace, as {email}?",
+        "warning": "If you didn’t just accept the Leon screen or click “Sign in” in the Leon extension, cancel.",
+        "invalidText": "This sign-in link is no longer valid. Go back to the Leon extension and click “Sign in” again."
+      }
     },
     "connected": {
       "title": "Computer connected",

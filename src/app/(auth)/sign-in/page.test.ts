@@ -1,7 +1,7 @@
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthForm } from '@/components/verre/auth/auth-form';
-import { authorizePath } from '@/server/auth/computer-authorize';
+import { authorizePath, EXTENSION_IDS } from '@/server/auth/computer-authorize';
 import { oauthReturnPath } from '@/server/oauth/authorize';
 import SignInPage from './page';
 
@@ -120,5 +120,41 @@ describe('page de connexion : la reconnexion de la section Mémoire', () => {
     ['un autre site', 'https://evil.example'],
   ])('%s : aucun retour', async (_name, retour) => {
     expect((await formProps({ retour }))?.returnTo).toBeUndefined();
+  });
+});
+
+// La variante de l'extension (X1 du plan de l'extension) : /computer/authorize?extension=…, sans session, envoie ici ;
+// le formulaire et les autres connexions (Google, Microsoft, SSO) y reviennent par le chemin rebâti.
+describe('page de connexion : l’autorisation d’une extension', () => {
+  const EXTENSION = {
+    extension: EXTENSION_IDS.firefox.dev,
+    etat: PARAMS.etat,
+    empreinte: PARAMS.empreinte,
+  };
+  const PATH = authorizePath({
+    extension: { browser: 'firefox', id: EXTENSION_IDS.firefox.dev },
+    etat: PARAMS.etat,
+    empreinte: PARAMS.empreinte,
+  });
+
+  it('la passe au formulaire et aux autres connexions, rebâtie', async () => {
+    const props = await formProps(EXTENSION);
+
+    expect(PATH).toBe(
+      `/computer/authorize?extension=leon-dev%40leonmemory.com&etat=${PARAMS.etat}&empreinte=${PARAMS.empreinte}`,
+    );
+    expect(props?.returnTo).toBe(PATH);
+    expect(
+      (props?.alternatives as ReactElement<{ returnTo?: string }> | undefined)?.props.returnTo,
+    ).toBe(PATH);
+  });
+
+  it.each([
+    ['un identifiant hors de la liste', { ...EXTENSION, extension: 'a'.repeat(32) }],
+    ['une adresse de retour glissée', { ...EXTENSION, redirect_uri: 'https://evil.example/' }],
+    ['port et extension ensemble', { ...EXTENSION, port: PARAMS.port }],
+    ['usages avec extension', { ...EXTENSION, usages: 'lecture' }],
+  ])('%s : aucun retour', async (_name, searchParams) => {
+    expect((await formProps(searchParams))?.returnTo).toBeUndefined();
   });
 });

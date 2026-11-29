@@ -223,7 +223,12 @@ describe('registerApiToken', () => {
     const paul = await signUp('Paul');
     const token = generateApiToken();
 
-    const registered = await registerApiToken(paul, 'Ordinateur : MacBook Paul', token);
+    const registered = await registerApiToken(
+      paul,
+      'Ordinateur : MacBook Paul',
+      token,
+      'ordinateur',
+    );
 
     expect(registered).toEqual({ id: expect.any(String) });
     const [row] = await adminDb
@@ -249,11 +254,36 @@ describe('registerApiToken', () => {
     });
   });
 
+  // X6 du plan de l'extension : la sorte vient de l'appelant (le code signé), jamais du nom.
+  it('enregistre un jeton de la sorte extension, que verifyApiToken rend avec sa sorte', async () => {
+    const paul = await signUp('Paul');
+    const token = generateApiToken();
+
+    const registered = await registerApiToken(paul, 'Extension', token, 'extension');
+
+    const [row] = await adminDb
+      .select()
+      .from(apiTokens)
+      .where(eq(apiTokens.id, registered?.id ?? ''));
+    expect(row).toMatchObject({ name: 'Extension', kind: 'extension', expiresAt: null });
+    expect(await verifyApiToken(token)).toEqual({
+      tokenId: registered?.id,
+      ctx: paul,
+      kind: 'extension',
+    });
+    expect(await listApiTokens(paul)).toMatchObject([{ name: 'Extension', kind: 'extension' }]);
+  });
+
   it('ne renvoie jamais le jeton', async () => {
     const paul = await signUp('Paul');
     const token = generateApiToken();
 
-    const registered = await registerApiToken(paul, 'Ordinateur : MacBook Paul', token);
+    const registered = await registerApiToken(
+      paul,
+      'Ordinateur : MacBook Paul',
+      token,
+      'ordinateur',
+    );
 
     expect(Object.keys(registered ?? {})).toEqual(['id']);
     expect(JSON.stringify(registered)).not.toContain(token);
@@ -262,7 +292,7 @@ describe('registerApiToken', () => {
   it('rend null, sans lever ni rien ajouter, quand le jeton est déjà en base', async () => {
     const { paul, marie } = await paulAndMarie();
     const token = generateApiToken();
-    const first = await registerApiToken(paul, 'Ordinateur : MacBook Paul', token);
+    const first = await registerApiToken(paul, 'Ordinateur : MacBook Paul', token, 'ordinateur');
     expect(first).not.toBeNull();
     // Marie est dans l'organisation de Paul : toutes les lignes possibles de l'essai y sont.
     const total = async () =>
@@ -275,8 +305,10 @@ describe('registerApiToken', () => {
     const before = await total();
 
     // Même utilisateur, ou autre membre de l'organisation : le jeton appartient à celui qui l'a enregistré.
-    expect(await registerApiToken(paul, 'Ordinateur : autre nom', token)).toBeNull();
-    expect(await registerApiToken(marie, 'Ordinateur : MacBook Marie', token)).toBeNull();
+    expect(await registerApiToken(paul, 'Ordinateur : autre nom', token, 'ordinateur')).toBeNull();
+    expect(
+      await registerApiToken(marie, 'Ordinateur : MacBook Marie', token, 'ordinateur'),
+    ).toBeNull();
 
     expect(await total()).toBe(before);
     expect(await verifyApiToken(token)).toEqual({
@@ -290,7 +322,9 @@ describe('registerApiToken', () => {
     const paul = await signUp('Paul');
     const created = await createApiToken(paul, 'Extension');
 
-    expect(await registerApiToken(paul, 'Ordinateur : MacBook Paul', created.token)).toBeNull();
+    expect(
+      await registerApiToken(paul, 'Ordinateur : MacBook Paul', created.token, 'ordinateur'),
+    ).toBeNull();
   });
 
   it('refuse un jeton mal formé, sans rien écrire ni recopier le jeton dans l’erreur', async () => {
@@ -305,7 +339,12 @@ describe('registerApiToken', () => {
       `${valid}x`,
       valid.replace('leon_', 'autre_'),
     ]) {
-      const error = await registerApiToken(paul, 'Ordinateur : MacBook Paul', bad).catch((e) => e);
+      const error = await registerApiToken(
+        paul,
+        'Ordinateur : MacBook Paul',
+        bad,
+        'ordinateur',
+      ).catch((e) => e);
       expect(error).toBeInstanceOf(Error);
       if (bad) expect(String(error.message)).not.toContain(bad);
     }

@@ -19,8 +19,8 @@ import { RESOURCE } from '@/server/oauth/metadata';
 import { readFicheScreen } from '@/server/portrait/screen';
 import SettingsPage from './page';
 
-// La page lit beaucoup de choses ; seul le partage des jetons entre jetons personnels, ordinateurs connectés et
-// assistants connectés (le groupe Assistants) se teste ici (S14, M08), par la sorte (`kind`) de chaque jeton. Les actions importent Better Auth : les sections ne sont jamais dessinées, seulement bâties.
+// La page lit beaucoup de choses ; seul le partage des jetons entre jetons personnels, ordinateurs connectés,
+// assistants connectés et extensions (le groupe Assistants) se teste ici (S14, M08), par la sorte (`kind`) de chaque jeton. Les actions importent Better Auth : les sections ne sont jamais dessinées, seulement bâties.
 vi.mock('@/app/(app)/settings/actions', () => ({}));
 vi.mock('@/server/auth/api-tokens', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/server/auth/api-tokens')>()),
@@ -124,6 +124,7 @@ async function integrations(tokens: ApiTokenRow[]) {
     tokens: props?.tokens as { name: string }[] | undefined,
     computers: props?.computers as { name: string }[] | undefined,
     assistants: props?.assistants as { name: string }[] | undefined,
+    extensions: props?.extensions as { name: string; hint: string }[] | undefined,
     address: props?.address,
     command: props?.command,
     instructions: props?.instructions,
@@ -192,17 +193,38 @@ describe('page de Réglages : jetons, ordinateurs et assistants connectés', () 
     expect(refused.instructions).toBeNull();
   });
 
-  it('un jeton révoqué disparaît des trois listes', async () => {
+  // W11 : le jeton tiré par « Se connecter » de l'extension (nommé « Extension » par l'échange) a sa propre liste, sous
+  // le titre traduit du panneau de la tuile (`extensionTitle`) ; deux navigateurs se distinguent par l'indice, que la
+  // carte montre.
+  it('range un jeton extension dans sa propre liste, sous le nom traduit, ni parmi les ordinateurs ni parmi les jetons', async () => {
+    const shown = await integrations([
+      token('e1', 'Extension', 'extension'),
+      token('c1', 'Ordinateur : MacBook', 'ordinateur'),
+      token('a1', 'Claude', 'assistant'),
+      token('t1', 'Mon script'),
+    ]);
+
+    expect(shown.extensions).toEqual([
+      expect.objectContaining({ id: 'e1', name: 'Extension navigateur', hint: 'abcd' }),
+    ]);
+    expect(shown.computers?.map((c) => c.name)).toEqual(['MacBook']);
+    expect(shown.assistants?.map((a) => a.name)).toEqual(['Claude']);
+    expect(shown.tokens?.map((t) => t.name)).toEqual(['Mon script']);
+  });
+
+  it('un jeton révoqué disparaît des quatre listes', async () => {
     const revoked = new Date('2026-11-02T10:00:00Z');
     const shown = await integrations([
       token('c1', 'Ordinateur : MacBook', 'ordinateur', revoked),
       token('t1', 'Mon script', 'manuel', revoked),
       token('a1', 'Claude', 'assistant', revoked),
+      token('e1', 'Extension', 'extension', revoked),
     ]);
 
     expect(shown.computers).toEqual([]);
     expect(shown.tokens).toEqual([]);
     expect(shown.assistants).toEqual([]);
+    expect(shown.extensions).toEqual([]);
   });
 
   // Un assistant dont le renouvellement a expiré ne se reconnectera plus : il ne reste dans la liste qu'en apparence.

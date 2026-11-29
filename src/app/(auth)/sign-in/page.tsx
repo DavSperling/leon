@@ -19,8 +19,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // `?supprime=` : les actions de suppression (réglages/actions.ts) renvoient ici, la session déjà effacée.
-// `?port=&etat=&empreinte=` : /computer/authorize, sans session. La connexion y revient, par un chemin rebâti à
-// partir des trois paramètres validés (computer-authorize.ts) et non copié de l'adresse.
+// `?port=&etat=&empreinte=` ou `?extension=&etat=&empreinte=` : /computer/authorize, sans session. La connexion y
+// revient, par un chemin rebâti à partir des trois paramètres validés (computer-authorize.ts) et non copié de l'adresse.
 // `?response_type=&client_id=…` : /oauth/authorize (un assistant), sans session ; même retour, rebâti à partir des
 // huit paramètres connus (oauthReturnPath : la forme seulement, la page d'autorisation juge le reste).
 // `?retour=memoire` : la reconnexion de la section Mémoire (T55), qui y revient par une valeur fixe. La page ne

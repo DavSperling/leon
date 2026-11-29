@@ -37,7 +37,13 @@ export default defineConfig({
       'tsconfig.json',
     ],
     // memory-store.ts ne sert qu'aux tests.
-    excludeSources: ['**/fixtures/**', 'extension/lib/memory-store.ts'],
+    // shortcut: extension-keys.ts n'est lu par aucune construction avant le lot 5, il reste donc hors du zip ;
+    // retirer son exclusion quand manifest.ts l'importe (zip-sources.test.ts échoue alors tant qu'elle reste).
+    excludeSources: [
+      '**/fixtures/**',
+      'extension/lib/memory-store.ts',
+      'extension/lib/extension-keys.ts',
+    ],
   },
   // Le code partagé vit dans ../src/capture (décision D1).
   vite: () => ({ server: { fs: { allow: ['..'] } } }),

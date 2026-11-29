@@ -1,4 +1,4 @@
-import { NextIntlClientProvider } from 'next-intl';
+import { createTranslator, NextIntlClientProvider } from 'next-intl';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -481,10 +481,17 @@ describe('ReplyDrafts : le panneau, tel qu’il s’ouvre', () => {
         d.discard,
         d.keep,
         d.trash.confirm,
-        d.trash.confirmText,
         d.trash.yes,
-        d.trash.done,
       ];
+    };
+    // La boîte du mail choisit les mots de « Supprimer le mail » : la corbeille de Gmail, les Éléments supprimés d’Outlook.
+    const trash = (locale: 'en' | 'fr', boite: string) => {
+      const t = createTranslator({
+        locale,
+        messages: locale === 'en' ? en : fr,
+        namespace: 'draftQuestions.trash',
+      });
+      return [t('confirmText', { boite }), t('done', { boite })];
     };
 
     expect(words(fr)).toEqual([
@@ -495,9 +502,15 @@ describe('ReplyDrafts : le panneau, tel qu’il s’ouvre', () => {
       'Écarter',
       'Garder',
       'Supprimer ce mail ?',
-      'Il part à la corbeille de votre boîte Gmail, où il reste trente jours.',
       'Supprimer',
+    ]);
+    expect(trash('fr', 'gmail')).toEqual([
+      'Il part à la corbeille de votre boîte Gmail, où il reste trente jours.',
       'Mail mis à la corbeille de Gmail.',
+    ]);
+    expect(trash('fr', 'outlook')).toEqual([
+      'Il part dans les Éléments supprimés de votre boîte Outlook, d’où vous pouvez le reprendre.',
+      'Mail mis dans les Éléments supprimés d’Outlook.',
     ]);
     expect(words(en)).toEqual([
       'Previous email',
@@ -507,9 +520,15 @@ describe('ReplyDrafts : le panneau, tel qu’il s’ouvre', () => {
       'Dismiss',
       'Keep',
       'Delete this email?',
-      'It goes to the trash of your Gmail mailbox, where it stays for thirty days.',
       'Delete',
+    ]);
+    expect(trash('en', 'gmail')).toEqual([
+      'It goes to the trash of your Gmail mailbox, where it stays for thirty days.',
       'Email moved to Gmail trash.',
+    ]);
+    expect(trash('en', 'outlook')).toEqual([
+      'It goes to the Deleted Items folder of your Outlook mailbox, where you can restore it.',
+      'Email moved to Outlook Deleted Items.',
     ]);
   });
 });
@@ -597,15 +616,15 @@ describe('MailView : un mail du panneau', () => {
     expect(text(html)).not.toMatch(/Acceptez-vous|Envoyer mes réponses/);
   });
 
-  it('un mail reçu relevé par Gmail se supprime d’ici : « Supprimer le mail », à chaque étape ; jamais un fil Outlook, son propre mail ni une préférence', () => {
-    for (const one of [DEVIS, REPONDUE, PRET]) {
+  it('un mail reçu relevé par Gmail ou Outlook se supprime d’ici : « Supprimer le mail », à chaque étape ; jamais son propre mail ni une préférence', () => {
+    for (const one of [DEVIS, CONTRAT, REPONDUE, PRET]) {
       const html = mailView(one, 'fr', { trash: true });
       expect(buttons(html), one.id).toContain('Supprimer le mail');
       // « Garder », dans la confirmation, rend le focus à « Supprimer le mail ».
       expect(html).toMatch(new RegExp(`id="(?:demande|brouillon)-${one.id}-supprimer"`));
     }
     expect(buttons(mailView(DEVIS, 'en', { trash: true }))).toContain('Delete email');
-    for (const one of [CONTRAT, SANS_REPONSE, RELANCE_PRETE, RETOUCHE])
+    for (const one of [SANS_REPONSE, RELANCE_PRETE, RETOUCHE])
       expect(text(mailView(one, 'fr', { trash: true }))).not.toContain('Supprimer le mail');
     // Sans le geste (un écran qui ne le porte pas), pas de bouton.
     expect(text(mailView(DEVIS))).not.toContain('Supprimer le mail');
@@ -865,11 +884,11 @@ describe('MailView : un mail jugé sans réponse à donner', () => {
     expect(html).not.toMatch(/Écarter|Voulez-vous|<form|message:/);
   });
 
-  it('un fil Outlook, ou un écran sans ce geste : pas de « Supprimer le mail » ; sans texte lu, ni extrait ni « Voir le mail »', () => {
+  it('un fil Outlook se supprime aussi ; un écran sans ce geste : pas de « Supprimer le mail » ; sans texte lu, ni extrait ni « Voir le mail »', () => {
     const html = quietView(INFO);
 
     expect(text(html)).toBe(
-      'Votre correspondant Reçu le 19 nov. 2026 · Outlook Sans titre Outlook Vos indications Ce que vous voulez répondre, en quelques mots. Vous pouvez laisser vide. Préparer une réponse',
+      'Votre correspondant Reçu le 19 nov. 2026 · Outlook Sans titre Outlook Vos indications Ce que vous voulez répondre, en quelques mots. Vous pouvez laisser vide. Préparer une réponse Supprimer le mail',
     );
     expect(buttons(quietView(MERCI, 'fr', false))).toEqual([
       'Voir le mail',

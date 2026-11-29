@@ -420,9 +420,9 @@
     "trash": {
       "button": "Supprimer le mail",
       "confirm": "Supprimer ce mail ?",
-      "confirmText": "Il part à la corbeille de votre boîte Gmail, où il reste trente jours.",
+      "confirmText": "{boite, select, outlook {Il part dans les Éléments supprimés de votre boîte Outlook, d’où vous pouvez le reprendre.} other {Il part à la corbeille de votre boîte Gmail, où il reste trente jours.}}",
       "yes": "Supprimer",
-      "done": "Mail mis à la corbeille de Gmail."
+      "done": "{boite, select, outlook {Mail mis dans les Éléments supprimés d’Outlook.} other {Mail mis à la corbeille de Gmail.}}"
     },
     "sendDraft": {
       "button": "Envoyer",

@@ -1215,7 +1215,7 @@ describe('trashMail : le mail reçu part à la corbeille de Gmail', () => {
     expect(fetchImpl.calls).toHaveLength(0);
   });
 
-  it('ni la ligne d’une autre, ni une ligne déjà écartée, ni un fil Outlook : aucune requête', async () => {
+  it('ni la ligne d’une autre, ni une ligne déjà écartée : aucune requête', async () => {
     const [julie, paul] = await team();
     const mine = await drafted(julie, COMPLET, { connectionId: await gmailOf(julie) });
     await gmailOf(paul);
@@ -1224,9 +1224,6 @@ describe('trashMail : le mail reçu part à la corbeille de Gmail', () => {
     expect(await trashMail(paul, mine.id, { fetchImpl })).toBe('introuvable');
     await adminPool.query('update brouillons set ecarte_le = now() where id = $1', [mine.id]);
     expect(await trashMail(julie, mine.id, { fetchImpl })).toBe('introuvable');
-    const [zoe] = await team();
-    const outlook = await drafted(zoe, COMPLET, { provider: 'outlook' });
-    expect(await trashMail(zoe, outlook.id, { fetchImpl })).toBe('introuvable');
 
     expect(fetchImpl.calls).toHaveLength(0);
   });
@@ -1244,5 +1241,81 @@ describe('trashMail : le mail reçu part à la corbeille de Gmail', () => {
       julie.tenantId,
     ]);
     expect(await trashMail(julie, id, { fetchImpl: fakeFetch([]) })).toBe('echec');
+  });
+});
+
+// « Supprimer » sur un fil Outlook : le mail reçu part dans les Éléments supprimés, par sa boîte Outlook à elle.
+describe('trashMail : le mail reçu part dans les Éléments supprimés d’Outlook', () => {
+  // Sa boîte Outlook, branchée par elle par l'appli Microsoft de Leon.
+  const outlookOf = (ctx: TenantContext) =>
+    createConnection(ctx, {
+      provider: 'outlook',
+      label: 'boite@acme.test',
+      config: {
+        authMode: 'oauth',
+        accessToken: 'jeton-microsoft',
+        refreshToken: 'r',
+        expiresAt: null,
+      },
+      secretFields: OAUTH_SECRET_FIELDS,
+      since: ago(30 * 24 * HOUR),
+    });
+  const moveRoute = (over: Partial<FakeRoute> = {}): FakeRoute => ({
+    method: 'POST',
+    url: 'https://graph.microsoft.com/v1.0/me/messages/m-devis/move',
+    status: 201,
+    json: { id: 'm-devis-deplace', parentFolderId: 'dossier-supprimes' },
+    ...over,
+  });
+  const outlookDraft = async (ctx: TenantContext) =>
+    (await drafted(ctx, COMPLET, { provider: 'outlook', connectionId: await outlookOf(ctx) })).id;
+
+  it('déplace le message auquel la ligne répond, d’une seule requête avec son jeton, sans rien écarter lui-même', async () => {
+    const [julie] = await team();
+    const id = await outlookDraft(julie);
+    const fetchImpl = fakeFetch([moveRoute()]);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect(await trashMail(julie, id, { fetchImpl })).toBe('supprime');
+
+    const [move] = fetchImpl.calls;
+    expect(fetchImpl.calls).toHaveLength(1);
+    expect(move?.body).toEqual({ destinationId: 'deleteditems' });
+    expect(move?.headers.authorization).toBe('Bearer jeton-microsoft');
+    expect(await stored(id)).toMatchObject({ ecarteLe: null });
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('un mail déjà supprimé ou déplacé dans Outlook (404) : rien à déplacer, la ligne peut partir', async () => {
+    const [julie] = await team();
+    const id = await outlookDraft(julie);
+    const fetchImpl = fakeFetch([
+      moveRoute({ status: 404, json: { error: { code: 'ErrorItemNotFound' } } }),
+    ]);
+
+    expect(await trashMail(julie, id, { fetchImpl })).toBe('supprime');
+
+    expect(fetchImpl.calls).toHaveLength(1);
+  });
+
+  it('Microsoft refuse, sa boîte Outlook est en pause, ou le fil n’a plus sa boîte : un échec, sans nouvel essai', async () => {
+    const [julie] = await team();
+    const id = await outlookDraft(julie);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const refused = fakeFetch([moveRoute({ status: 503 })]);
+
+    expect(await trashMail(julie, id, { fetchImpl: refused })).toBe('echec');
+
+    expect(refused.calls).toHaveLength(1);
+    expect(errors.mock.calls.flat().map(String).join('\n')).toContain('brouillons.trash_failed');
+    await adminPool.query("update connections set status = 'paused' where tenant_id = $1", [
+      julie.tenantId,
+    ]);
+    const none = fakeFetch([]);
+    expect(await trashMail(julie, id, { fetchImpl: none })).toBe('echec');
+    const [zoe] = await team();
+    const orphan = await drafted(zoe, COMPLET, { provider: 'outlook' });
+    expect(await trashMail(zoe, orphan.id, { fetchImpl: none })).toBe('echec');
+    expect(none.calls).toHaveLength(0);
   });
 });

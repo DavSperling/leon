@@ -859,10 +859,11 @@ export async function sendBrouillonAction(
 }
 
 // « Supprimer » le mail reçu, depuis le panneau de l'accueil, après sa confirmation : il part à la corbeille de sa
-// boîte Gmail (portrait/brouillon-depot.ts, trashMail), où il reste trente jours. Puis sa ligne s'écarte, comme par
-// « Écarter » : elle ne se montre plus, et le brouillon que Leon avait déposé quitte ses brouillons Gmail.
-// « introuvable » : rien à supprimer d'ici (la ligne d'une autre, déjà écartée, une relance, un fil Outlook) ;
-// « echec » : Gmail n'a rien mis à la corbeille. Dans ces deux cas rien ne change.
+// boîte Gmail, où il reste trente jours, ou dans les Éléments supprimés de sa boîte Outlook (portrait/brouillon-depot.ts,
+// trashMail). Puis sa ligne s'écarte, comme par « Écarter » : elle ne se montre plus, et le brouillon que Leon avait
+// déposé quitte ses brouillons Gmail.
+// « introuvable » : rien à supprimer d'ici (la ligne d'une autre, déjà écartée, une relance) ;
+// « echec » : sa boîte n'a rien supprimé. Dans ces deux cas rien ne change.
 export async function trashMailAction(
   id: string,
 ): Promise<{ ok: true; resteDansGmail: boolean } | { error: FicheError | 'echec' }> {

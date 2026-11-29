@@ -1,11 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { logError } from '@/server/log';
 import { collect, type FakeRoute, testHttp } from '@/test/fake-fetch';
 import { listCatalog } from '../catalog';
 import { ConnectorAuthError, ConnectorHttpError } from '../http';
 import { normalizeItem } from '../normalize';
 import { getConnector } from '../registry';
 import type { SyncPage } from '../types';
+import { graphClient } from './client';
 import { outlookConnector } from './connector';
 import events from './fixtures/events.json';
 import me from './fixtures/me.json';
@@ -15,6 +17,8 @@ import sent from './fixtures/messages-sent.json';
 import { eventToItem } from './map';
 import { outlookOAuth } from './oauth';
 import type { GraphEvent } from './schemas';
+
+vi.mock('@/server/log', () => ({ logError: vi.fn() }));
 
 // Un jeton généré à l'exécution : aucun secret, même d'exemple, dans le dépôt.
 const ACCESS = `eyJ.${randomBytes(12).toString('hex')}`;
@@ -31,7 +35,13 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 const INBOX = `${GRAPH}/me/mailFolders/inbox/messages`;
 const SENT = `${GRAPH}/me/mailFolders/sentitems/messages`;
 const EVENTS = `${GRAPH}/me/events`;
+const DELETED = `${GRAPH}/me/mailFolders/deleteditems/messages/delta`;
+const JUNK = `${GRAPH}/me/mailFolders/junkemail/messages/delta`;
 const PREFER = 'outlook.body-content-type="text"';
+// Le courrier, et les dossiers où partent les mails jetés : des identifiants que Graph ne change pas d'un dossier à
+// l'autre.
+const MAIL_PREFER = 'outlook.body-content-type="text", IdType="ImmutableId"';
+const BIN_PREFER = 'IdType="ImmutableId", odata.maxpagesize=100';
 
 const empty = { value: [] };
 const quiet = (): FakeRoute[] => [
@@ -43,8 +53,20 @@ const param = (url: string | undefined, name: string) => new URL(url ?? '').sear
 const mark = (at: string, ...seen: string[]) => ({ at, seen });
 const cursorOf = (page: SyncPage | undefined) => JSON.parse(page?.cursor ?? 'null');
 
+// Une page delta d'un dossier où partent les mails jetés, la dernière du tour : son lien sert au passage suivant.
+const link = (folder: string, token: string) => `${folder}?$deltatoken=${token}`;
+const kept = (id: string) => ({ id });
+const left = (id: string) => ({ id, '@removed': { reason: 'deleted' } });
+const bin = (folder: string, value: object[], token = 'fin'): FakeRoute => ({
+  url: folder,
+  json: { value, '@odata.deltaLink': link(folder, token) },
+});
+const isBin = (call: { url: string }) => call.url.split('?')[0]?.endsWith('/delta') ?? false;
+// Rien de jeté : par défaut, après chaque relève complète.
+const nothingBinned = (): FakeRoute[] => [bin(DELETED, []), bin(JUNK, [])];
+
 async function runSync(routes: FakeRoute[], cursor: string | null = null, since = SINCE) {
-  const { http, calls } = testHttp(outlookConnector, config, routes);
+  const { http, calls } = testHttp(outlookConnector, config, [...routes, ...nothingBinned()]);
   const pages = await collect(outlookConnector.sync(config, { cursor, since }, http));
   return { pages, calls };
 }
@@ -152,13 +174,21 @@ describe('outlookConnector.verify', () => {
 });
 
 describe('outlookConnector.sync : premier passage', () => {
-  it('lit la boîte de réception puis les éléments envoyés depuis `since`, avec le corps en texte', async () => {
+  it('lit la boîte de réception puis les éléments envoyés depuis `since`, avec le corps en texte et des identifiants fixes', async () => {
     const { calls } = await runSync(fullRoutes());
 
     const [first, second, third] = calls;
-    expect(calls.map((call) => call.url.split('?')[0])).toEqual([INBOX, INBOX, SENT, EVENTS]);
+    expect(calls.map((call) => call.url.split('?')[0])).toEqual([
+      INBOX,
+      INBOX,
+      SENT,
+      EVENTS,
+      DELETED,
+      JUNK,
+    ]);
     expect(first?.headers.authorization).toBe(`Bearer ${ACCESS}`);
-    expect(first?.headers.prefer).toBe(PREFER);
+    expect(first?.headers.prefer).toBe(MAIL_PREFER);
+    expect(third?.headers.prefer).toBe(MAIL_PREFER);
     expect(param(first?.url, '$filter')).toBe('receivedDateTime ge 2026-09-15T12:00:00Z');
     // Graph exige la même propriété dans le tri et dans le filtre.
     expect(param(first?.url, '$orderby')).toBe('receivedDateTime asc');
@@ -168,19 +198,22 @@ describe('outlookConnector.sync : premier passage', () => {
     // La page suivante est l'adresse rendue par Graph, telle quelle, avec les mêmes en-têtes.
     expect(param(second?.url, '$skip')).toBe('25');
     expect(param(second?.url, '$filter')).toBe('receivedDateTime ge 2026-09-15T12:00:00Z');
-    expect(second?.headers.prefer).toBe(PREFER);
+    expect(second?.headers.prefer).toBe(MAIL_PREFER);
   });
 
-  it('ne lit ni les brouillons, ni les indésirables, ni les éléments supprimés', async () => {
+  it('ne relève ni les brouillons, ni les indésirables, ni les éléments supprimés : de ces deux-là, les identifiants seuls', async () => {
     const { calls } = await runSync(fullRoutes());
 
-    const paths = calls.map((call) => new URL(call.url).pathname);
+    const paths = calls.filter((call) => !isBin(call)).map((call) => new URL(call.url).pathname);
     expect(
       paths.every((path) => /\/me\/(mailFolders\/(inbox|sentitems)\/messages|events)$/.test(path)),
     ).toBe(true);
+    const bins = calls.filter(isBin);
+    expect(bins.map((call) => call.url.split('?')[0])).toEqual([DELETED, JUNK]);
+    for (const call of bins) expect(param(call.url, '$select')).toBe('id');
   });
 
-  it('rend deux pages de la boîte de réception, puis les envoyés, puis l’agenda', async () => {
+  it('rend deux pages de la boîte de réception, puis les envoyés, puis l’agenda, puis ce qu’elle a jeté', async () => {
     const { pages } = await runSync(fullRoutes());
 
     expect(pages.map((page) => page.items.map((item) => item.externalId))).toEqual([
@@ -188,6 +221,7 @@ describe('outlookConnector.sync : premier passage', () => {
       ['thread:AAQkAGEx-conv-devis'],
       ['thread:AAQkAGEx-conv-devis'],
       ['event:AAMkAGEx-event-1', 'event:AAMkAGEx-event-annule'],
+      [],
     ]);
   });
 
@@ -376,10 +410,10 @@ describe('outlookConnector.sync : agenda', () => {
   it('lit les événements modifiés depuis `since`, dans l’ordre de leur modification', async () => {
     const { calls } = await runSync(fullRoutes());
 
-    const call = calls.at(-1);
-    expect(call?.url.split('?')[0]).toBe(EVENTS);
+    const call = calls.find((each) => each.url.startsWith(EVENTS));
     expect(param(call?.url, '$filter')).toBe('lastModifiedDateTime ge 2026-09-15T12:00:00Z');
     expect(param(call?.url, '$orderby')).toBe('lastModifiedDateTime asc');
+    // Les événements gardent leurs identifiants : ceux déjà relevés ne reviennent pas en double.
     expect(call?.headers.prefer).toBe(PREFER);
   });
 
@@ -480,8 +514,13 @@ describe('outlookConnector.sync : agenda', () => {
       { url: EVENTS, status: 403, json: { error: { code: 'ErrorAccessDenied' } } },
     ]);
 
-    expect(pages).toHaveLength(1);
+    expect(pages).toHaveLength(2);
     expect(pages[0]?.items[0]?.externalId).toBe('thread:AAQkAGEx-conv-devis');
+    // La relève va quand même au bout : ce qu'elle a jeté est lu.
+    expect(cursorOf(pages[1]).bins).toEqual({
+      deleteditems: link(DELETED, 'fin'),
+      junkemail: link(JUNK, 'fin'),
+    });
   });
 });
 
@@ -493,6 +532,7 @@ describe('outlookConnector.sync : curseur', () => {
       inbox: mark('2026-10-13T09:00:00.000Z', 'AAMkAGEx-inbox-3'),
       sent: null,
       events: null,
+      bins: {},
     });
     expect(cursorOf(pages[1]).inbox).toEqual(mark('2026-10-13T16:20:00.000Z', 'AAMkAGEx-inbox-4'));
     expect(cursorOf(pages[2]).sent).toEqual(mark('2026-10-13T07:30:00.000Z', 'AAMkAGEx-sent-2'));
@@ -512,7 +552,7 @@ describe('outlookConnector.sync : curseur', () => {
       cursor,
     );
 
-    expect(again.pages).toEqual([]);
+    expect(again.pages.flatMap((page) => page.items)).toEqual([]);
     expect(param(again.calls[0]?.url, '$filter')).toBe('receivedDateTime ge 2026-10-13T16:20:00Z');
     expect(param(again.calls[1]?.url, '$filter')).toBe('receivedDateTime ge 2026-10-13T07:30:00Z');
     expect(param(again.calls[2]?.url, '$filter')).toBe(
@@ -539,7 +579,7 @@ describe('outlookConnector.sync : curseur', () => {
       cursor,
     );
 
-    expect(again.pages).toHaveLength(1);
+    expect(again.pages).toHaveLength(2);
     expect(again.pages[0]?.items[0]?.turns.map((turn) => turn.externalId)).toEqual([
       'message:AAMkAGEx-inbox-5',
     ]);
@@ -560,6 +600,7 @@ describe('outlookConnector.sync : curseur', () => {
       inbox: mark('2026-10-14T08:00:00.000Z', 'A', 'B'),
       sent: null,
       events: null,
+      bins: {},
     });
 
     const { pages } = await runSync(
@@ -582,10 +623,157 @@ describe('outlookConnector.sync : curseur', () => {
     expect(param(calls[2]?.url, '$filter')).toBe('lastModifiedDateTime ge 2026-09-15T12:00:00Z');
   });
 
-  it('ne rend aucune page quand il n’y a rien de nouveau', async () => {
+  it('ne rend que la page des liens delta quand il n’y a rien de nouveau', async () => {
     const { pages } = await runSync(quiet());
 
-    expect(pages).toEqual([]);
+    expect(pages).toHaveLength(1);
+    expect(pages[0]?.items).toEqual([]);
+    expect(pages[0]?.removedTurns).toBeUndefined();
+  });
+
+  it('un curseur d’avant les identifiants fixes repart de la seconde qui suit : les derniers mails lus ne reviennent pas en double', async () => {
+    // Ses `seen` gardent les anciens identifiants, que Graph ne rend plus.
+    const cursor = JSON.stringify({
+      inbox: mark('2026-10-14T08:00:00.000Z', 'ancien-A'),
+      sent: mark('2026-10-13T07:30:00.000Z', 'ancien-B'),
+      events: mark('2026-10-12T09:10:00.000Z', 'AAMkAGEx-event-annule'),
+    });
+
+    const { pages, calls } = await runSync(quiet(), cursor);
+
+    expect(param(calls[0]?.url, '$filter')).toBe('receivedDateTime ge 2026-10-14T08:00:01Z');
+    expect(param(calls[1]?.url, '$filter')).toBe('receivedDateTime ge 2026-10-13T07:30:01Z');
+    // L'agenda garde ses identifiants, et sa position.
+    expect(param(calls[2]?.url, '$filter')).toBe('lastModifiedDateTime ge 2026-10-12T09:10:00Z');
+    expect(cursorOf(pages.at(-1))).toMatchObject({
+      inbox: mark('2026-10-14T08:00:01.000Z'),
+      sent: mark('2026-10-13T07:30:01.000Z'),
+      events: mark('2026-10-12T09:10:00.000Z', 'AAMkAGEx-event-annule'),
+    });
+  });
+});
+
+describe('outlookConnector.sync : les mails qu’elle jette dans Outlook', () => {
+  // Un passage précédent complet : seuls les dossiers où partent les mails jetés restent à lire.
+  const resumed = (bins: object) => JSON.stringify({ inbox: null, sent: null, events: null, bins });
+  const saved = { deleteditems: link(DELETED, 'd'), junkemail: link(JUNK, 'j') };
+
+  beforeEach(() => vi.mocked(logError).mockClear());
+
+  it('au premier passage, oublie ce qui est déjà dans les Éléments supprimés ou les indésirables depuis `since`, et garde un lien par dossier', async () => {
+    const { pages, calls } = await runSync([
+      ...quiet(),
+      {
+        url: DELETED,
+        json: { value: [kept('d1')], '@odata.nextLink': `${DELETED}?$skiptoken=p2` },
+      },
+      bin(DELETED, [kept('d2')], 'd'),
+      bin(JUNK, [kept('j1')], 'j'),
+    ]);
+
+    const bins = calls.filter(isBin);
+    expect(bins.map((call) => call.url.split('?')[0])).toEqual([DELETED, DELETED, JUNK]);
+    expect(param(bins[0]?.url, '$select')).toBe('id');
+    expect(param(bins[0]?.url, '$filter')).toBe('receivedDateTime ge 2026-09-15T12:00:00Z');
+    expect(bins[0]?.headers.prefer).toBe(BIN_PREFER);
+    // La page suivante est l'adresse rendue par Graph, telle quelle, avec les mêmes en-têtes.
+    expect(bins[1]?.url).toBe(`${DELETED}?$skiptoken=p2`);
+    expect(bins[1]?.headers.prefer).toBe(BIN_PREFER);
+    expect(param(bins[2]?.url, '$filter')).toBe('receivedDateTime ge 2026-09-15T12:00:00Z');
+    expect(pages.at(-1)?.removedTurns).toEqual(['message:d1', 'message:d2', 'message:j1']);
+    expect(cursorOf(pages.at(-1)).bins).toEqual(saved);
+  });
+
+  it('oublie un mail lu puis supprimé : il arrive dans les Éléments supprimés sous l’identifiant de son tour', async () => {
+    const first = await runSync(fullRoutes());
+    const read = first.pages.flatMap((page) => page.items).flatMap((item) => item.turns);
+    expect(read.map((turn) => turn.externalId)).toContain('message:AAMkAGEx-inbox-4');
+
+    const again = await runSync(
+      [...quiet(), bin(DELETED, [kept('AAMkAGEx-inbox-4')], 'd2')],
+      first.pages.at(-1)?.cursor ?? null,
+    );
+
+    expect(again.calls.filter(isBin)[0]?.url).toBe(link(DELETED, 'fin'));
+    expect(again.pages.at(-1)?.removedTurns).toEqual(['message:AAMkAGEx-inbox-4']);
+  });
+
+  it('ensuite, lit chaque dossier depuis son lien : un mail entré est oublié, un mail repris (@removed) ne l’est pas', async () => {
+    const { pages, calls } = await runSync(
+      [
+        ...quiet(),
+        bin(DELETED, [kept('a'), left('repris'), kept('c')], 'd2'),
+        bin(JUNK, [kept('s')], 'j2'),
+      ],
+      resumed(saved),
+    );
+
+    const bins = calls.filter(isBin);
+    expect(bins.map((call) => call.url)).toEqual([saved.deleteditems, saved.junkemail]);
+    expect(bins.map((call) => call.headers.prefer)).toEqual([BIN_PREFER, BIN_PREFER]);
+    expect(pages.at(-1)?.removedTurns).toEqual(['message:a', 'message:c', 'message:s']);
+    expect(cursorOf(pages.at(-1)).bins).toEqual({
+      deleteditems: link(DELETED, 'd2'),
+      junkemail: link(JUNK, 'j2'),
+    });
+  });
+
+  it('rien de jeté : une requête par dossier, et aucun tour à retirer', async () => {
+    const { pages, calls } = await runSync(quiet(), resumed(saved));
+
+    expect(calls.filter(isBin)).toHaveLength(2);
+    expect(pages).toHaveLength(1);
+    expect(pages[0]?.removedTurns).toBeUndefined();
+  });
+
+  it('relit depuis le début un dossier dont Graph ne garde plus le lien (400, 404 ou 410)', async () => {
+    for (const status of [400, 404, 410]) {
+      const { pages, calls } = await runSync(
+        [
+          ...quiet(),
+          { url: DELETED, status, json: { error: { code: 'SyncStateNotFound' } } },
+          bin(DELETED, [kept('a')], 'neuf'),
+        ],
+        resumed(saved),
+      );
+
+      const bins = calls.filter(isBin);
+      expect(bins[0]?.url).toBe(saved.deleteditems);
+      expect(param(bins[1]?.url, '$filter')).toBe('receivedDateTime ge 2026-09-15T12:00:00Z');
+      expect(pages.at(-1)?.removedTurns).toEqual(['message:a']);
+      expect(cursorOf(pages.at(-1)).bins.deleteditems).toBe(link(DELETED, 'neuf'));
+    }
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it('une panne est journalisée sans faire échouer la relève, et le lien du dossier est gardé', async () => {
+    const { pages } = await runSync(
+      [
+        ...quiet(),
+        // Ni page suivante, ni lien delta : une réponse que Leon ne sait pas lire.
+        { url: DELETED, json: { value: [kept('perdu')] } },
+        bin(JUNK, [kept('s')], 'j2'),
+      ],
+      resumed(saved),
+    );
+
+    expect(logError).toHaveBeenCalledWith('outlook.bin_failed', expect.any(ConnectorHttpError));
+    expect(pages.at(-1)?.removedTurns).toEqual(['message:s']);
+    expect(cursorOf(pages.at(-1)).bins).toEqual({
+      deleteditems: saved.deleteditems,
+      junkemail: link(JUNK, 'j2'),
+    });
+  });
+
+  it('« Supprimer » dans Leon demande aussi des identifiants fixes, comme la lecture du courrier', async () => {
+    const { http, calls } = testHttp(outlookConnector, config, [
+      { method: 'POST', url: `${GRAPH}/me/messages/m-1/move`, status: 201, json: { id: 'm-1' } },
+    ]);
+
+    await graphClient(config, http).trashMessage('m-1');
+
+    expect(calls[0]?.headers.prefer).toBe('IdType="ImmutableId"');
+    expect(calls[0]?.body).toEqual({ destinationId: 'deleteditems' });
   });
 });
 

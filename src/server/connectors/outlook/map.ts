@@ -27,12 +27,15 @@ const titleOf = (subject: string | null | undefined): string =>
 const addressesOf = (people: Message['toRecipients']): string[] =>
   (people ?? []).flatMap((person) => person?.emailAddress.address ?? []);
 
+// L'identifiant du tour d'un message : celui qu'on retire quand elle le jette (connector.ts, forgotten).
+export const messageTurnId = (id: string) => `message:${id}`;
+
 function messageTurn(message: Message, folder: Folder): ConnectorTurn | null {
   const text = textOf(message.body);
   if (text === '') return null;
   const from = message.from?.emailAddress;
   return {
-    externalId: `message:${message.id}`,
+    externalId: messageTurnId(message.id),
     role: 'participant',
     author: { name: from?.name ?? null, email: from?.address ?? null },
     ...(folder === 'sentitems' ? { side: 'team' as const } : {}),

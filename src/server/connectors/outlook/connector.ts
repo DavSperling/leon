@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { ConnectorAuthError } from '../http';
+import { logError } from '@/server/log';
+import { ConnectorAuthError, ConnectorHttpError } from '../http';
 import type { Connector, ConnectorItem, SyncPage } from '../types';
-import { type GraphClient, graphClient } from './client';
-import { advance, isDone, type Mark, readCursor, type StreamKey } from './cursor';
-import { eventToItem, isPersonal, threadsOf } from './map';
+import { BINS, type Bin, type GraphClient, graphClient } from './client';
+import { advance, type Bins, isDone, type Mark, readCursor, type StreamKey } from './cursor';
+import { eventToItem, isPersonal, messageTurnId, threadsOf } from './map';
 import { outlookOAuth } from './oauth';
 
 // Doc lue le 15/10/2026 :
@@ -30,6 +31,10 @@ import { outlookOAuth } from './oauth';
 //   - Les événements : filtrés et triés par lastModifiedDateTime, une série entière en un élément.
 //     Un événement privé, ou sans participant ni description, n'est pas rendu.
 //   - Un 403 sur l'agenda (droit Calendars.Read non accordé) le laisse de côté sans arrêter le courrier.
+//   - Le courrier se lit avec des identifiants fixes (client.ts) : un mail garde le sien quand il change de dossier.
+//
+// Ce qu'elle jette dans Outlook (forgotten) : après une relève complète, Leon oublie les mails entrés dans les Éléments
+// supprimés ou le courrier indésirable depuis le passage précédent ; il les lit dans le delta de ces deux dossiers.
 //
 // Non vérifié (aucun compte réel) : que Graph accepte $filter et $orderby sur lastModifiedDateTime
 // pour les événements ; que le corps en texte vienne bien avec l'en-tête Prefer ; que Prefer et
@@ -37,8 +42,11 @@ import { outlookOAuth } from './oauth';
 // elle sort en « Outlook responded with 404 », nouvel essai dans une heure) ; la limite de débit de Graph
 // pour Outlook (10 000 requêtes par 10 minutes et par boîte : un passage de 200 éléments reste loin) ;
 // qu'une réponse cite tout le fil précédent (le corps est gardé tel quel, citations comprises) ;
-// que les identifiants de message (≈ 150 caractères) tiennent dans les 180 caractères d'un tour.
-// Une restauration d'un courrier supprimé change son identifiant : il serait relu en doublon.
+// que les identifiants de message (≈ 150 caractères) tiennent dans les 180 caractères d'un tour ;
+// que Graph lise deux préférences dans un seul en-tête Prefer (sinon : un corps en HTML, converti, ou des identifiants
+// d'avant, et rien n'est oublié) ; que le lien « Voir le mail » (webLink) s'ouvre encore avec les identifiants fixes
+// (oui par /me d'après un échange sur Microsoft Q&A, non pour une boîte partagée, que Leon ne lit pas) ; que Graph
+// donne un mail déplacé dans les Éléments supprimés comme un mail entré dans ce dossier.
 
 // Pas de clé collée : un compte Microsoft ne se branche que par le bouton.
 const ConfigSchema = z.object({
@@ -109,6 +117,52 @@ const streams = (
   },
 ];
 
+// Un lien delta que Graph ne garde plus : 410 (« synchronization reset ») ou une erreur 40X comme syncStateNotFound
+// (https://learn.microsoft.com/en-us/graph/delta-query-overview, lu le 29/11/2026) ; le dossier est relu depuis le début.
+const LOST_LINK = [400, 404, 410];
+
+async function readBin(client: GraphClient, folder: Bin, link: string | undefined, since: Date) {
+  if (link !== undefined) {
+    try {
+      return await client.binned(folder, link, since);
+    } catch (error) {
+      if (!(error instanceof ConnectorHttpError && LOST_LINK.includes(error.status ?? 0)))
+        throw error;
+    }
+  }
+  return client.binned(folder, undefined, since);
+}
+
+// Les mails qu'elle a jetés dans Outlook depuis le passage précédent, que Leon oublie : ceux entrés dans les Éléments
+// supprimés ou le courrier indésirable. Leurs tours partent (removedTurns, comme un message supprimé dans Teams), et un
+// fil vidé part avec eux, ses lignes de l'accueil comprises (0080) ; rien n'est touché dans Outlook. En général une
+// requête par dossier et par passage ; sans lien gardé (premier passage, ou lien trop vieux), ce qui y est et a été
+// reçu depuis `since`, 5 000 mails au plus par dossier (client.ts). Un mail repris avant le passage n'est pas compté.
+// Une panne d'un dossier est journalisée sans faire échouer la relève, et son lien est gardé : le passage suivant
+// reprend au même endroit.
+// shortcut: un mail supprimé pour de bon sans passer par les Éléments supprimés (Maj+Suppr), ou vidé de ceux-ci avant le
+// passage suivant, reste dans Leon, comme un mail relevé avant les identifiants fixes ; suivre aussi le dossier
+// recoverableitemsdeletions une fois son delta essayé sur une vraie boîte. Un mail repris après l'oubli ne revient pas :
+// le relire par son identifiant si quelqu'un s'en plaint.
+async function forgotten(
+  client: GraphClient,
+  bins: Bins,
+  since: Date,
+): Promise<{ bins: Bins; removedTurns: string[] }> {
+  let next = bins;
+  const removedTurns: string[] = [];
+  for (const folder of BINS) {
+    try {
+      const { ids, link } = await readBin(client, folder, bins[folder], since);
+      removedTurns.push(...ids.map(messageTurnId));
+      next = { ...next, [folder]: link };
+    } catch (error) {
+      logError('outlook.bin_failed', error);
+    }
+  }
+  return { bins: next, removedTurns };
+}
+
 export const outlookConnector: Connector<Config> = {
   id: 'outlook',
   configSchema: ConfigSchema,
@@ -133,10 +187,11 @@ export const outlookConnector: Connector<Config> = {
   },
 
   async *sync(config, { cursor, since }, http): AsyncGenerator<SyncPage> {
+    const client = graphClient(config, http);
     let state = readCursor(cursor);
     const start = (key: StreamKey) => state[key];
     const from = (key: StreamKey) => (state[key] ? new Date(state[key].at) : since);
-    for (const { key, run } of streams(graphClient(config, http), from, start)) {
+    for (const { key, run } of streams(client, from, start)) {
       try {
         for await (const step of run()) {
           state = { ...state, [key]: step.mark };
@@ -151,5 +206,13 @@ export const outlookConnector: Connector<Config> = {
         throw error;
       }
     }
+    // Relève lue jusqu'au bout : ce qu'elle a jeté depuis le passage précédent.
+    const gone = await forgotten(client, state.bins, since);
+    state = { ...state, bins: gone.bins };
+    yield {
+      items: [],
+      cursor: JSON.stringify(state),
+      ...(gone.removedTurns.length > 0 && { removedTurns: gone.removedTurns }),
+    };
   },
 };

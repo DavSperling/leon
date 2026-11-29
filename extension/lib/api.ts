@@ -26,3 +26,18 @@ export function postIngest(token: string, payload: IngestPayload): Promise<Respo
 export function getMe(token: string): Promise<Response> {
   return request(API_PATHS.me, token);
 }
+
+// X5 : le code signé de la page d'autorisation contre l'enregistrement du jeton tiré par « Se connecter ». Le serveur
+// ignore `nom` pour un code d'extension, mais son corps l'exige.
+export function postOrdinateurs(token: string, code: string): Promise<Response> {
+  return request(API_PATHS.ordinateurs, token, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code, nom: 'extension' }),
+  });
+}
+
+// Le jeton qui fait la requête se révoque lui-même.
+export function deleteJeton(token: string): Promise<Response> {
+  return request(API_PATHS.jeton, token, { method: 'DELETE' });
+}

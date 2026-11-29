@@ -1,8 +1,19 @@
+import { browser } from '#imports';
 import { API_TOKEN_PATTERN, ViewerProfileSchema } from '../../../src/capture/api-contract';
-import { getMe, SERVER_URL } from '../../lib/api';
+import { deleteJeton, getMe, postOrdinateurs, SERVER_URL } from '../../lib/api';
 import { browserStore } from '../../lib/browser-store';
 import { t, translatePage } from '../../lib/i18n';
-import { CONSENT_VERSION, hasConsent, loadSettings, saveSettings } from '../../lib/settings';
+import { hasConsent, loadSettings } from '../../lib/settings';
+import {
+  acceptConsent,
+  type PasteOutcome,
+  pastedTokenField,
+  type SignInDeps,
+  type SignInOutcome,
+  savePastedToken,
+  signIn,
+  signOut,
+} from '../../lib/sign-in';
 import { bindSiteSwitches, showSiteSwitches } from '../../lib/site-switches';
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -13,11 +24,145 @@ function byId<T extends HTMLElement>(id: string): T {
 
 const tokenInput = byId<HTMLInputElement>('token');
 const message = byId('token-message');
+const signInMessage = byId('sign-in-message');
 
-function say(text: string, tone: 'ok' | 'error' | 'muted'): void {
-  message.textContent = text;
-  message.className = tone;
+type Tone = 'ok' | 'error' | 'muted';
+
+function say(text: string, tone: Tone, element = message): void {
+  element.textContent = text;
+  element.className = tone;
 }
+
+const SERVER_HOST = new URL(SERVER_URL).host;
+
+const deps: SignInDeps = {
+  store: browserStore,
+  serverUrl: SERVER_URL,
+  runtimeId: browser.runtime.id,
+  getRedirectURL: () => browser.identity.getRedirectURL(),
+  launchWebAuthFlow: (details) => browser.identity.launchWebAuthFlow(details),
+  contains: (permissions) => browser.permissions.contains(permissions),
+  exchange: postOrdinateurs,
+  revoke: deleteJeton,
+  random: (length) => crypto.getRandomValues(new Uint8Array(length)),
+};
+
+const AGAIN = t('Cliquez de nouveau sur « Se connecter ».', 'Click “Sign in” again.');
+const NOTHING_SAVED = t('rien n’a été enregistré.', 'nothing was saved.');
+
+function signInText(outcome: SignInOutcome): { text: string; tone: Tone } {
+  switch (outcome.kind) {
+    case 'connected':
+      // Le bloc du compte dit « Connecté à … » : le message ne parle que de l'ancien jeton.
+      if (outcome.previous === 'pasted') {
+        return {
+          text: t(
+            'Le jeton collé ne sert plus à l’extension. S’il ne sert plus ailleurs, révoquez-le dans les Réglages de Leon.',
+            'The pasted token is no longer used by the extension. If nothing else uses it, revoke it in Leon’s Settings.',
+          ),
+          tone: 'muted',
+        };
+      }
+      if (outcome.previous === 'revoke_failed') {
+        return {
+          text: t(
+            'L’ancienne connexion de l’extension n’a pas pu être coupée (le serveur n’a pas répondu) : déconnectez-la dans les Réglages de Leon, « Extension navigateur ».',
+            'The extension’s previous connection could not be cut (the server did not answer): disconnect it in Leon’s Settings, “Browser extension”.',
+          ),
+          tone: 'error',
+        };
+      }
+      return { text: '', tone: 'ok' };
+    case 'closed':
+      return {
+        text: t(
+          `La fenêtre de connexion s’est fermée sans réponse de Leon : ${NOTHING_SAVED} ${AGAIN}`,
+          `The sign-in window closed without an answer from Leon: ${NOTHING_SAVED} ${AGAIN}`,
+        ),
+        tone: 'error',
+      };
+    case 'mismatch':
+      return {
+        text: t(
+          `La fenêtre de connexion a rendu une réponse inattendue : ${NOTHING_SAVED} ${AGAIN}`,
+          `The sign-in window returned an unexpected answer: ${NOTHING_SAVED} ${AGAIN}`,
+        ),
+        tone: 'error',
+      };
+    case 'refused':
+      return {
+        text: t(
+          `Connexion annulée sur la page de Leon : ${NOTHING_SAVED}`,
+          `Sign-in cancelled on the Leon page: ${NOTHING_SAVED}`,
+        ),
+        tone: 'muted',
+      };
+    case 'access_removed':
+      return {
+        text: t(
+          `Leon n’a pas accès à ${SERVER_HOST} : rien n’a été envoyé. Rendez cet accès dans les réglages de l’extension de votre navigateur (Firefox : about:addons, Leon, Permissions), puis cliquez de nouveau sur « Se connecter ».`,
+          `Leon has no access to ${SERVER_HOST}: nothing was sent. Turn it back on in your browser’s extension settings (Firefox: about:addons, Leon, Permissions), then click “Sign in” again.`,
+        ),
+        tone: 'error',
+      };
+    case 'rejected':
+      return {
+        text: t(
+          `Leon a refusé l’autorisation (elle ne vaut qu’une fois, pendant 2 minutes) : ${NOTHING_SAVED} ${AGAIN}`,
+          `Leon refused the authorization (it is valid once, for 2 minutes): ${NOTHING_SAVED} ${AGAIN}`,
+        ),
+        tone: 'error',
+      };
+    case 'unreachable':
+      return {
+        text: t(
+          `Serveur injoignable (${SERVER_HOST}) : ${NOTHING_SAVED} Vérifiez votre connexion, puis cliquez de nouveau sur « Se connecter ».`,
+          `Server unreachable (${SERVER_HOST}): ${NOTHING_SAVED} Check your connection, then click “Sign in” again.`,
+        ),
+        tone: 'error',
+      };
+    case 'unexpected':
+      return {
+        text: t(
+          `Leon n’a pas pu connecter l’extension (HTTP ${outcome.status}) : ${NOTHING_SAVED} ${AGAIN}`,
+          `Leon could not connect the extension (HTTP ${outcome.status}): ${NOTHING_SAVED} ${AGAIN}`,
+        ),
+        tone: 'error',
+      };
+    case 'not_extension':
+      return {
+        text: outcome.revoked
+          ? t(
+              `Leon a répondu d’une façon inattendue : rien n’a été gardé, et l’autorisation a été révoquée. ${AGAIN}`,
+              `Leon answered in an unexpected way: nothing was kept, and the authorization was revoked. ${AGAIN}`,
+            )
+          : t(
+              'Leon a répondu d’une façon inattendue : rien n’a été gardé, mais l’autorisation n’a pas pu être révoquée. Révoquez-la dans les Réglages de Leon.',
+              'Leon answered in an unexpected way: nothing was kept, but the authorization could not be revoked. Revoke it in Leon’s Settings.',
+            ),
+        tone: 'error',
+      };
+  }
+}
+
+const PASTE_TEXTS: Record<PasteOutcome, { text: string; tone: Tone }> = {
+  saved: { text: t('Jeton enregistré.', 'Token saved.'), tone: 'ok' },
+  removed: { text: t('Jeton retiré.', 'Token removed.'), tone: 'ok' },
+  kept_signed_in: {
+    text: t(
+      'Le champ est vide : l’extension garde la connexion de « Se connecter ». Pour la retirer, cliquez sur « Se déconnecter ».',
+      'The field is empty: the extension keeps its “Sign in” connection. To remove it, click “Sign out”.',
+    ),
+    tone: 'muted',
+  },
+  saved_revoke_failed: {
+    text: t(
+      'Jeton enregistré. La connexion de « Se connecter » n’a pas pu être coupée (le serveur n’a pas répondu) : déconnectez-la dans les Réglages de Leon, « Extension navigateur ».',
+      'Token saved. The “Sign in” connection could not be cut (the server did not answer): disconnect it in Leon’s Settings, “Browser extension”.',
+    ),
+    tone: 'error',
+  },
+};
 
 async function render(): Promise<void> {
   const settings = await loadSettings(browserStore);
@@ -26,9 +171,36 @@ async function render(): Promise<void> {
   // Un accord donné sur un texte plus ancien : on dit pourquoi l'écran revient.
   byId('consent-changed').hidden = consented || settings.consentAt === null;
   byId('settings').hidden = !consented;
+  // Le compte vient du serveur : textContent seulement.
+  const account = settings.signedIn ? settings.account : null;
+  byId('signed-in').hidden = account === null;
+  byId('signed-out').hidden = account !== null;
+  byId('account').textContent = account
+    ? t(
+        `Connecté à ${account.space} en tant que ${account.email}`,
+        `Connected to ${account.space} as ${account.email}`,
+      )
+    : '';
   byId('server-url').textContent = SERVER_URL;
-  tokenInput.value = settings.token ?? '';
+  tokenInput.value = pastedTokenField(settings);
   showSiteSwitches(document, settings);
+}
+
+// Une connexion à la fois : un second clic pendant la fenêtre en ouvrirait une autre.
+let busy = false;
+async function oneAtATime(action: () => Promise<void>): Promise<void> {
+  if (busy) return;
+  busy = true;
+  try {
+    await action();
+  } finally {
+    busy = false;
+  }
+}
+
+function showSignIn(outcome: SignInOutcome): void {
+  const { text, tone } = signInText(outcome);
+  say(text, tone, signInMessage);
 }
 
 async function describeConnection(token: string): Promise<{ text: string; ok: boolean }> {
@@ -67,13 +239,43 @@ async function describeConnection(token: string): Promise<{ text: string; ok: bo
   }
 }
 
-byId('accept').addEventListener('click', async () => {
-  await saveSettings(browserStore, {
-    consentAt: new Date().toISOString(),
-    consentVersion: CONSENT_VERSION,
-  });
-  await render();
-});
+byId('accept').addEventListener('click', () =>
+  oneAtATime(async () => {
+    const outcome = await acceptConsent(deps, render);
+    if (outcome === null) return;
+    await render();
+    showSignIn(outcome);
+  }),
+);
+
+byId('sign-in').addEventListener('click', () =>
+  oneAtATime(async () => {
+    say('', 'muted', signInMessage);
+    const outcome = await signIn(deps);
+    await render();
+    showSignIn(outcome);
+  }),
+);
+
+byId('sign-out').addEventListener('click', () =>
+  oneAtATime(async () => {
+    say('', 'muted', signInMessage);
+    const revoked = await signOut(deps);
+    await render();
+    if (revoked) {
+      say(t('Extension déconnectée.', 'Extension disconnected.'), 'ok', signInMessage);
+      return;
+    }
+    say(
+      t(
+        'Extension déconnectée ici, mais le serveur n’a pas répondu : déconnectez-la aussi dans les Réglages de Leon, « Extension navigateur ».',
+        'Extension disconnected here, but the server did not answer: also disconnect it in Leon’s Settings, “Browser extension”.',
+      ),
+      'error',
+      signInMessage,
+    );
+  }),
+);
 
 byId('refuse').addEventListener('click', () => {
   byId('refused').hidden = false;
@@ -107,11 +309,9 @@ byId('token-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const token = tokenFromField();
   if (token === null) return;
-  await saveSettings(browserStore, { token: token === '' ? null : token });
-  say(
-    token === '' ? t('Jeton retiré.', 'Token removed.') : t('Jeton enregistré.', 'Token saved.'),
-    'ok',
-  );
+  const { text, tone } = PASTE_TEXTS[await savePastedToken(deps, token === '' ? null : token)];
+  await render();
+  say(text, tone);
 });
 
 byId('test-connection').addEventListener('click', async () => {
@@ -127,5 +327,14 @@ byId('test-connection').addEventListener('click', async () => {
 });
 
 translatePage();
+// O5 : la demande se perd en chemin pour un compte neuf (inscription, vérification, /welcome) : on le dit d'avance.
+byId('no-account').textContent = t(
+  `Pas de compte ? Créez-le sur ${SERVER_HOST}, puis cliquez de nouveau sur « Se connecter ».`,
+  `No account yet? Create one on ${SERVER_HOST}, then click “Sign in” again.`,
+);
+byId('switch-account').textContent = t(
+  `Pour changer de compte : cliquez sur « Se déconnecter », changez de compte sur ${SERVER_HOST}, puis cliquez sur « Se connecter ».`,
+  `To switch accounts: click “Sign out”, switch accounts on ${SERVER_HOST}, then click “Sign in”.`,
+);
 bindSiteSwitches(document, () => {});
 void render();

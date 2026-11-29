@@ -333,7 +333,8 @@ function Asked({
 // Ses indications, facultatives, puis le geste qui fait préparer Leon, et l'autre à côté (`children`), sur le même
 // écran. Pour son mail resté sans réponse, que Leon n'a pas lu : « Voulez-vous une relance ? » (`ask`), « Préparer la
 // relance » ou « Non » ; Leon ne lit le mail qu'après « Préparer », au passage suivant, et « Non » le ferme pour de
-// bon. Pour un mail qu'il a jugé sans réponse à donner : « Préparer une réponse », ou « Supprimer le mail ».
+// bon. Pour un mail qu'il a jugé sans réponse à donner : « Préparer une réponse », « Retirer de l'accueil » ou
+// « Supprimer le mail ».
 function Prepare({
   words,
   max,
@@ -402,7 +403,8 @@ function Prepare({
  * retouche : l'en-tête dit la retouche remarquée, puis la préférence, telle quelle, et « Dois-je en tenir compte pour
  * vos prochains brouillons ? », « Oui » et « Non ».
  * Un mail que Leon a jugé sans réponse à donner (le panneau de l'entrée du bas) : ses indications, facultatives,
- * « Préparer une réponse » et, à côté, « Supprimer le mail ».
+ * « Préparer une réponse », puis « Retirer de l'accueil » (`onDiscard` : rien ne bouge dans sa boîte) et « Supprimer le
+ * mail ».
  * Un brouillon prêt : son texte, tel quel, s'il est déposé dans ses brouillons Gmail, « Copier » et « Écarter » ; rien ne
  * s'y modifie, et rien ne part d'ici. Une réponse que Leon écrit : la phrase qui le dit, « Actualiser » pour voir
  * arriver le brouillon, et « Écarter ». L'en-tête prend le focus quand le mail se montre, et ses gestes le rappellent ;
@@ -596,6 +598,14 @@ export function MailView({
             discarding={discarding}
             onYes={(indications) => onPrepare?.(indications)}
           >
+            <Button
+              size="sm"
+              aria-describedby={words}
+              disabled={sending || discarding}
+              onClick={onDiscard}
+            >
+              {t('quiet.remove')}
+            </Button>
             {onTrash && canTrash(mail) && (
               <Button
                 id={`${words}-supprimer`}
@@ -872,11 +882,12 @@ const NO_GESTURES = {
 /**
  * L'entrée du bas de « À vous » : ses mails que Leon a jugés sans réponse à donner (portrait/sans-reponse.ts), comptés
  * d'une phrase, et « Les voir », qui ouvre leur panneau : la liste à gauche, le mail à droite, et pour chacun
- * « Préparer une réponse », avec ses indications facultatives (Leon l'écrit alors dans la pile), ou « Supprimer le
- * mail » (la corbeille de sa boîte Gmail, après confirmation). Au pied, « Terminé » : elle a vu ce mail et n'en fera
- * rien ; il sort de la liste, sans que rien ne bouge dans sa boîte, et l'entrée ne le compte plus (sans cela, les mails
- * vus s'y empileraient). Un geste passe au mail suivant, sans attendre que l'Accueil soit relu, et le compte suit ;
- * « Terminé » sur le dernier ferme le panneau. Rien quand il n'y en a aucun. Aucun appel au modèle pour les montrer.
+ * « Préparer une réponse », avec ses indications facultatives (Leon l'écrit alors dans la pile), « Retirer de
+ * l'accueil » : elle a vu ce mail et n'en fera rien ; il sort de la liste pour de bon, sans que rien ne bouge dans sa
+ * boîte, et l'entrée ne le compte plus (sans cela, les mails vus s'y empileraient). Ou « Supprimer le mail » (la
+ * corbeille de sa boîte Gmail, après confirmation). Un geste passe au mail suivant, sans attendre que l'Accueil soit
+ * relu, et le compte suit ; « Retirer de l'accueil » sur le dernier ferme le panneau. Au pied, « Terminé » le ferme sans
+ * rien toucher. Rien quand il n'y en a aucun. Aucun appel au modèle pour les montrer.
  */
 function QuietMails({ sansReponse, max }: { sansReponse: HomeSansReponse[]; max: number }) {
   const t = useTranslations('draftQuestions');
@@ -932,7 +943,7 @@ function QuietMails({ sansReponse, max }: { sansReponse: HomeSansReponse[]; max:
       if ('error' in result) toast.error(t('quiet.gone'));
       else if (said) toast.success(said);
       dispatch({ type: 'close', mails, key: mail.key, id: null });
-      // « Terminé » sur le dernier mail : plus rien à montrer, le panneau se ferme
+      // « Retirer de l'accueil » sur le dernier mail : plus rien à montrer, le panneau se ferme
       if (said === null && mails.length === 1) setOpen(false);
     });
 
@@ -945,8 +956,9 @@ function QuietMails({ sansReponse, max }: { sansReponse: HomeSansReponse[]; max:
       () => trashMailAction(mail.id),
       t('trash.done', { boite: mail.mail.source.kind }),
     );
-  // « Terminé » : vu, rien à en faire. Sa ligne s'écarte, comme par « Écarter » dans la pile : le mail sort de la
-  // liste, et Leon ne le relira pas ; rien ne bouge dans sa boîte. Sans mot : le mail qui s'en va le dit assez.
+  // « Retirer de l'accueil » : vu, rien à en faire. Sa ligne s'écarte, comme par « Écarter » dans la pile : le mail sort
+  // de la liste, et ni la relève suivante ni le tri de Leon ne l'y remettent (sans-reponse.db.test.ts) ; rien ne bouge
+  // dans sa boîte. Sans mot : le mail qui s'en va le dit assez.
   const seen = (mail: PanelMail) =>
     close(mail, startDiscarding, () => discardBrouillonAction(mail.id), null);
 
@@ -1052,16 +1064,16 @@ function QuietMails({ sansReponse, max }: { sansReponse: HomeSansReponse[]; max:
                   {t('nextMail')}
                 </Button>
               )}
-              {/* « Terminé », à droite comme dans tout panneau, rappelle le mail qu'il fait partir ; sur un téléphone,
-                  où les trois ne tiennent pas en ligne, il prend la sienne en entier */}
-              <Button
-                className={cn('max-sm:basis-full', index === mails.length - 1 && 'ml-auto')}
-                aria-describedby={shown.key}
-                disabled={working}
-                onClick={() => seen(shown)}
-              >
-                {c('done')}
-              </Button>
+              {/* « Terminé », à droite comme dans tout panneau, le ferme sans rien toucher ; sur un téléphone, où les
+                  trois ne tiennent pas en ligne, il prend la sienne en entier */}
+              <PanelClose asChild>
+                <Button
+                  className={cn('max-sm:basis-full', index === mails.length - 1 && 'ml-auto')}
+                  disabled={working}
+                >
+                  {c('done')}
+                </Button>
+              </PanelClose>
             </>
           ) : (
             <PanelClose asChild>
@@ -1084,6 +1096,7 @@ function QuietMails({ sansReponse, max }: { sansReponse: HomeSansReponse[]; max:
               sending={at === index && sending}
               discarding={at === index && discarding}
               {...NO_GESTURES}
+              onDiscard={() => seen(mail)}
               onPrepare={(indications) =>
                 close(
                   mail,

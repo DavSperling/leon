@@ -827,7 +827,8 @@ export async function answerAgentAction(input: {
 
 // « Écarter », depuis le panneau de l'accueil, un brouillon de réponse prêt ou une demande de Leon : la ligne ne se montre
 // plus, et le brouillon que Leon avait déposé dans ses brouillons Gmail en est retiré (portrait/brouillon-depot.ts).
-// « Terminé », sur un mail que Leon a jugé sans réponse à donner, écarte sa ligne de même : il sort de la liste.
+// « Retirer de l'accueil », sur un mail que Leon a jugé sans réponse à donner, écarte sa ligne de même : il sort de la
+// liste.
 // Celle d'un autre, ou déjà écartée, est « introuvable ». Rien n'est envoyé. `resteDansGmail` : Leon n'a pas pu le
 // retirer de sa boîte, et l'écran le lui dit.
 export async function discardBrouillonAction(

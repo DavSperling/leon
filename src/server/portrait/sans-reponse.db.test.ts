@@ -8,7 +8,7 @@ import type { Llm } from '@/server/llm/llm';
 import { adminDb, adminPool } from '@/test/db';
 import { createTestTenant } from '@/test/fixtures';
 import { extendThread, mailThread, received, sent } from '@/test/mail-threads';
-import { readShown, writeBrouillons } from './brouillons';
+import { discardBrouillon, readShown, writeBrouillons } from './brouillons';
 import { buildFiche } from './fiche';
 import { prepareReply, readSansReponse } from './sans-reponse';
 
@@ -256,11 +256,8 @@ describe('du jugement de Leon au brouillon qu’elle demande', () => {
     };
     return { llm, calls: fake.calls, sorted: () => sorted };
   }
-
-  it('un mail jugé sans réponse entre dans la liste sans autre appel ; « Préparer une réponse » fait écrire le brouillon, d’un appel compté dans le plafond du jour, sans repasser par le tri', async () => {
-    const [julie] = await people();
-    vi.spyOn(console, 'info').mockImplementation(() => {});
-    // Sa fiche et son oui à l'agent : un échange avec Léa, à qui elle a répondu.
+  // Sa fiche et son oui à l'agent : un échange avec Léa, à qui elle a répondu.
+  async function agentOn(julie: TenantContext) {
     await mailThread(julie, 'Premier contact', [
       received(ago(10 * DAY), 'Bonjour Julie, travaillez-vous avec des collectivités ?'),
       sent(ago(10 * DAY - HOUR), 'Bonjour Léa,\nOui, depuis dix ans.\nBien à vous'),
@@ -273,6 +270,12 @@ describe('du jugement de Leon au brouillon qu’elle demande', () => {
       oui: true,
       acl: [julie.userId],
     });
+  }
+
+  it('un mail jugé sans réponse entre dans la liste sans autre appel ; « Préparer une réponse » fait écrire le brouillon, d’un appel compté dans le plafond du jour, sans repasser par le tri', async () => {
+    const [julie] = await people();
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    await agentOn(julie);
     await mail(julie, 'la visite', 2);
     const { llm, calls, sorted } = answering(JSON.stringify({ brouillon: DRAFT }));
     const counted = async () => {
@@ -302,5 +305,27 @@ describe('du jugement de Leon au brouillon qu’elle demande', () => {
     );
     expect((await readShown(julie)).prets).toMatchObject([{ id: kept, texte: DRAFT }]);
     expect(await readSansReponse(julie, 20)).toEqual([]);
+  });
+
+  it('« Retirer de l’accueil » : le mail sort de la liste, et la relève suivante, qui relit le même mail, ne l’y remet pas', async () => {
+    const [julie] = await people();
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    await agentOn(julie);
+    const last = received(ago(2 * HOUR), 'Bonjour Julie, merci pour la visite.');
+    const sourceId = await mailThread(julie, 'la visite', [last]);
+    const { llm, sorted } = answering();
+    await writeBrouillons(julie, { llm });
+    const [listed] = await readSansReponse(julie, 20);
+
+    expect(await discardBrouillon(julie, listed?.id ?? '')).toBe(true);
+    expect(await readSansReponse(julie, 20)).toEqual([]);
+
+    // La relève suivante relit le même mail (Gmail repart d'une heure avant la précédente), puis Leon repasse.
+    await extendThread(julie, sourceId, [last]);
+    await writeBrouillons(julie, { llm });
+
+    expect(await readSansReponse(julie, 20)).toEqual([]);
+    expect(sorted()).toBe(1);
+    expect(await stored(julie)).toMatchObject([{ id: listed?.id, ecarteLe: expect.any(Date) }]);
   });
 });

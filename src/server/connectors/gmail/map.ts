@@ -111,12 +111,15 @@ function automated(message: GmailMessage, from: string | null): boolean {
   );
 }
 
+// L'identifiant du tour d'un message, unique dans la boîte : celui qu'on retire quand elle le jette (connector.ts).
+export const messageTurnId = (id: string) => `message:${id}`;
+
 function messageTurn(message: GmailMessage): ConnectorTurn | null {
   const text = textOf(message.payload);
   if (text === '') return null;
   const author = parseAddress(headerOf(message.payload, 'from'));
   return {
-    externalId: `message:${message.id}`,
+    externalId: messageTurnId(message.id),
     role: 'participant',
     author,
     // Envoyé depuis sa boîte : du côté de l'équipe. Reçu : envoyé par une machine ou en nombre, ou non.

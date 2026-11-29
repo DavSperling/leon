@@ -11,6 +11,7 @@ import { headerOf, parseAddress, parseAddressList } from './map';
 import {
   DraftSchema,
   type GmailMessage,
+  HistorySchema,
   ListSchema,
   MessageSchema,
   ProfileSchema,
@@ -52,6 +53,8 @@ export const LIST_SIZE = 100;
 // lectures (429, limite par utilisateur). Google conseille 50 au plus.
 export const BATCH_SIZE = 20;
 const ROUNDS_MAX = 3;
+// Les libellés d'un mail jeté : la corbeille et les indésirables.
+const BIN = ['TRASH', 'SPAM'];
 
 type Answer = { index: number; status: number; body: string };
 
@@ -168,6 +171,66 @@ export function gmailClient(http: ConnectorHttp) {
     list(q: string, pageToken: string | null) {
       const query = { q, maxResults: LIST_SIZE, pageToken: pageToken ?? undefined };
       return http.json({ url: `${GMAIL}/gmail/v1/users/me/messages`, query }, ListSchema);
+    },
+
+    // Les mails sortis de la boîte depuis `start` (un historyId) : supprimés pour de bon, ou mis à la corbeille ou en
+    // indésirable sans en être ressortis depuis, l'historique lu dans l'ordre ; et l'historyId où reprendre. Un `start`
+    // que Gmail ne garde plus (en général après une semaine, parfois quelques heures) rend un 404 : à l'appelant de
+    // repartir de zéro. https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.history/list (lu le
+    // 29/11/2026 : 500 enregistrements au plus par page ; messagesDeleted ne compte pas un mail mis à la corbeille).
+    async deletedSince(start: string): Promise<{ ids: string[]; historyId: string }> {
+      const out = new Map<string, boolean>();
+      const binned = (labelIds: string[] | null | undefined) =>
+        labelIds?.some((id) => BIN.includes(id)) ?? false;
+      let historyId = start;
+      let pageToken: string | undefined;
+      do {
+        const query = {
+          startHistoryId: start,
+          historyTypes: ['messageDeleted', 'labelAdded', 'labelRemoved'],
+          maxResults: 500,
+          pageToken,
+        };
+        const page = await http.json(
+          { url: `${GMAIL}/gmail/v1/users/me/history`, query },
+          HistorySchema,
+        );
+        for (const record of page.history ?? []) {
+          for (const { message } of record.messagesDeleted ?? []) out.set(message.id, true);
+          for (const { message, labelIds } of record.labelsAdded ?? [])
+            if (binned(labelIds)) out.set(message.id, true);
+          for (const { message, labelIds } of record.labelsRemoved ?? [])
+            if (binned(labelIds)) out.set(message.id, false);
+        }
+        historyId = page.historyId;
+        pageToken = page.nextPageToken ?? undefined;
+      } while (pageToken);
+      return { ids: [...out].filter(([, gone]) => gone).map(([id]) => id), historyId };
+    },
+
+    // Les mails à la corbeille ou en indésirable reçus après `after` (secondes depuis 1970), 500 par page : par défaut,
+    // la liste les laisse de côté (includeSpamTrash, users.messages/list lu le 29/11/2026).
+    async binned(after: number): Promise<string[]> {
+      const ids: string[] = [];
+      for (const labelIds of BIN) {
+        let pageToken: string | undefined;
+        do {
+          const query = {
+            labelIds,
+            includeSpamTrash: true,
+            q: `after:${after}`,
+            maxResults: 500,
+            pageToken,
+          };
+          const page = await http.json(
+            { url: `${GMAIL}/gmail/v1/users/me/messages`, query },
+            ListSchema,
+          );
+          ids.push(...(page.messages ?? []).map((message) => message.id));
+          pageToken = page.nextPageToken ?? undefined;
+        } while (pageToken);
+      }
+      return ids;
     },
 
     // Au plus BATCH_SIZE messages. Les lectures refusées pour la limite sont redemandées tout de suite,

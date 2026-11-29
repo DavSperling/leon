@@ -448,6 +448,7 @@
       "see": "{count, plural, one {Le voir} other {Les voir}}",
       "list": "Les mails qui n’attendent pas votre réponse",
       "prepare": "Préparer une réponse",
+      "remove": "Retirer de l’accueil",
       "instructionsHelp": "Ce que vous voulez répondre, en quelques mots. Vous pouvez laisser vide.",
       "gone": "Ce mail n’est plus dans cette liste."
     },

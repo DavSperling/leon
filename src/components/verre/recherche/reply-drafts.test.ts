@@ -846,12 +846,11 @@ describe('ReplyDrafts : ses mails que Leon a jugés sans réponse à donner', ()
     expect(count(html, '<div hidden="">')).toBe(1);
     expect(html.indexOf('<div hidden="">')).toBeLessThan(html.indexOf('אבי מזרחי'));
     expect(count(html, 'data-autofocus')).toBe(1);
-    // « Terminé » fait partir le mail montré, qu'il rappelle : sans ce geste, les mails vus s'empileraient.
+    // « Terminé » ferme le panneau sans toucher au mail montré : c'est « Retirer de l’accueil », sur le mail, qui le fait
+    // partir.
     const foot = html.split('<footer>')[1] ?? '';
     expect(buttons(foot)).toEqual(['Mail suivant', 'Terminé']);
-    expect(foot).toMatch(
-      new RegExp(`<button [^>]*aria-describedby="sans-reponse-${MERCI.id}"[^>]*>Terminé</button>`),
-    );
+    expect(foot).not.toMatch(/<button [^>]*aria-describedby[^>]*>Terminé<\/button>/);
     // Le panneau de la pile, lui, ne les reçoit pas.
     expect(openQuiet([MERCI], 'en')).toContain('<h2>No reply needed</h2>');
     expect(buttons(openQuiet([MERCI]).split('<footer>')[1] ?? '')).toEqual(['Terminé']);
@@ -860,7 +859,7 @@ describe('ReplyDrafts : ses mails que Leon a jugés sans réponse à donner', ()
 });
 
 describe('MailView : un mail jugé sans réponse à donner', () => {
-  it('qui écrit, quand, le fil, le début du mail, puis ses indications, « Préparer une réponse » et « Supprimer le mail »', () => {
+  it('qui écrit, quand, le fil, le début du mail, puis ses indications, « Préparer une réponse », « Retirer de l’accueil » et « Supprimer le mail »', () => {
     const html = quietView(MERCI);
     const words = `sans-reponse-${MERCI.id}`;
 
@@ -870,13 +869,19 @@ describe('MailView : un mail jugé sans réponse à donner', () => {
       ),
     );
     expect(text(html)).toBe(
-      'Sophie Garnier Reçu le 21 nov. 2026 · Gmail Merci pour la visite Gmail Voir le mail Bonjour Julie, Merci pour la visite. Vos indications Ce que vous voulez répondre, en quelques mots. Vous pouvez laisser vide. Préparer une réponse Supprimer le mail',
+      'Sophie Garnier Reçu le 21 nov. 2026 · Gmail Merci pour la visite Gmail Voir le mail Bonjour Julie, Merci pour la visite. Vos indications Ce que vous voulez répondre, en quelques mots. Vous pouvez laisser vide. Préparer une réponse Retirer de l’accueil Supprimer le mail',
     );
-    expect(buttons(html)).toEqual(['Voir le mail', 'Préparer une réponse', 'Supprimer le mail']);
-    // « Supprimer le mail » n'y est qu'une fois, à côté de « Préparer une réponse » ; « Garder » lui rendra le focus.
+    expect(buttons(html)).toEqual([
+      'Voir le mail',
+      'Préparer une réponse',
+      'Retirer de l’accueil',
+      'Supprimer le mail',
+    ]);
+    // « Supprimer le mail » n'y est qu'une fois, après « Retirer de l’accueil » ; « Garder » lui rendra le focus.
     expect(count(html, 'Supprimer le mail')).toBe(1);
     expect(html).toContain(`id="${words}-supprimer"`);
-    expect(count(html, `aria-describedby="${words}"`)).toBe(2);
+    // Les trois gestes rappellent le mail qu'ils touchent.
+    expect(count(html, `aria-describedby="${words}"`)).toBe(3);
     const field = /<label for="([^"]+)"[^>]*>Vos indications<\/label>/.exec(html)?.[1];
     expect(html).toMatch(
       new RegExp(`<textarea rows="2"[^>]*id="${field}"[^>]*dir="auto"[^>]*maxLength="1000"`),
@@ -888,11 +893,12 @@ describe('MailView : un mail jugé sans réponse à donner', () => {
     const html = quietView(INFO);
 
     expect(text(html)).toBe(
-      'Votre correspondant Reçu le 19 nov. 2026 · Outlook Sans titre Outlook Vos indications Ce que vous voulez répondre, en quelques mots. Vous pouvez laisser vide. Préparer une réponse Supprimer le mail',
+      'Votre correspondant Reçu le 19 nov. 2026 · Outlook Sans titre Outlook Vos indications Ce que vous voulez répondre, en quelques mots. Vous pouvez laisser vide. Préparer une réponse Retirer de l’accueil Supprimer le mail',
     );
     expect(buttons(quietView(MERCI, 'fr', false))).toEqual([
       'Voir le mail',
       'Préparer une réponse',
+      'Retirer de l’accueil',
     ]);
   });
 
@@ -903,7 +909,7 @@ describe('MailView : un mail jugé sans réponse à donner', () => {
     expect(html).toMatch(/<p dir="auto" class="[^"]*line-clamp-3[^"]*">שלום דוד/);
     const english = text(quietView(MERCI, 'en'));
     expect(english).toContain(
-      'Your instructions What you want to reply, in a few words. You can leave it empty. Prepare a reply Delete email',
+      'Your instructions What you want to reply, in a few words. You can leave it empty. Prepare a reply Remove from Home Delete email',
     );
   });
 });

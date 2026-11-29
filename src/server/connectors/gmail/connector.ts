@@ -4,7 +4,7 @@ import { type GoogleConfig, GoogleConfigSchema, googleHttp, googleOAuth } from '
 import { ConnectorHttpError } from '../http';
 import type { Connector, SyncPage } from '../types';
 import { BATCH_SIZE, gmailClient } from './client';
-import { threadsOf } from './map';
+import { messageTurnId, threadsOf } from './map';
 
 // Gmail par l'appli Google de Leon (google.ts) : tout le courrier (mail.google.com, envoi et suppression
 // définitive compris) et les réglages de base (gmail.settings.basic : filtres, signature, absence), jamais les
@@ -29,6 +29,9 @@ import { threadsOf } from './map';
 // quart d'heure reste le filet. Une connexion retirée n'arrête pas la surveillance : elle s'éteint en sept jours, et
 // ses alertes ne trouvent plus de connexion.
 //
+// Ce qu'elle jette dans Gmail (forgotten) : après une relève complète, Leon oublie les mails qu'elle a mis à la corbeille
+// ou en indésirable, ou supprimés pour de bon, depuis le passage précédent ; il les lit dans l'historique de la boîte.
+//
 // Non vérifié : que `after:` et `before:` en secondes depuis 1970 suivent la date de réception exacte
 // (la marge d'une heure couvre un écart) ; qu'un nextPageToken reste valable entre deux passages (s'il
 // est refusé, la fenêtre repart de zéro) ; le lien vers le fil (premier compte Google du navigateur).
@@ -48,6 +51,7 @@ const CursorSchema = z.object({
     })
     .nullable(),
   watched: z.number().int().optional(), // secondes : la dernière demande d'alertes à Gmail
+  history: z.string().optional(), // l'historyId d'où lire ce qu'elle a jeté depuis
 });
 type Cursor = z.infer<typeof CursorSchema>;
 
@@ -84,6 +88,42 @@ async function watchInbox(
   return now;
 }
 
+// Les mails qu'elle a jetés dans Gmail depuis le passage précédent, que Leon oublie : leurs tours partent
+// (removedTurns, comme un message supprimé dans Teams), et un fil vidé part avec eux, ses lignes de l'accueil
+// comprises (0080) ; rien n'est touché dans Gmail. En général une requête par passage, dans l'historique de la boîte.
+// Sans historique gardé (premier passage, ou trop vieux pour Gmail), ce qui est à la corbeille ou en indésirable depuis
+// `since`, puis l'historique repart de maintenant. Seulement par notre appli, comme les alertes : par Pipedream, chaque
+// requête coûte un crédit. Une panne est journalisée sans faire échouer la relève, et l'historique est gardé : le
+// passage suivant reprend au même endroit.
+// shortcut: un mail repris de la corbeille après l'oubli ne revient que s'il entre dans une fenêtre de relève ; le
+// relire par son identifiant si quelqu'un s'en plaint.
+async function forgotten(
+  client: ReturnType<typeof gmailClient>,
+  config: GoogleConfig,
+  history: string | undefined,
+  since: Date,
+): Promise<{ history: string | undefined; removedTurns: string[] }> {
+  if (config.authMode !== 'oauth') return { history, removedTurns: [] };
+  try {
+    if (history !== undefined) {
+      try {
+        const { ids, historyId } = await client.deletedSince(history);
+        return { history: historyId, removedTurns: ids.map(messageTurnId) };
+      } catch (error) {
+        if (!(error instanceof ConnectorHttpError && error.status === 404)) throw error;
+      }
+    }
+    // L'historique d'abord : ce qu'elle jette pendant la lecture de la corbeille sera lu au passage suivant.
+    const { historyId } = await client.profile();
+    if (!historyId) throw new ConnectorHttpError(null, 'Unexpected response');
+    const ids = await client.binned(seconds(since) - OVERLAP_S);
+    return { history: historyId, removedTurns: ids.map(messageTurnId) };
+  } catch (error) {
+    logError('gmail.history_failed', error);
+    return { history, removedTurns: [] };
+  }
+}
+
 export const gmailConnector: Connector<GoogleConfig> = {
   id: 'gmail',
   configSchema: GoogleConfigSchema,
@@ -103,7 +143,7 @@ export const gmailConnector: Connector<GoogleConfig> = {
 
   async *sync(config, { cursor, since }, http): AsyncGenerator<SyncPage> {
     const client = gmailClient(googleHttp(config, http));
-    const { done, window: kept, watched } = readCursor(cursor, since);
+    const { done, window: kept, watched, history } = readCursor(cursor, since);
     let window = kept ?? { before: seconds(new Date()), pageToken: null, skip: 0 };
     const q = `after:${done - OVERLAP_S} before:${window.before} ${FILTER}`;
     const save = (next: Cursor) => JSON.stringify(next);
@@ -126,13 +166,18 @@ export const gmailConnector: Connector<GoogleConfig> = {
         const slice = ids.slice(start, start + BATCH_SIZE);
         const items = threadsOf(await client.messages(slice));
         window = { ...window, skip: start + slice.length };
-        yield { items, cursor: save({ done, window, watched }) };
+        yield { items, cursor: save({ done, window, watched, history }) };
       }
       if (!page.nextPageToken) break;
       window = { before: window.before, pageToken: page.nextPageToken, skip: 0 };
     }
     // Fenêtre lue jusqu'au bout : la suivante partira de son ouverture.
     const next = await watchInbox(client, config, watched);
-    yield { items: [], cursor: save({ done: window.before, window: null, watched: next }) };
+    const gone = await forgotten(client, config, history, since);
+    yield {
+      items: [],
+      cursor: save({ done: window.before, window: null, watched: next, history: gone.history }),
+      ...(gone.removedTurns.length > 0 && { removedTurns: gone.removedTurns }),
+    };
   },
 };

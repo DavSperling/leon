@@ -814,13 +814,22 @@ describe('gmailConnector : les alertes de Gmail (0105)', () => {
   };
   const watchedAt = (page: SyncPage | undefined) => cursorOf(page)?.watched;
   const watchCalls = (calls: Array<{ url: string }>) => calls.filter((call) => call.url === WATCH);
+  // Par notre appli, le premier passage lit aussi ce qu'elle a déjà jeté (rien ici), après la demande d'alertes.
+  const nothingBinned: FakeRoute[] = [
+    {
+      url: `${GMAIL}/gmail/v1/users/me/profile`,
+      json: { emailAddress: 'x@y.fr', historyId: '700' },
+    },
+    { url: /\/messages\?.*labelIds=TRASH/, json: {} },
+    { url: /\/messages\?.*labelIds=SPAM/, json: {} },
+  ];
 
   async function run(
     routes: FakeRoute[],
     cursor: string | null = null,
     chosen: typeof oauth | typeof config = oauth,
   ) {
-    const { http, calls } = testHttp(gmailConnector, chosen, routes);
+    const { http, calls } = testHttp(gmailConnector, chosen, [...routes, ...nothingBinned]);
     const pages = await collect(gmailConnector.sync(chosen, { cursor, since: SINCE }, http));
     return { pages, calls };
   }
@@ -845,6 +854,7 @@ describe('gmailConnector : les alertes de Gmail (0105)', () => {
       done: seconds(NOW),
       window: null,
       watched: seconds(NOW),
+      history: '700',
     });
   });
 
@@ -906,6 +916,150 @@ describe('gmailConnector : les alertes de Gmail (0105)', () => {
       done: seconds(NOW),
       window: null,
       watched: seconds(NOW),
+      history: '700',
     });
+  });
+});
+
+describe('gmailConnector : les mails qu’elle jette dans Gmail', () => {
+  const oauth = { authMode: 'oauth', accessToken: 'jeton-essai' } as const;
+  const PROFILE = `${GMAIL}/gmail/v1/users/me/profile`;
+  const HISTORY = `${GMAIL}/gmail/v1/users/me/history`;
+  const empty: FakeRoute = { url: LIST, json: { resultSizeEstimate: 0 } };
+  const profileRoute = (historyId: string): FakeRoute => ({
+    url: PROFILE,
+    json: { emailAddress: 'elle@exemple.fr', historyId },
+  });
+  const binRoute = (label: 'TRASH' | 'SPAM', ids: string[], nextPageToken?: string): FakeRoute => ({
+    url: new RegExp(`/messages\\?.*labelIds=${label}`),
+    json: {
+      messages: ids.map((id) => ({ id, threadId: `t-${id}` })),
+      ...(nextPageToken ? { nextPageToken } : {}),
+    },
+  });
+  const ref = (id: string) => ({ id, threadId: `t-${id}` });
+  const added = (id: string, labelIds: string[]) => ({
+    labelsAdded: [{ message: ref(id), labelIds }],
+  });
+  const taken = (id: string, labelIds: string[]) => ({
+    labelsRemoved: [{ message: ref(id), labelIds }],
+  });
+  const deleted = (id: string) => ({ messagesDeleted: [{ message: ref(id) }] });
+  // Un passage précédent complet, alertes déjà demandées : seul l'historique reste à lire.
+  const resumed = (history: string) =>
+    JSON.stringify({ done: seconds(NOW) - 900, window: null, watched: seconds(NOW), history });
+  const params = (call: { url: string } | undefined) => new URL(call?.url ?? '').searchParams;
+
+  async function run(
+    routes: FakeRoute[],
+    cursor: string | null = null,
+    chosen: typeof oauth | typeof config = oauth,
+  ) {
+    const { http, calls } = testHttp(gmailConnector, chosen, routes);
+    const pages = await collect(gmailConnector.sync(chosen, { cursor, since: SINCE }, http));
+    return { pages, calls };
+  }
+
+  beforeEach(() => vi.mocked(logError).mockClear());
+
+  it('au premier passage, oublie ce qui est déjà à la corbeille ou en indésirable, et garde le point de l’historique', async () => {
+    const { pages, calls } = await run([
+      empty,
+      profileRoute('700'),
+      binRoute('TRASH', ['a1'], 'p2'),
+      binRoute('TRASH', ['a2']),
+      binRoute('SPAM', ['s1']),
+    ]);
+
+    expect(calls[1]?.url).toBe(PROFILE);
+    const trash = params(calls[2]);
+    expect(trash.get('labelIds')).toBe('TRASH');
+    expect(trash.get('includeSpamTrash')).toBe('true');
+    expect(trash.get('q')).toBe(`after:${seconds(SINCE) - 3600}`);
+    expect(params(calls[3]).get('pageToken')).toBe('p2');
+    expect(params(calls[4]).get('labelIds')).toBe('SPAM');
+    expect(pages.at(-1)?.removedTurns).toEqual(['message:a1', 'message:a2', 'message:s1']);
+    expect(cursorOf(pages.at(-1))).toEqual({ done: seconds(NOW), window: null, history: '700' });
+  });
+
+  it('ensuite, lit l’historique depuis ce point : corbeille, indésirables et suppression, pas un mail repris', async () => {
+    const { pages, calls } = await run(
+      [
+        empty,
+        {
+          url: HISTORY,
+          json: {
+            history: [
+              added('a', ['TRASH']),
+              deleted('b'),
+              added('c', ['SPAM', 'UNREAD']),
+              added('d', ['TRASH']),
+              taken('d', ['TRASH']),
+              added('e', ['STARRED']),
+            ],
+            nextPageToken: 'h2',
+            historyId: '880',
+          },
+        },
+        { url: HISTORY, json: { history: [added('f', ['TRASH'])], historyId: '900' } },
+      ],
+      resumed('700'),
+    );
+
+    expect(params(calls[1]).get('startHistoryId')).toBe('700');
+    expect(params(calls[1]).getAll('historyTypes')).toEqual([
+      'messageDeleted',
+      'labelAdded',
+      'labelRemoved',
+    ]);
+    expect(params(calls[2]).get('pageToken')).toBe('h2');
+    expect(params(calls[2]).get('startHistoryId')).toBe('700');
+    expect(calls).toHaveLength(3);
+    expect(pages.at(-1)?.removedTurns).toEqual([
+      'message:a',
+      'message:b',
+      'message:c',
+      'message:f',
+    ]);
+    expect(cursorOf(pages.at(-1))?.history).toBe('900');
+  });
+
+  it('rien de jeté : une seule requête de plus, et aucun tour à retirer', async () => {
+    const { pages, calls } = await run(
+      [empty, { url: HISTORY, json: { historyId: '701' } }],
+      resumed('700'),
+    );
+    expect(calls).toHaveLength(2);
+    expect(pages.at(-1)?.removedTurns).toBeUndefined();
+    expect(cursorOf(pages.at(-1))?.history).toBe('701');
+  });
+
+  it('repart de la corbeille quand Gmail ne garde plus ce point (404)', async () => {
+    const { pages } = await run(
+      [
+        empty,
+        { url: HISTORY, status: 404, json: {} },
+        profileRoute('950'),
+        binRoute('TRASH', ['a']),
+        binRoute('SPAM', []),
+      ],
+      resumed('100'),
+    );
+    expect(pages.at(-1)?.removedTurns).toEqual(['message:a']);
+    expect(cursorOf(pages.at(-1))?.history).toBe('950');
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it('une panne est journalisée sans faire échouer la relève, et le point est gardé', async () => {
+    const { pages } = await run([empty, { url: HISTORY, status: 400, json: {} }], resumed('700'));
+    expect(logError).toHaveBeenCalledWith('gmail.history_failed', expect.any(Error));
+    expect(pages.at(-1)?.removedTurns).toBeUndefined();
+    expect(cursorOf(pages.at(-1))?.history).toBe('700');
+  });
+
+  it('par Pipedream, ne lit rien de plus : chaque requête y coûte un crédit', async () => {
+    const { pages, calls } = await run([empty], resumed('700'), config);
+    expect(calls).toHaveLength(1);
+    expect(cursorOf(pages.at(-1))?.history).toBe('700');
   });
 });

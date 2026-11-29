@@ -132,14 +132,15 @@ export const shownIndex = (mails: PanelMail[], at: string | null) =>
 // Le brouillon déposé dans ses brouillons Gmail : « Écarter » l'en supprime pour de bon, il demande d'abord.
 export const confirmsDiscard = (mail: PanelMail) => mail.sorte === 'pret' && mail.mail.depose;
 
-// « Supprimer » met le mail reçu à la corbeille de sa boîte Gmail (portrait/brouillon-depot.ts, trashMail) : seulement
-// un mail reçu qui a sa ligne (ses questions, son brouillon prêt, la réponse que Leon écrit, ou un mail jugé sans
-// réponse à donner), relevé par Gmail. Jamais son propre mail (une relance, à chaque étape), ni une préférence.
+// « Supprimer » met le mail reçu à la corbeille de sa boîte Gmail, ou dans les Éléments supprimés de sa boîte Outlook
+// (portrait/brouillon-depot.ts, trashMail) : seulement un mail reçu qui a sa ligne (ses questions, son brouillon prêt,
+// la réponse que Leon écrit, ou un mail jugé sans réponse à donner), relevé par Gmail ou Outlook. Jamais son propre mail
+// (une relance, à chaque étape), ni une préférence.
 export const canTrash = (mail: PanelMail) =>
   mail.sorte !== 'relance' &&
   mail.sorte !== 'preference' &&
   !isRelance(mail) &&
-  mail.mail.source.kind === 'gmail';
+  (mail.mail.source.kind === 'gmail' || mail.mail.source.kind === 'outlook');
 
 // La confirmation ouverte (« Écarter ce brouillon ? », « Envoyer … ? », « Supprimer ce mail ? ») ne vaut que pour le
 // mail qui l'a demandée : un autre mail montré (un clic dans la liste, un accueil relu), elle se ferme, et rien ne

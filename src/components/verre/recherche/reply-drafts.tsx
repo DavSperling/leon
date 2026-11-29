@@ -936,9 +936,15 @@ function QuietMails({ sansReponse, max }: { sansReponse: HomeSansReponse[]; max:
       if (said === null && mails.length === 1) setOpen(false);
     });
 
-  // « Supprimer le mail », confirmé ou sans redemander : le mail part à la corbeille de sa boîte Gmail.
+  // « Supprimer le mail », confirmé ou sans redemander : le mail part à la corbeille de sa boîte Gmail, ou dans les
+  // Éléments supprimés d'Outlook.
   const trash = (mail: PanelMail) =>
-    close(mail, startDiscarding, () => trashMailAction(mail.id), t('trash.done'));
+    close(
+      mail,
+      startDiscarding,
+      () => trashMailAction(mail.id),
+      t('trash.done', { boite: mail.mail.source.kind }),
+    );
   // « Terminé » : vu, rien à en faire. Sa ligne s'écarte, comme par « Écarter » dans la pile : le mail sort de la
   // liste, et Leon ne le relira pas ; rien ne bouge dans sa boîte. Sans mot : le mail qui s'en va le dit assez.
   const seen = (mail: PanelMail) =>
@@ -1000,7 +1006,7 @@ function QuietMails({ sansReponse, max }: { sansReponse: HomeSansReponse[]; max:
                 title: t('trash.confirm'),
                 text: (
                   <>
-                    {t('trash.confirmText')}
+                    {t('trash.confirmText', { boite: shown.mail.source.kind })}
                     <DontAsk
                       id={dontAskId}
                       checked={dontAsk}
@@ -1250,8 +1256,9 @@ export function ReplyDrafts({
       },
       mail.sorte === 'pret' ? t('draftGone') : t('gone'),
     );
-  // « Supprimer le mail », confirmé : le mail reçu part à la corbeille de sa boîte Gmail, et sa ligne s'en va avec le
-  // brouillon que Leon avait déposé. Gmail qui refuse : rien n'est supprimé, le mail reste et le panneau le dit.
+  // « Supprimer le mail », confirmé : le mail reçu part à la corbeille de sa boîte Gmail, ou dans les Éléments supprimés
+  // d'Outlook, et sa ligne s'en va avec le brouillon que Leon avait déposé. Sa boîte qui refuse : rien n'est supprimé, le
+  // mail reste et le panneau le dit.
   const trash = (mail: PanelMail) =>
     close(
       mail,
@@ -1259,7 +1266,7 @@ export function ReplyDrafts({
       () => trashMailAction(mail.id),
       (result) => {
         if (result.resteDansGmail) toast.error(t('discardedKeptInGmail'));
-        else toast.success(t('trash.done'));
+        else toast.success(t('trash.done', { boite: mail.mail.source.kind }));
         return null;
       },
     );
@@ -1512,7 +1519,7 @@ export function ReplyDrafts({
                   title: t('trash.confirm'),
                   text: (
                     <>
-                      {t('trash.confirmText')}
+                      {t('trash.confirmText', { boite: shown.mail.source.kind })}
                       <DontAsk
                         id={dontAskId}
                         checked={dontAsk}

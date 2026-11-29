@@ -151,7 +151,8 @@ const SECTIONS: LegalSection[] = [
             not ask to change your mailbox settings or rules, so it cannot forward your email.
             Today, Leon imports the email in your inbox and sent items, with details such as sender,
             recipients, subject and date, and your calendar events, except those marked personal,
-            private or confidential.
+            private or confidential. If you turn on a Leon agent, it also moves an email to your
+            Outlook Deleted Items only when you click Delete.
           </li>
           <li>
             <strong>OneDrive and SharePoint:</strong> read, create, edit and delete the files you
@@ -178,12 +179,13 @@ const SECTIONS: LegalSection[] = [
           calendar, except meetings marked personal, private or confidential. It also reads who is a
           member of each channel and chat and who was invited to each meeting, to decide which
           colleagues can see them, and keeps only which members of your Leon workspace are among
-          them. Leon does not send, change or delete anything in your Microsoft account. We will
-          update this policy before it does. Microsoft alerts Leon as soon as email arrives, you
-          send email or your calendar changes, a message is posted in your chats or in your teams’
-          channels, or the transcript of a meeting you organize is ready, so that Leon imports it
-          right away; these alerts contain no content, only where the change happened. Leon also
-          checks Teams for anything missed, at most once a day.
+          them. Apart from moving an Outlook email to Deleted Items when you click Delete, Leon does
+          not send, change or delete anything in your Microsoft account. We will update this policy
+          before it does. Microsoft alerts Leon as soon as email arrives, you send email or your
+          calendar changes, a message is posted in your chats or in your teams’ channels, or the
+          transcript of a meeting you organize is ready, so that Leon imports it right away; these
+          alerts contain no content, only where the change happened. Leon also checks Teams for
+          anything missed, at most once a day.
         </p>
         <p>
           Leon uses this data in the same way and within the same limits as data from Google,
@@ -431,7 +433,7 @@ export default function Page() {
   return (
     <LegalPage
       title="Privacy Policy"
-      lead="How Leon collects, uses and protects your data, including the data you connect from Google and Microsoft. Last updated November 28, 2026."
+      lead="How Leon collects, uses and protects your data, including the data you connect from Google and Microsoft. Last updated November 29, 2026."
       sections={SECTIONS}
     />
   );

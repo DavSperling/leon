@@ -460,25 +460,31 @@ describe('askingFor : la confirmation ouverte suit son mail', () => {
   });
 });
 
-describe('canTrash : « Supprimer » ne se propose que pour un mail reçu, relevé par Gmail', () => {
-  it('ses questions, la réponse que Leon écrit, le brouillon prêt : oui', () => {
+describe('canTrash : « Supprimer » ne se propose que pour un mail reçu, relevé par Gmail ou Outlook', () => {
+  it('ses questions, la réponse que Leon écrit, le brouillon prêt, un fil Outlook : oui', () => {
     const mails = panelMails([demande(1, 10), demande(2, 9, true)], [pret(3, 8)], {});
+    const outlook = panelMails(
+      [{ ...demande(4, 7), source: { ...source, kind: 'outlook' } }],
+      [],
+      {},
+    );
 
     expect(mails.map((one) => [one.sorte, canTrash(one)])).toEqual([
       ['questions', true],
       ['pret', true],
       ['ecrit', true],
     ]);
+    expect(outlook.map(canTrash)).toEqual([true]);
   });
 
   it('son propre mail (une relance, à chaque étape), une préférence, un fil d’un autre outil : non', () => {
-    const outlook = { ...source, kind: 'outlook' };
+    const slack = { ...source, kind: 'slack' };
     const mails = panelMails(
       [
         relance(1, 12),
         preference(2, 11),
         { ...demande(3, 10), relance: true },
-        { ...demande(4, 9), source: outlook },
+        { ...demande(4, 9), source: slack },
       ],
       [{ ...pret(5, 8), relance: true }],
       {},
@@ -539,12 +545,14 @@ describe('quietMails : ses mails que Leon a jugés sans réponse à donner', () 
     expect(quietMails(all, { [`demande-${id(1)}`]: null })).toHaveLength(3);
   });
 
-  it('« Supprimer le mail » : pour un mail relevé par Gmail seulement', () => {
+  it('« Supprimer le mail » : pour un mail relevé par Gmail ou par Outlook, pas par un autre outil', () => {
     const [gmail] = quietMails([sans(1, 10)], {});
     const [outlook] = quietMails([sans(2, 10, 'outlook')], {});
+    const [slack] = quietMails([sans(3, 10, 'slack')], {});
 
     expect(gmail && canTrash(gmail)).toBe(true);
-    expect(outlook && canTrash(outlook)).toBe(false);
+    expect(outlook && canTrash(outlook)).toBe(true);
+    expect(slack && canTrash(slack)).toBe(false);
   });
 });
 

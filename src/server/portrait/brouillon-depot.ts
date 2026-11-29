@@ -7,6 +7,8 @@ import { replyRaw } from '@/server/connectors/gmail/reply';
 import { googleHttp } from '@/server/connectors/google';
 import { ConnectorHttpError } from '@/server/connectors/http';
 import { ensureFreshTokens } from '@/server/connectors/oauth';
+import { graphClient } from '@/server/connectors/outlook/client';
+import { outlookConnector } from '@/server/connectors/outlook/connector';
 import { connectorHttp } from '@/server/connectors/pipedream';
 import { sources } from '@/server/db/schema/memory';
 import { brouillons } from '@/server/db/schema/portrait';
@@ -22,8 +24,8 @@ import { relanceRecipients } from './unanswered-mails';
 // elle ne l'a ni envoyé ni écarté, au passage qui suit le moment où il devient inutile : le fil d'une relance a bougé,
 // ou elle a répondu elle-même au mail reçu (withdrawStale). Ce sont les seules écritures de Leon dans une boîte : un
 // brouillon de plus, puis ce même brouillon de moins, ou ce brouillon envoyé quand elle clique « Envoyer » et le
-// confirme (sendBrouillon) ; et le mail reçu mis à la corbeille quand elle clique « Supprimer » et le confirme
-// (trashMail). Rien d'autre n'y est envoyé, supprimé ni modifié.
+// confirme (sendBrouillon) ; et le mail reçu mis à la corbeille de Gmail, ou dans les Éléments supprimés d'Outlook,
+// quand elle clique « Supprimer » et le confirme (trashMail). Rien d'autre n'y est envoyé, supprimé ni modifié.
 //
 // Un brouillon est déposé si, et seulement si :
 // - il est complet : son texte ne porte aucun blanc entre crochets (hasBlank). Un brouillon incomplet reste dans Leon
@@ -76,6 +78,19 @@ async function gmailOf(ctx: TenantContext, connectionId: string | null, deps: De
     ? gmailClient(
         googleHttp(config.data, connectorHttp('gmail', gmailConnector, config.data, deps)),
       )
+    : null;
+}
+
+// Sa boîte Outlook, aux mêmes conditions que gmailOf : branchée par elle, pas en pause, celle qui a relevé le fil.
+async function outlookOf(ctx: TenantContext, connectionId: string | null, deps: Deps) {
+  const connection = (await loadMyConnections(ctx, 'outlook')).find(
+    (one) => one.id === connectionId,
+  );
+  if (!connection) return null;
+  const fresh = await ensureFreshTokens(ctx, connection, outlookConnector, deps);
+  const config = outlookConnector.configSchema.safeParse(fresh);
+  return config.success
+    ? graphClient(config.data, connectorHttp('outlook', outlookConnector, config.data, deps))
     : null;
 }
 
@@ -227,9 +242,10 @@ export async function sendBrouillon(
 }
 
 // « Supprimer », depuis l'accueil, après sa confirmation : le mail reçu auquel la ligne répond part à la corbeille de sa
-// boîte Gmail, où il reste trente jours. Seulement un mail reçu, jamais le sien (la ligne d'une relance), d'une ligne à
-// elle qu'elle n'a pas écartée, dans un fil Gmail, par la boîte qui l'a relevé (gmailOf). Rend 'supprime', 'introuvable'
-// (rien à supprimer d'ici) ou 'echec' (sa boîte débranchée ou en pause, Gmail qui refuse), journalisé sans rien de
+// boîte Gmail, où il reste trente jours, ou dans les Éléments supprimés de sa boîte Outlook, d'où elle peut le reprendre.
+// Seulement un mail reçu, jamais le sien (la ligne d'une relance), d'une ligne à elle qu'elle n'a pas écartée, dans un
+// fil Gmail ou Outlook, par la boîte qui l'a relevé (gmailOf, outlookOf). Rend 'supprime', 'introuvable' (rien à
+// supprimer d'ici) ou 'echec' (sa boîte débranchée ou en pause, Gmail ou Microsoft qui refuse), journalisé sans rien de
 // capté. Rien ne change dans Leon ici : sa ligne s'écarte ensuite, comme par « Écarter » (settings/actions.ts), et le
 // mail reste dans la mémoire de Leon, qui ne suit pas les suppressions de sa boîte.
 export async function trashMail(
@@ -261,8 +277,9 @@ export async function trashMail(
         ),
     );
     const messageId = /^message:(.+)$/.exec(row?.message ?? '')?.[1];
-    if (row?.kind !== 'gmail' || !messageId) return 'introuvable';
-    const client = await gmailOf(ctx, row.connectionId, deps);
+    const mailbox = row?.kind === 'gmail' ? gmailOf : row?.kind === 'outlook' ? outlookOf : null;
+    if (!row || !mailbox || !messageId) return 'introuvable';
+    const client = await mailbox(ctx, row.connectionId, deps);
     if (!client) return 'echec';
     await client.trashMessage(messageId);
     return 'supprime';

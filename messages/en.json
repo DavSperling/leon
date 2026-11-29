@@ -420,9 +420,9 @@
     "trash": {
       "button": "Delete email",
       "confirm": "Delete this email?",
-      "confirmText": "It goes to the trash of your Gmail mailbox, where it stays for thirty days.",
+      "confirmText": "{boite, select, outlook {It goes to the Deleted Items folder of your Outlook mailbox, where you can restore it.} other {It goes to the trash of your Gmail mailbox, where it stays for thirty days.}}",
       "yes": "Delete",
-      "done": "Email moved to Gmail trash."
+      "done": "{boite, select, outlook {Email moved to Outlook Deleted Items.} other {Email moved to Gmail trash.}}"
     },
     "sendDraft": {
       "button": "Send",

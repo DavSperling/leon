@@ -72,6 +72,7 @@ export const PROVIDER_IDS = [
   'onedrive',
   'teams',
   'teamschats',
+  'whatsapp',
 ] as const;
 export type ProviderId = (typeof PROVIDER_IDS)[number];
 // Les types d'outils, ceux que le filtre `outil` de la recherche connaît.

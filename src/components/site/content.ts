@@ -50,7 +50,7 @@ export const TOOL_COUNT = Object.keys(PROVIDER_LABELS).length;
 
 export type ToolGroup = { family: ProviderFamily; label: string; tools: ProviderId[] };
 
-/** Les 45 outils branchables, par famille, dans l'ordre de l'écran Connexions. */
+/** Les 46 outils branchables, par famille, dans l'ordre de l'écran Connexions. */
 const groupsOf = (labels: Record<ProviderFamily, string>): ToolGroup[] =>
   PROVIDER_FAMILIES_ORDER.map((family) => ({
     family,
@@ -772,6 +772,8 @@ export const READS: Record<ProviderId, string> = {
     'Vos conversations Teams, dès qu’un message arrive, et les transcriptions des réunions Teams de votre agenda. Votre admin Microsoft accepte Leon une fois pour l’entreprise.',
   slack:
     'Les messages des canaux que votre compte Slack peut voir. Jamais les messages privés ni les conversations de groupe.',
+  whatsapp:
+    'Les conversations de votre numéro WhatsApp Business avec vos clients, dès qu’un message arrive, et jusqu’à 6 mois d’historique de l’appli WhatsApp Business. Jamais un WhatsApp personnel.',
   drive:
     'Documents, présentations et feuilles Google, fichiers PDF, Word, Excel, PowerPoint et texte.',
   onedrive:
@@ -1459,6 +1461,8 @@ const READS_EN: Record<ProviderId, string> = {
     'Your Teams chats, as messages arrive, and the transcripts of the Teams meetings in your calendar. Your Microsoft admin approves Leon once for the company.',
   slack:
     'Messages from the channels your Slack account can see. Never direct messages or group chats.',
+  whatsapp:
+    'The conversations of your WhatsApp Business number with your customers, as messages arrive, and up to 6 months of history from the WhatsApp Business app. Never a personal WhatsApp.',
   drive:
     'Google documents, presentations and spreadsheets, PDF, Word, Excel, PowerPoint and text files.',
   onedrive:

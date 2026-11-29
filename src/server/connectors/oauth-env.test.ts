@@ -41,8 +41,8 @@ describe('oauthClient', () => {
     expect(oauthClient('ATTIO')).toEqual({ id: 'a', secret: 'b' });
   });
 
-  it('connaît les 18 applis', () => {
-    expect(OAUTH_APP_KEYS).toHaveLength(18);
+  it('connaît les 19 applis', () => {
+    expect(OAUTH_APP_KEYS).toHaveLength(19);
   });
 });
 

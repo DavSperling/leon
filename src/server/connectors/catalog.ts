@@ -54,6 +54,7 @@ import { teamsCatalog, teamsChatsCatalog } from './teams/catalog';
 import { tldvCatalog } from './tldv/catalog';
 import { trelloCatalog } from './trello/catalog';
 import type { AnyConnector, CatalogEntry } from './types';
+import { whatsappCatalog } from './whatsapp/catalog';
 import { zendeskCatalog } from './zendesk/catalog';
 
 export type { CatalogEntry, CatalogField } from './types';
@@ -119,6 +120,7 @@ export const CATALOG_ENTRIES: Record<ProviderId, CatalogEntry> = {
   onedrive: onedriveCatalog,
   teams: teamsCatalog,
   teamschats: teamsChatsCatalog,
+  whatsapp: whatsappCatalog,
 };
 
 // Les textes de l'entrée dans la langue demandée : l'anglais vient du bloc `en`, tout autre code garde

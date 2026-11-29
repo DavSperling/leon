@@ -204,6 +204,31 @@ const SECTIONS: LegalSection[] = [
     ),
   },
   {
+    id: 'whatsapp',
+    title: 'Data from WhatsApp',
+    body: (
+      <>
+        <p>
+          You can connect a WhatsApp Business number, never a personal WhatsApp account. Through
+          Meta’s signup, you choose the WhatsApp Business account and the number Leon may read. From
+          then on, Meta sends Leon each message this number receives, and each message you send from
+          the WhatsApp Business app, with the name and phone number of the person you are talking to
+          and the date. If the number is on the WhatsApp Business app and you accept on your phone,
+          Meta also sends up to six months of past one-on-one chats; group chats are not included.
+          For photos, videos and documents, Leon keeps only their caption and file name.
+        </p>
+        <p>
+          Leon does not send, change or delete anything on WhatsApp. These conversations are private
+          to the person who connected the number in Leon, unless they share the connection with
+          their team, and, on the Leon website, can be read by the managers above them. Leon uses
+          them in the same way and within the same limits as data from Google, described above. You
+          can disconnect WhatsApp at any time in Leon, and remove Leon from your WhatsApp Business
+          account in Meta Business Suite.
+        </p>
+      </>
+    ),
+  },
+  {
     id: 'how-we-use',
     title: 'How we use data',
     body: (

@@ -3,9 +3,10 @@ import { API_TOKEN_PATTERN, ViewerProfileSchema } from '../../../src/capture/api
 import { deleteJeton, getMe, postOrdinateurs, SERVER_URL } from '../../lib/api';
 import { browserStore } from '../../lib/browser-store';
 import { t, translatePage } from '../../lib/i18n';
-import { hasConsent, loadSettings } from '../../lib/settings';
+import { hasConsent, loadSettings, loadStatus } from '../../lib/settings';
 import {
   acceptConsent,
+  accountToShow,
   type PasteOutcome,
   pastedTokenField,
   type SignInDeps,
@@ -92,8 +93,8 @@ function signInText(outcome: SignInOutcome): { text: string; tone: Tone } {
     case 'refused':
       return {
         text: t(
-          `Connexion annulée sur la page de Leon : ${NOTHING_SAVED}`,
-          `Sign-in cancelled on the Leon page: ${NOTHING_SAVED}`,
+          `Connexion annulée sur la page de Leon : ${NOTHING_SAVED} Pour connecter l’extension, cliquez de nouveau sur « Se connecter ».`,
+          `Sign-in cancelled on the Leon page: ${NOTHING_SAVED} To connect the extension, click “Sign in” again.`,
         ),
         tone: 'muted',
       };
@@ -172,7 +173,7 @@ async function render(): Promise<void> {
   byId('consent-changed').hidden = consented || settings.consentAt === null;
   byId('settings').hidden = !consented;
   // Le compte vient du serveur : textContent seulement.
-  const account = settings.signedIn ? settings.account : null;
+  const account = accountToShow(settings, await loadStatus(browserStore));
   byId('signed-in').hidden = account === null;
   byId('signed-out').hidden = account !== null;
   byId('account').textContent = account

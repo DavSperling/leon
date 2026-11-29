@@ -2,9 +2,19 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { API_TOKEN_PATTERN } from '../../src/capture/api-contract';
 import { createMemoryStore } from './memory-store';
-import { CONSENT_VERSION, hasConsent, loadSettings, type Settings, saveSettings } from './settings';
+import {
+  type CaptureStatus,
+  CONSENT_VERSION,
+  hasConsent,
+  loadSettings,
+  loadStatus,
+  type Settings,
+  saveSettings,
+  saveStatus,
+} from './settings';
 import {
   acceptConsent,
+  accountToShow,
   pastedTokenField,
   type SignInDeps,
   savePastedToken,
@@ -155,6 +165,19 @@ describe('signIn', () => {
   it('l’ancien jeton tiré déjà inconnu du serveur (401) compte comme révoqué', async () => {
     const { deps } = await setup({ settings: WITH_DRAWN, revoke: status(401) });
     expect(await signIn(deps)).toMatchObject({ kind: 'connected', previous: 'revoked' });
+  });
+
+  it('après « Déconnecter » dans Réglages (401) : se reconnecter révoque l’ancien jeton et remontre le compte', async () => {
+    const { store, deps, calls } = await setup({ settings: WITH_DRAWN, revoke: status(401) });
+    await saveStatus(store, { connection: 'unauthorized' });
+
+    expect(await signIn(deps)).toMatchObject({ kind: 'connected', previous: 'revoked' });
+
+    expect(calls.revoked).toEqual([DRAWN_BEFORE]);
+    expect(accountToShow(await loadSettings(store), await loadStatus(store))).toEqual({
+      space: 'Atelier',
+      email: 'ada@example.com',
+    });
   });
 
   it('garde le nouveau jeton et le dit quand l’ancien jeton tiré n’a pas pu être révoqué', async () => {
@@ -397,5 +420,31 @@ describe('pastedTokenField', () => {
     expect(pastedTokenField(drawn)).toBe('');
     expect(pastedTokenField(pasted)).toBe(PASTED);
     expect(pastedTokenField(none)).toBe('');
+  });
+});
+
+describe('accountToShow', () => {
+  const ACCOUNT = WITH_DRAWN.account;
+  const withConnection = async (connection: CaptureStatus['connection']) => ({
+    ...(await loadStatus(createMemoryStore())),
+    connection,
+  });
+
+  it.each(['connected', 'unknown', 'unreachable'] as const)(
+    'jeton tiré, connexion %s : le compte',
+    async (connection) => {
+      const { before } = await setup({ settings: WITH_DRAWN });
+      expect(accountToShow(before, await withConnection(connection))).toEqual(ACCOUNT);
+    },
+  );
+
+  it('jeton tiré refusé par le serveur (401) : pas connecté, « Se connecter » revient', async () => {
+    const { before } = await setup({ settings: WITH_DRAWN });
+    expect(accountToShow(before, await withConnection('unauthorized'))).toBeNull();
+  });
+
+  it('jeton collé, même avec un compte noté : pas connecté par « Se connecter »', async () => {
+    const { before } = await setup({ settings: { ...WITH_PASTED, account: ACCOUNT } });
+    expect(accountToShow(before, await withConnection('connected'))).toBeNull();
   });
 });

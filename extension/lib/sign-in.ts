@@ -2,11 +2,13 @@ import { ComputerResponseSchema } from '../../src/capture/api-contract';
 import { checkAccess } from './access';
 import {
   type Account,
+  type CaptureStatus,
   CONSENT_VERSION,
   type KeyValueStore,
   loadSettings,
   type Settings,
   saveSettings,
+  saveStatus,
 } from './settings';
 
 // « Se connecter » et « Se déconnecter » (W14). Ce qui dépend du navigateur arrive en paramètre, pour les tests. Le
@@ -115,6 +117,10 @@ export async function signIn(deps: SignInDeps): Promise<SignInOutcome> {
 
   const previous = await loadSettings(deps.store);
   const account = { space: body.data.espace, email: body.data.compte };
+  // Le refus noté par l'arrière-plan valait pour l'ancien jeton : effacé avant d'écrire le nouveau, il le réécrit
+  // après pour celui-ci. shortcut: un envoi déjà en cours avec l'ancien jeton peut encore noter « refusé » entre les
+  // deux, et la page montre « Se connecter » jusqu'à sa réouverture ; à revoir si l'essai réel le montre.
+  await saveStatus(deps.store, { connection: 'unknown' });
   await saveSettings(deps.store, { token, account, signedIn: true });
   if (previous.token === null) return { kind: 'connected', account, previous: 'none' };
   // Un jeton collé peut servir ailleurs : l'extension ne révoque que ceux qu'elle a tirés (X7).
@@ -175,4 +181,10 @@ export async function savePastedToken(
 // Le contenu du champ « Jeton personnel » : un jeton tiré n'y est jamais recopié, donc « Voir » ne le montre jamais.
 export function pastedTokenField(settings: Settings): string {
   return settings.signedIn ? '' : (settings.token ?? '');
+}
+
+// Le compte du bloc « Connecté à … », null pour « Se connecter ». Un jeton tiré que le serveur refuse (« Déconnecter »
+// dans Réglages) ne branche plus rien : « Se connecter » revient, et révoquera ce jeton.
+export function accountToShow(settings: Settings, status: CaptureStatus): Account | null {
+  return settings.signedIn && status.connection !== 'unauthorized' ? settings.account : null;
 }

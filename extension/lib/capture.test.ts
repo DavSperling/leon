@@ -18,11 +18,19 @@ const rejection: RuntimeMessage = {
   site: 'claude_ai',
   reason: 'incomplet',
 };
-const CONSENT = { consentAt: '2026-10-13T09:00:00.000Z', consentVersion: CONSENT_VERSION };
+const CONSENT = {
+  token: 'leon_jeton-invente',
+  consentAt: '2026-10-13T09:00:00.000Z',
+  consentVersion: CONSENT_VERSION,
+};
 
 const refusals = [
-  ['sans consentement', {}],
-  ['avec un accord sur un texte plus ancien', { consentAt: CONSENT.consentAt }],
+  ['sans consentement', { token: CONSENT.token }],
+  ['sans jeton', { ...CONSENT, token: null }],
+  [
+    'avec un accord sur un texte plus ancien',
+    { token: CONSENT.token, consentAt: CONSENT.consentAt },
+  ],
   ['en pause', { ...CONSENT, paused: true }],
   ['avec le site coupé', { ...CONSENT, sites: { claude_ai: false, chatgpt: true } }],
 ] as const;

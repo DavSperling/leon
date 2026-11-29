@@ -14,6 +14,8 @@ const ALL: Access = { server: true, claude_ai: true, chatgpt: true };
 
 const CONFIGURED: Settings = {
   token: 'leon_jeton-invente',
+  account: null,
+  signedIn: false,
   consentAt: '2026-11-24T09:00:00.000Z',
   consentVersion: CONSENT_VERSION,
   sites: { claude_ai: true, chatgpt: true },

@@ -6,6 +6,7 @@ import {
   canCapture,
   hasConsent,
   loadSettings,
+  refreshAccount,
   rejectionToShow,
   SETTINGS_KEY,
   type Settings,
@@ -14,21 +15,42 @@ import {
 
 const CONSENTED: Settings = {
   token: null,
+  account: null,
+  signedIn: false,
   consentAt: '2026-10-13T09:00:00.000Z',
   consentVersion: CONSENT_VERSION,
   sites: { claude_ai: true, chatgpt: true },
   paused: false,
 };
+const CONFIGURED: Settings = { ...CONSENTED, token: 'leon_jeton-invente' };
 
 describe('loadSettings', () => {
   it('renvoie les défauts sur un magasin vide', async () => {
     expect(await loadSettings(createMemoryStore())).toEqual({
       token: null,
+      account: null,
+      signedIn: false,
       consentAt: null,
       consentVersion: 0,
       sites: { claude_ai: true, chatgpt: true },
       paused: false,
     });
+  });
+
+  it('lit un réglage enregistré avant le compte : ni account ni signedIn', async () => {
+    const store = createMemoryStore();
+    await store.set(SETTINGS_KEY, {
+      token: 'leon_jeton-invente',
+      consentAt: '2026-11-24T09:00:00.000Z',
+      consentVersion: CONSENT_VERSION,
+      sites: { claude_ai: true, chatgpt: true },
+      paused: false,
+    });
+
+    const settings = await loadSettings(store);
+
+    expect(settings).toMatchObject({ token: 'leon_jeton-invente', account: null, signedIn: false });
+    expect(canCapture(settings, 'chatgpt')).toBe(true);
   });
 });
 
@@ -47,27 +69,33 @@ describe('saveSettings', () => {
 
 describe('canCapture', () => {
   it('est faux sans consentement', () => {
-    expect(canCapture({ ...CONSENTED, consentAt: null }, 'claude_ai')).toBe(false);
+    expect(canCapture({ ...CONFIGURED, consentAt: null }, 'claude_ai')).toBe(false);
+  });
+
+  // Un échange capté sans jeton n'a pas de compte : il partirait avec le premier jeton venu, d'un autre compte peut-être.
+  it('est faux sans jeton', () => {
+    expect(canCapture(CONSENTED, 'claude_ai')).toBe(false);
+    expect(canCapture(CONSENTED, 'chatgpt')).toBe(false);
   });
 
   it('est faux en pause', () => {
-    expect(canCapture({ ...CONSENTED, paused: true }, 'claude_ai')).toBe(false);
+    expect(canCapture({ ...CONFIGURED, paused: true }, 'claude_ai')).toBe(false);
   });
 
   it('est faux quand le site est coupé, vrai pour les autres', () => {
-    const settings = { ...CONSENTED, sites: { claude_ai: false, chatgpt: true } };
+    const settings = { ...CONFIGURED, sites: { claude_ai: false, chatgpt: true } };
     expect(canCapture(settings, 'claude_ai')).toBe(false);
     expect(canCapture(settings, 'chatgpt')).toBe(true);
   });
 
-  it('est vrai avec consentement, sans pause, site actif', () => {
-    expect(canCapture(CONSENTED, 'chatgpt')).toBe(true);
+  it('est vrai avec consentement et jeton, sans pause, site actif', () => {
+    expect(canCapture(CONFIGURED, 'chatgpt')).toBe(true);
   });
 
   // Le texte de l'écran de consentement a changé : un accord donné sur un texte plus ancien ne couvre pas ce qu'il
   // ajoute (des passages envoyés au fournisseur du modèle pour répondre). Rien n'est capté avant le nouvel accord.
   it('est faux avec un accord donné sur une version plus ancienne du texte', () => {
-    expect(canCapture({ ...CONSENTED, consentVersion: CONSENT_VERSION - 1 }, 'claude_ai')).toBe(
+    expect(canCapture({ ...CONFIGURED, consentVersion: CONSENT_VERSION - 1 }, 'claude_ai')).toBe(
       false,
     );
   });
@@ -86,6 +114,41 @@ describe('canCapture', () => {
     expect(settings.consentVersion).toBe(0);
     expect(canCapture(settings, 'claude_ai')).toBe(false);
     expect(canCapture(settings, 'chatgpt')).toBe(false);
+  });
+});
+
+describe('refreshAccount', () => {
+  const ACCOUNT = { space: 'Espace inventé', email: 'a@example.com' };
+
+  it('écrit le compte du jeton enregistré', async () => {
+    const store = createMemoryStore();
+    await saveSettings(store, CONFIGURED);
+    await refreshAccount(store, 'leon_jeton-invente', ACCOUNT);
+    expect(await loadSettings(store)).toEqual({ ...CONFIGURED, account: ACCOUNT });
+  });
+
+  // /me répond pour le jeton avec lequel on l'a appelé : changé pendant l'appel, son compte ne vaut plus.
+  it('n’écrit rien quand le jeton a changé pendant l’appel', async () => {
+    const store = createMemoryStore();
+    await saveSettings(store, { ...CONFIGURED, token: 'leon_autre-jeton' });
+    await refreshAccount(store, 'leon_jeton-invente', ACCOUNT);
+    expect((await loadSettings(store)).account).toBeNull();
+  });
+
+  // Chaque écriture des réglages relance l'arrière-plan, qui rappelle /me : sans changement, rien n'est écrit.
+  it('n’écrit rien quand le compte n’a pas changé', async () => {
+    const inner = createMemoryStore();
+    await saveSettings(inner, { ...CONFIGURED, account: ACCOUNT });
+    let writes = 0;
+    const store = {
+      get: (key: string) => inner.get(key),
+      async set(key: string, value: unknown) {
+        writes += 1;
+        await inner.set(key, value);
+      },
+    };
+    await refreshAccount(store, 'leon_jeton-invente', { ...ACCOUNT });
+    expect(writes).toBe(0);
   });
 });
 

@@ -1,16 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { IngestPayload } from '../../src/capture/turn';
+import { recordExchange } from './capture';
 import { createMemoryStore } from './memory-store';
 import {
   countPending,
   enqueuePayload,
   flushOutbox,
   forgetOutboxOnTokenChange,
-  noteOrganization,
+  noteAccount,
   OUTBOX_MAX,
   OUTBOX_MAX_BYTES,
+  type OutboxAccount,
   takeDropped,
 } from './outbox';
+import { CONSENT_VERSION, type KeyValueStore, loadSettings, saveSettings } from './settings';
 
 function payload(externalId: string): IngestPayload {
   return {
@@ -212,6 +215,9 @@ describe('forgetOutboxOnTokenChange', () => {
   const Y = `leon_${'y'.repeat(43)}`;
   const ORG_A = '00000000-0000-4000-8000-00000000000a';
   const ORG_B = '00000000-0000-4000-8000-00000000000b';
+  const USER_A = '00000000-0000-4000-8000-0000000000a1';
+  const USER_B = '00000000-0000-4000-8000-0000000000b1';
+  const A = { userId: USER_A, tenantId: ORG_A };
   const unknown = async () => null;
 
   it.each([
@@ -235,41 +241,43 @@ describe('forgetOutboxOnTokenChange', () => {
     expect(await countPending(store)).toBe(1);
   });
 
-  it('garde le tampon au premier jeton (capté avant tout jeton, ou avant la mise à jour)', async () => {
+  // Rien n'est capté sans jeton : un tampon sans jeton noté vient d'une version d'avant, son compte est inconnu.
+  it('vide un tampon sans jeton noté (capté sans jeton par une version d’avant)', async () => {
     const store = createMemoryStore();
     await enqueuePayload(store, payload('a'));
-    await forgetOutboxOnTokenChange(store, X, unknown);
-    expect(await countPending(store)).toBe(1);
+    await forgetOutboxOnTokenChange(store, X, async () => A);
+    expect(await countPending(store)).toBe(0);
+    expect(await takeDropped(store)).toEqual({ token: 1 });
     const later = createMemoryStore();
     await forgetOutboxOnTokenChange(later, null, unknown);
     await enqueuePayload(later, payload('b'));
-    await forgetOutboxOnTokenChange(later, Y, unknown);
-    expect(await countPending(later)).toBe(1);
-    expect(await takeDropped(later)).toEqual({});
+    await forgetOutboxOnTokenChange(later, Y, async () => A);
+    expect(await countPending(later)).toBe(0);
   });
 
-  it('garde le tampon quand le nouveau jeton est de la même organisation', async () => {
+  it('garde le tampon quand le nouveau jeton est du même compte', async () => {
     const store = createMemoryStore();
     await forgetOutboxOnTokenChange(store, X, unknown);
-    await noteOrganization(store, X, ORG_A);
+    await noteAccount(store, X, A);
     await enqueuePayload(store, payload('a'));
-    await forgetOutboxOnTokenChange(store, Y, async (token) => (token === Y ? ORG_A : null));
+    await forgetOutboxOnTokenChange(store, Y, async (token) => (token === Y ? A : null));
     expect(await countPending(store)).toBe(1);
     expect(await takeDropped(store)).toEqual({});
-    // L'organisation suit le nouveau jeton : un troisième jeton d'une autre organisation vide le tampon.
-    await forgetOutboxOnTokenChange(store, X, async () => ORG_B);
+    // Le compte suit le nouveau jeton : un troisième jeton d'un autre compte vide le tampon.
+    await forgetOutboxOnTokenChange(store, X, async () => ({ userId: USER_B, tenantId: ORG_A }));
     expect(await countPending(store)).toBe(0);
   });
 
   it.each([
-    ['d’une autre organisation', async () => ORG_B],
-    ['dont l’organisation est inconnue', unknown],
-  ])('vide le tampon quand le nouveau jeton est %s', async (_name, organizationOf) => {
+    ['d’un autre compte du même espace', async () => ({ userId: USER_B, tenantId: ORG_A })],
+    ['du même utilisateur dans un autre espace', async () => ({ userId: USER_A, tenantId: ORG_B })],
+    ['dont le compte est inconnu', unknown],
+  ])('vide le tampon quand le nouveau jeton est %s', async (_name, accountOf) => {
     const store = createMemoryStore();
     await forgetOutboxOnTokenChange(store, X, unknown);
-    await noteOrganization(store, X, ORG_A);
+    await noteAccount(store, X, A);
     await enqueuePayload(store, payload('a'));
-    await forgetOutboxOnTokenChange(store, Y, organizationOf);
+    await forgetOutboxOnTokenChange(store, Y, accountOf);
     expect(await countPending(store)).toBe(0);
     expect(await takeDropped(store)).toEqual({ token: 1 });
   });
@@ -277,24 +285,142 @@ describe('forgetOutboxOnTokenChange', () => {
   it('ne tranche pas sur une panne passagère : tampon gardé, nouvel essai plus tard', async () => {
     const store = createMemoryStore();
     await forgetOutboxOnTokenChange(store, X, unknown);
-    await noteOrganization(store, X, ORG_A);
+    await noteAccount(store, X, A);
     await enqueuePayload(store, payload('a'));
     expect(await forgetOutboxOnTokenChange(store, Y, async () => undefined)).toBe(false);
     expect(await countPending(store)).toBe(1);
     expect(await takeDropped(store)).toEqual({});
-    // À l'essai suivant, /me répond : même organisation, le tampon part avec le nouveau jeton.
-    expect(await forgetOutboxOnTokenChange(store, Y, async () => ORG_A)).toBe(true);
+    // À l'essai suivant, /me répond : même compte, le tampon part avec le nouveau jeton.
+    expect(await forgetOutboxOnTokenChange(store, Y, async () => A)).toBe(true);
     expect(await countPending(store)).toBe(1);
     expect(await forgetOutboxOnTokenChange(store, Y, async () => undefined)).toBe(true);
   });
 
-  it('vide le tampon quand l’organisation de l’ancien jeton n’a jamais été notée', async () => {
+  it('vide le tampon quand le compte de l’ancien jeton n’a jamais été noté', async () => {
     const store = createMemoryStore();
     await forgetOutboxOnTokenChange(store, X, unknown);
-    await noteOrganization(store, Y, ORG_A);
+    await noteAccount(store, Y, A);
     await enqueuePayload(store, payload('a'));
-    await forgetOutboxOnTokenChange(store, Y, async () => ORG_A);
+    await forgetOutboxOnTokenChange(store, Y, async () => A);
     expect(await countPending(store)).toBe(0);
+  });
+
+  // Le format d'avant le compte : le jeton noté seul, en chaîne, et l'organisation sans userId. Un tel tampon a pu
+  // mêler deux comptes du même espace : il ne part avec aucun jeton, même celui qui l'a capté.
+  it.each([
+    ['le même jeton', X],
+    ['un jeton du même compte', Y],
+  ])('vide un tampon enregistré avant le compte, avec %s', async (_name, next) => {
+    const store = createMemoryStore();
+    await store.set('leon.outbox-token', X);
+    await store.set('leon.outbox-org', { token: X, tenantId: ORG_A });
+    await enqueuePayload(store, payload('a'));
+    await forgetOutboxOnTokenChange(store, next, async () => A);
+    expect(await countPending(store)).toBe(0);
+    expect(await takeDropped(store)).toEqual({ token: 1 });
+  });
+});
+
+describe('le tampon appartient au compte', () => {
+  const TOKEN_A = 'leon_jeton-invente-a';
+  const TOKEN_A2 = 'leon_jeton-invente-a-bis';
+  const TOKEN_B = 'leon_jeton-invente-b';
+  const ORG = '00000000-0000-4000-8000-00000000000a';
+  // Ce que /me rend pour chaque jeton : A a deux jetons, B est du même espace.
+  const ACCOUNTS: Record<string, OutboxAccount> = {
+    [TOKEN_A]: { userId: '00000000-0000-4000-8000-0000000000a1', tenantId: ORG },
+    [TOKEN_A2]: { userId: '00000000-0000-4000-8000-0000000000a1', tenantId: ORG },
+    [TOKEN_B]: { userId: '00000000-0000-4000-8000-0000000000b1', tenantId: ORG },
+  };
+
+  const signIn = (store: KeyValueStore, token: string) =>
+    saveSettings(store, {
+      token,
+      signedIn: true,
+      consentAt: '2026-11-29T09:00:00.000Z',
+      consentVersion: CONSENT_VERSION,
+    });
+
+  const capture = (store: KeyValueStore, conversationId: string) =>
+    recordExchange(store, {
+      type: 'leon/exchange',
+      exchange: {
+        site: 'chatgpt',
+        conversationId,
+        title: null,
+        user: { messageId: `${conversationId}-u`, text: 'Bonjour', ts: '2026-11-29T09:30:00.000Z' },
+        assistant: {
+          messageId: `${conversationId}-a`,
+          text: 'Bonjour !',
+          ts: '2026-11-29T09:30:00.000Z',
+        },
+      },
+    });
+
+  // flush() de background.ts, sans navigateur : /ingest répond `ingest`, /me rend le compte du jeton et le note.
+  async function runBackground(store: KeyValueStore, ingest: number): Promise<string[]> {
+    const { token } = await loadSettings(store);
+    const accountOf = async (next: string) => {
+      const account = ACCOUNTS[next] ?? null;
+      if (account) await noteAccount(store, next, account);
+      return account;
+    };
+    if (!(await forgetOutboxOnTokenChange(store, token, accountOf)) || token === null) return [];
+    const sent: string[] = [];
+    const post = async (body: IngestPayload) => {
+      if (ingest === 202) sent.push(body.source.external_id);
+      return new Response(null, { status: ingest });
+    };
+    if ((await flushOutbox(store, post, always)) === 'unknown') await accountOf(token);
+    return sent;
+  }
+
+  it('rien n’est capté sans jeton', async () => {
+    const store = createMemoryStore();
+    await signIn(store, TOKEN_A);
+    await saveSettings(store, { token: null });
+    expect(await capture(store, 'c1')).toBe(false);
+    expect(await countPending(store)).toBe(0);
+  });
+
+  it('A se déconnecte, une capture a lieu, B se connecte : rien de A ne part', async () => {
+    const store = createMemoryStore();
+    await signIn(store, TOKEN_A);
+    await runBackground(store, 202);
+    expect(await capture(store, 'a1')).toBe(true);
+    expect(await runBackground(store, 503)).toEqual([]);
+    await saveSettings(store, { token: null, account: null, signedIn: false });
+    expect(await capture(store, 'a2')).toBe(false);
+    await signIn(store, TOKEN_B);
+    expect(await runBackground(store, 202)).toEqual([]);
+    expect(await countPending(store)).toBe(0);
+    expect(await takeDropped(store)).toEqual({ token: 1 });
+  });
+
+  it('après un 401, B du même espace se connecte : le tampon est vidé et compté comme perdu', async () => {
+    const store = createMemoryStore();
+    await signIn(store, TOKEN_A);
+    await runBackground(store, 202);
+    await capture(store, 'a1');
+    await capture(store, 'a2');
+    expect(await runBackground(store, 401)).toEqual([]);
+    await signIn(store, TOKEN_B);
+    expect(await runBackground(store, 202)).toEqual([]);
+    expect(await countPending(store)).toBe(0);
+    expect(await takeDropped(store)).toEqual({ token: 2 });
+  });
+
+  it('A se reconnecte après un 401 : son tampon part', async () => {
+    const store = createMemoryStore();
+    await signIn(store, TOKEN_A);
+    await runBackground(store, 202);
+    await capture(store, 'a1');
+    await capture(store, 'a2');
+    expect(await runBackground(store, 401)).toEqual([]);
+    await signIn(store, TOKEN_A2);
+    expect(await runBackground(store, 202)).toEqual(['a1', 'a2']);
+    expect(await countPending(store)).toBe(0);
+    expect(await takeDropped(store)).toEqual({});
   });
 });
 

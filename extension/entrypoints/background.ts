@@ -8,25 +8,29 @@ import {
   countPending,
   flushOutbox,
   forgetOutboxOnTokenChange,
-  noteOrganization,
+  noteAccount,
+  type OutboxAccount,
 } from '../lib/outbox';
 import {
   type CaptureStatus,
   canCapture,
   hasConsent,
   loadSettings,
+  refreshAccount,
   SETTINGS_KEY,
   saveStatus,
 } from '../lib/settings';
 
 const FLUSH_ALARM = 'leon-flush';
 
-// Organisation du jeton selon /me, notée quand la réponse est lisible ; null si inconnue.
-async function organizationOf(response: Response, token: string): Promise<string | null> {
+// Compte du jeton selon /me, collé ou non : noté pour le tampon et pour l'affichage ; null si la réponse est illisible.
+async function accountOf(response: Response, token: string): Promise<OutboxAccount | null> {
   const me = ViewerProfileSchema.safeParse(await response.json().catch(() => null));
   if (!me.success) return null;
-  await noteOrganization(store, token, me.data.tenantId);
-  return me.data.tenantId;
+  const { userId, tenantId, organizationName, email } = me.data;
+  await noteAccount(store, token, { userId, tenantId });
+  await refreshAccount(store, token, { space: organizationName, email });
+  return { userId, tenantId };
 }
 
 // Tampon vide : rien à envoyer, on vérifie quand même que le jeton est accepté.
@@ -34,7 +38,7 @@ async function probeConnection(token: string): Promise<CaptureStatus['connection
   try {
     const response = await getMe(token);
     if (response.ok) {
-      await organizationOf(response, token);
+      await accountOf(response, token);
       return 'connected';
     }
     return response.status === 401 ? 'unauthorized' : 'unreachable';
@@ -43,16 +47,21 @@ async function probeConnection(token: string): Promise<CaptureStatus['connection
   }
 }
 
+// Le tampon suit le jeton. Seul un refus du jeton tranche sans compte ; une panne passagère rend false et laisse la
+// décision à l'alarme suivante.
+function settleOwner(token: string | null): Promise<boolean> {
+  return forgetOutboxOnTokenChange(store, token, async (next) => {
+    const response = await getMe(next).catch(() => null);
+    if (response?.ok) return accountOf(response, next);
+    return response?.status === 401 ? null : undefined;
+  });
+}
+
 async function flush(): Promise<void> {
   const settings = await loadSettings(store);
   const { token } = settings;
   // Tout envoi passe ici, après le changement de jeton : rien de l'ancien tampon ne part avec le nouveau.
-  // Seul un refus du jeton tranche sans organisation ; une panne passagère laisse la décision à l'alarme suivante.
-  const settled = await forgetOutboxOnTokenChange(store, token, async (next) => {
-    const response = await getMe(next).catch(() => null);
-    if (response?.ok) return organizationOf(response, next);
-    return response?.status === 401 ? null : undefined;
-  });
+  const settled = await settleOwner(token);
   const pending = await countPending(store);
   if (!settled) {
     await saveStatus(store, { connection: 'unreachable', pending });
@@ -95,6 +104,9 @@ export default defineBackground(() => {
 
   browser.runtime.onMessage.addListener((message) => {
     enqueueTask(async () => {
+      // Le tampon suit le jeton avant d'accueillir l'échange : capté avec un nouveau jeton, l'échange n'est pas vidé
+      // avec le tampon de l'ancien.
+      await settleOwner((await loadSettings(store)).token);
       // Un rejet est seulement noté pour la petite fenêtre : il ne part jamais au serveur.
       if (await recordExchange(store, message)) await flush();
       else await recordRejection(store, message);

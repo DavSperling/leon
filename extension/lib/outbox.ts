@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ViewerProfile } from '../../src/capture/api-contract';
 import { type IngestPayload, IngestPayloadSchema } from '../../src/capture/turn';
 import type { CaptureStatus, KeyValueStore } from './settings';
 
@@ -86,56 +87,62 @@ export async function takeDropped(store: KeyValueStore): Promise<DroppedCounts> 
   return fresh;
 }
 
-// Jeton auquel appartient le tampon (celui du dernier envoi).
+// Jeton auquel appartient le tampon (celui du dernier envoi), dans un objet : la valeur d'avant le compte, le jeton
+// seul en chaîne, ne se lit plus.
 export const OUTBOX_TOKEN_KEY = 'leon.outbox-token';
-// Organisation d'un jeton, notée à chaque /me réussi.
-export const OUTBOX_ORG_KEY = 'leon.outbox-org';
-const OrganizationSchema = z
-  .object({ token: z.string(), tenantId: z.string() })
+// Compte d'un jeton (utilisateur et organisation), noté à chaque /me réussi. La clé garde son nom d'avant le compte :
+// une note de ce temps-là, sans userId, ne se lit plus et y est écrasée.
+export const OUTBOX_ACCOUNT_KEY = 'leon.outbox-org';
+export type OutboxAccount = Pick<ViewerProfile, 'userId' | 'tenantId'>;
+const OwnerSchema = z.object({ token: z.string().nullable() }).nullable().catch(null);
+const NotedAccountSchema = z
+  .object({ token: z.string(), userId: z.string(), tenantId: z.string() })
   .nullable()
   .catch(null);
 
-export async function noteOrganization(
+export async function noteAccount(
   store: KeyValueStore,
   token: string,
-  tenantId: string,
+  { userId, tenantId }: OutboxAccount,
 ): Promise<void> {
-  await store.set(OUTBOX_ORG_KEY, { token, tenantId });
+  await store.set(OUTBOX_ACCOUNT_KEY, { token, userId, tenantId });
 }
 
-// Le tampon appartient à l'organisation du jeton avec lequel il a été capté : quand le jeton change (autre jeton,
-// ou jeton retiré), il est vidé et compté comme perte, pour ne pas partir vers une autre organisation, sauf si le
-// nouveau jeton est de la même organisation (`organizationOf` la demande au serveur ; null si inconnue ou jeton
-// refusé). Un tampon capté avant tout jeton (ou avant que le jeton ne soit noté) part avec le premier.
-// Sur une panne passagère (`organizationOf` rend undefined), rien n'est tranché : le tampon reste, l'ancien jeton
+// Le tampon appartient au compte (utilisateur et organisation) du jeton avec lequel il a été capté : quand le jeton
+// change (autre jeton, ou jeton retiré), il est vidé et compté comme perte, pour ne partir vers aucun autre compte,
+// même du même espace, sauf si le nouveau jeton est du même compte (`accountOf` le demande au serveur ; null si
+// inconnu ou jeton refusé) : après un 401, le même compte reconnecté envoie son tampon.
+// Rien n'est capté sans jeton : un tampon sans jeton noté, ou noté au format d'avant le compte, vient d'une version
+// d'avant, qui a pu y mêler deux comptes du même espace. Il est vidé, même pour le jeton qui l'a capté.
+// Sur une panne passagère (`accountOf` rend undefined), rien n'est tranché : le tampon reste, l'ancien jeton
 // reste noté et la fonction rend false ; l'appelant n'envoie rien et réessaie plus tard.
 // Limite connue : pendant cette panne, les captures faites avec le nouveau jeton rejoignent le tampon ; si le serveur
-// revient sur une autre organisation, elles sont vidées avec lui (comptées comme pertes). Cas rare : changer
-// d'organisation pendant une panne.
+// revient sur un autre compte, elles sont vidées avec lui (comptées comme pertes). Cas rare : changer de compte
+// pendant une panne.
 export async function forgetOutboxOnTokenChange(
   store: KeyValueStore,
   token: string | null,
-  organizationOf: (token: string) => Promise<string | null | undefined>,
+  accountOf: (token: string) => Promise<OutboxAccount | null | undefined>,
 ): Promise<boolean> {
-  const previous = z
-    .string()
-    .nullable()
-    .catch(null)
-    .parse(await store.get(OUTBOX_TOKEN_KEY));
+  const previous = OwnerSchema.parse(await store.get(OUTBOX_TOKEN_KEY))?.token ?? null;
   if (previous === token) return true;
-  if (previous !== null) {
-    const noted = OrganizationSchema.parse(await store.get(OUTBOX_ORG_KEY));
-    const before = noted?.token === previous ? noted.tenantId : null;
-    const after = before !== null && token !== null ? await organizationOf(token) : null;
-    if (after === undefined) return false;
-    if (after !== null && after === before && token !== null) {
-      await noteOrganization(store, token, after);
-    } else {
-      await addDropped(store, 'token', await countPending(store));
-      await store.set(OUTBOX_KEY, []);
-    }
+  const noted = NotedAccountSchema.parse(await store.get(OUTBOX_ACCOUNT_KEY));
+  const before = noted !== null && noted.token === previous ? noted : null;
+  const after = before !== null && token !== null ? await accountOf(token) : null;
+  if (after === undefined) return false;
+  if (
+    before !== null &&
+    after !== null &&
+    token !== null &&
+    after.userId === before.userId &&
+    after.tenantId === before.tenantId
+  ) {
+    await noteAccount(store, token, after);
+  } else {
+    await addDropped(store, 'token', await countPending(store));
+    await store.set(OUTBOX_KEY, []);
   }
-  await store.set(OUTBOX_TOKEN_KEY, token);
+  await store.set(OUTBOX_TOKEN_KEY, { token });
   return true;
 }
 

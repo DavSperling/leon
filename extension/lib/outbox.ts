@@ -116,9 +116,9 @@ export async function noteAccount(
 // d'avant, qui a pu y mêler deux comptes du même espace. Il est vidé, même pour le jeton qui l'a capté.
 // Sur une panne passagère (`accountOf` rend undefined), rien n'est tranché : le tampon reste, l'ancien jeton
 // reste noté et la fonction rend false ; l'appelant n'envoie rien et réessaie plus tard.
-// Limite connue : pendant cette panne, les captures faites avec le nouveau jeton rejoignent le tampon ; si le serveur
-// revient sur un autre compte, elles sont vidées avec lui (comptées comme pertes). Cas rare : changer de compte
-// pendant une panne.
+// shortcut: pendant une panne de /me au changement de jeton, les captures faites avec le nouveau jeton rejoignent le
+// tampon de l'ancien et sont vidées avec lui si les comptes diffèrent ; passer à un tampon par jeton si l'on voit de
+// telles pertes.
 export async function forgetOutboxOnTokenChange(
   store: KeyValueStore,
   token: string | null,

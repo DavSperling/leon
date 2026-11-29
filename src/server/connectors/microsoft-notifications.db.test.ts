@@ -473,10 +473,17 @@ describe('runConnectorSync : une relève Outlook réussie pose ses abonnements',
       connection.id,
     ]);
     const empty = (url: string): FakeRoute => ({ url, json: { value: [] } });
+    // Rien de jeté dans les Éléments supprimés ni le courrier indésirable, lus après la relève.
+    const bin = (folder: string): FakeRoute => {
+      const url = `${GRAPH}/me/mailFolders/${folder}/messages/delta`;
+      return { url, json: { value: [], '@odata.deltaLink': `${url}?$deltatoken=fin` } };
+    };
     const fetchImpl = fakeFetch([
       empty(`${GRAPH}/me/mailFolders/inbox/messages`),
       empty(`${GRAPH}/me/mailFolders/sentitems/messages`),
       empty(`${GRAPH}/me/events`),
+      bin('deleteditems'),
+      bin('junkemail'),
       created(abo('1')),
       created(abo('2')),
       created(abo('3')),

@@ -54,6 +54,14 @@ const pageOf = <T extends z.ZodType>(row: T) =>
 
 export const MessagesPageSchema = pageOf(MessageSchema);
 export const EventsPageSchema = pageOf(EventSchema);
+
+// Une page delta d'un dossier où partent les mails jetés (client.ts, binned) : l'identifiant seul, `@removed` pour un
+// mail sorti du dossier, et l'adresse à lire ensuite (la page suivante, ou le lien du passage suivant).
+export const BinPageSchema = z.object({
+  value: z.array(z.object({ id: z.string(), '@removed': z.object({}).nullish() })),
+  '@odata.nextLink': z.string().nullish(),
+  '@odata.deltaLink': z.string().nullish(),
+});
 export type Message = z.infer<typeof MessageSchema>;
 export type GraphEvent = z.infer<typeof EventSchema>;
 export type Me = z.infer<typeof MeSchema>;

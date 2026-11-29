@@ -270,6 +270,12 @@ describe('la variante extension (X1)', () => {
     ...CHROME_PARAMS,
     extension: { browser: 'firefox', id: FIREFOX },
   } as const;
+  // Le gecko.id des magasins (W13) : accepté partout, production comprise.
+  const FIREFOX_STORE = 'leon@leonmemory.com';
+  const FIREFOX_STORE_PARAMS = {
+    ...CHROME_PARAMS,
+    extension: { browser: 'firefox', id: FIREFOX_STORE },
+  } as const;
   // Calculé une fois à la main : printf '%s' 'leon-dev@leonmemory.com' | shasum -a 1
   const FIREFOX_RETURN = 'https://97ecdf90eebb1bb3f839bc8c4c860aba15c9a3bd.extensions.allizom.org/';
 
@@ -281,6 +287,9 @@ describe('la variante extension (X1)', () => {
   it('rend l’extension de la liste, sous Chrome comme sous Firefox', () => {
     expect(parseAuthorizeParams(RAW)).toEqual(CHROME_PARAMS);
     expect(parseAuthorizeParams({ ...RAW, extension: FIREFOX })).toEqual(FIREFOX_PARAMS);
+    expect(parseAuthorizeParams({ ...RAW, extension: FIREFOX_STORE })).toEqual(
+      FIREFOX_STORE_PARAMS,
+    );
   });
 
   it.each([
@@ -288,7 +297,7 @@ describe('la variante extension (X1)', () => {
     ['l’identifiant en majuscules', { extension: CHROME.toUpperCase() }],
     ['un identifiant vide', { extension: '' }],
     ['un identifiant répété', { extension: [CHROME, CHROME] }],
-    ['un gecko.id voisin', { extension: 'leon@leonmemory.com' }],
+    ['un gecko.id voisin', { extension: 'leon@leonmemory.co' }],
     [
       'une adresse à la place de l’identifiant',
       { extension: `https://${CHROME}.chromiumapp.org/` },
@@ -319,6 +328,10 @@ describe('la variante extension (X1)', () => {
       expect(parseAuthorizeParams(RAW)).toBeNull();
       expect(parseAuthorizeParams({ ...RAW, extension: FIREFOX })).toBeNull();
       expect(pathAfterSignIn(`/computer/authorize?${new URLSearchParams(RAW)}`)).toBe('/');
+      // Celui des magasins reste accepté.
+      expect(parseAuthorizeParams({ ...RAW, extension: FIREFOX_STORE })).toEqual(
+        FIREFOX_STORE_PARAMS,
+      );
       // Le flux de la CLI ne change pas.
       expect(parseAuthorizeParams(GOOD)).toEqual(PARAMS);
     },

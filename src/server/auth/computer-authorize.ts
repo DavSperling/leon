@@ -91,12 +91,13 @@ export function authorizePath(params: AuthorizeParams) {
 export type ExtensionBrowser = 'chrome' | 'firefox';
 export type ExtensionTarget = { browser: ExtensionBrowser; id: string };
 
-// X2 : les extensions que la page sait autoriser. `store` : rempli au lot 5 (W13). `dev` : sous Chrome, l'identifiant
-// que donne la clé publique de extension/lib/extension-keys.ts ; sous Firefox, un gecko.id choisi.
-// src/test/contracts/extension-id.test.ts relie chacun à sa clé ou à son retour.
+// X2 : les extensions que la page sait autoriser. `store` : sous Chrome, l'identifiant de l'article du Store, null
+// tant qu'il n'existe pas (geste 9) ; sous Firefox, le gecko.id des magasins, accepté par Mozilla le 27/11. `dev` :
+// sous Chrome, l'identifiant que donne la clé publique de extension/lib/extension-keys.ts ; sous Firefox, un gecko.id
+// choisi. src/test/contracts/extension-id.test.ts relie chacun à sa clé, au manifeste et à son retour.
 export const EXTENSION_IDS: Record<ExtensionBrowser, { store: string | null; dev: string }> = {
   chrome: { store: null, dev: 'paafilgmaeadhbpfibjpiffhgkjpjani' },
-  firefox: { store: null, dev: 'leon-dev@leonmemory.com' },
+  firefox: { store: 'leon@leonmemory.com', dev: 'leon-dev@leonmemory.com' },
 };
 
 // Ceux des magasins partout, une fois remplis. Ceux de développement seulement là où NODE_ENV dit « development » ou

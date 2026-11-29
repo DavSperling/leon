@@ -8,8 +8,13 @@ export default defineConfig({
   manifestVersion: 3,
   // Manifeste en fonction : WXT ne le résout qu'après avoir chargé .env.local,
   // si bien que host_permissions suit la même URL que SERVER_URL. La cible vient de WXT (-b).
+  // LEON_EXTENSION_STORE=1 : posée par pnpm ext:zip et ext:zip:firefox, les paquets des magasins, sans `key`.
   manifest: ({ browser }) =>
-    manifestFor({ serverUrl: serverUrlFromEnv(process.env.WXT_PUBLIC_LEON_URL), browser }),
+    manifestFor({
+      serverUrl: serverUrlFromEnv(process.env.WXT_PUBLIC_LEON_URL),
+      browser,
+      store: process.env.LEON_EXTENSION_STORE === '1',
+    }),
   zip: {
     // Noms fixes : extension/ n'a pas de package.json, WXT prendrait le nom du dossier courant.
     artifactTemplate: 'leon-{{version}}-{{browser}}.zip',
@@ -37,13 +42,7 @@ export default defineConfig({
       'tsconfig.json',
     ],
     // memory-store.ts ne sert qu'aux tests.
-    // shortcut: extension-keys.ts n'est lu par aucune construction avant le lot 5, il reste donc hors du zip ;
-    // retirer son exclusion quand manifest.ts l'importe (zip-sources.test.ts échoue alors tant qu'elle reste).
-    excludeSources: [
-      '**/fixtures/**',
-      'extension/lib/memory-store.ts',
-      'extension/lib/extension-keys.ts',
-    ],
+    excludeSources: ['**/fixtures/**', 'extension/lib/memory-store.ts'],
   },
   // Le code partagé vit dans ../src/capture (décision D1).
   vite: () => ({ server: { fs: { allow: ['..'] } } }),

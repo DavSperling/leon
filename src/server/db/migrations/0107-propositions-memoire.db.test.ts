@@ -325,6 +325,23 @@ describe('reves_a_faire', () => {
   });
 });
 
+describe('les index de propositions_memoire', () => {
+  // Sans eux, chaque source ou leçon supprimée ferait relire à la cascade les propositions de l'organisation.
+  it('un index par clé étrangère, comme read_log_lecon_idx (0066)', async () => {
+    const { rows } = await adminPool.query(
+      `select indexname from pg_indexes
+        where schemaname = 'public' and tablename = 'propositions_memoire' order by indexname`,
+    );
+
+    expect(rows.map((row) => row.indexname)).toEqual([
+      'propositions_memoire_cle_idx',
+      'propositions_memoire_fil_idx',
+      'propositions_memoire_lecon_idx',
+      'propositions_memoire_pkey',
+    ]);
+  });
+});
+
 describe('member."reveCoupeLe"', () => {
   it('un timestamptz qui accepte null, sans défaut : le rêve est allumé', async () => {
     const { rows } = await adminPool.query(

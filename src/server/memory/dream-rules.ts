@@ -96,6 +96,10 @@ const OUTILS_EXCLUS = [
   'MultiEdit',
   'NotebookEdit',
   '[outil]',
+  // Leur « erreur » est un refus de la personne (un plan refusé, une question annulée), pas un échec.
+  'ExitPlanMode',
+  'EnterPlanMode',
+  'AskUserQuestion',
 ];
 // Les lanceurs de vérification, jamais le remède d'une reprise (choix du rédacteur 6), plus tout `pnpm test:<nom>`.
 const LANCEURS = [
@@ -485,18 +489,28 @@ async function notes(tx: Tx, { ctx, depuis }: Window): Promise<DreamCandidate[]>
 }
 
 // Les clés déjà là : une proposition ouverte, acceptée ou rejetée n'est jamais reproposée ; une dépassée peut revenir.
-async function decided(tx: Tx, ctx: TenantContext): Promise<Set<string>> {
-  const { rows } = await tx.execute<{ k: string }>(sql`
-    select coalesce(projet, '') || '|' || regle || '|' || cle as k from propositions_memoire
+// `repris` : le X de chaque reprise déjà là, sous la forme de la clé de son échec répété (`<dépôt>|commande:<X>`).
+async function decided(
+  tx: Tx,
+  ctx: TenantContext,
+): Promise<{ cles: Set<string>; repris: string[] }> {
+  const { rows } = await tx.execute<{ k: string; x: string | null }>(sql`
+    select coalesce(projet, '') || '|' || regle || '|' || cle as k,
+      case regle when 'reprise_repetee'
+        then coalesce(projet, '') || '|commande:' || split_part(cle, ' → ', 1) end as x
+    from propositions_memoire
     where tenant_id = ${ctx.tenantId} and user_id = ${ctx.userId} and decision is distinct from 'depassee'`);
-  return new Set(rows.map((row) => row.k));
+  return {
+    cles: new Set(rows.map((row) => row.k)),
+    repris: rows.flatMap((row) => (row.x === null ? [] : [row.x])),
+  };
 }
 const keyOf = (c: DreamCandidate) => `${c.projet ?? ''}|${c.regle}|${c.cle}`;
 
 // L'ordre de T60 : la règle, puis le plus de sessions touchées, puis la preuve la plus récente, puis la clé. Une
-// reprise prime sur l'échec répété de son X dans le même dépôt, et une leçon n'a qu'une proposition (echec_disparu
-// d'abord).
-function ordered(list: DreamCandidate[]): DreamCandidate[] {
+// reprise prime sur l'échec répété de son X dans le même dépôt, qu'elle soit trouvée cette nuit ou déjà écrite
+// (`dejaRepris` : elle a pu sortir de la fenêtre), et une leçon n'a qu'une proposition (echec_disparu d'abord).
+function ordered(list: DreamCandidate[], dejaRepris: string[]): DreamCandidate[] {
   const sorted = list.toSorted(
     (a, b) =>
       ORDRE.indexOf(a.regle) - ORDRE.indexOf(b.regle) ||
@@ -504,11 +518,12 @@ function ordered(list: DreamCandidate[]): DreamCandidate[] {
       b.derniere.getTime() - a.derniere.getTime() ||
       (a.cle < b.cle ? -1 : a.cle > b.cle ? 1 : 0),
   );
-  const repris = new Set(
-    sorted.flatMap((c) =>
+  const repris = new Set([
+    ...dejaRepris,
+    ...sorted.flatMap((c) =>
       c.gabarit?.cle === 'reprise' ? [`${c.projet}|commande:${c.gabarit.valeurs.x}`] : [],
     ),
-  );
+  ]);
   const lecons = new Set<string>();
   return sorted.filter((c) => {
     if (c.regle === 'echec_repete' && repris.has(`${c.projet}|${c.cle}`)) return false;
@@ -540,6 +555,6 @@ export async function dreamCandidates(
     const known = await decided(tx, ctx);
     // La priorité avant les clés connues : une reprise déjà écrite tait toujours l'échec de son X, et une leçon déjà
     // proposée au retrait par une règle ne l'est pas par l'autre la nuit suivante.
-    return ordered(found).filter((c) => !known.has(keyOf(c)));
+    return ordered(found, known.repris).filter((c) => !known.cles.has(keyOf(c)));
   });
 }

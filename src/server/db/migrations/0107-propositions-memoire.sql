@@ -45,6 +45,10 @@ create table propositions_memoire (
 -- Une ouverte, une acceptée ou une rejetée bloque la même clé dans le même dépôt ; une dépassée peut revenir.
 create unique index propositions_memoire_cle_idx on propositions_memoire
   (tenant_id, user_id, coalesce(projet, ''), regle, cle) where decision is distinct from 'depassee';
+-- Les deux clés étrangères, comme read_log_lecon_idx (0066) : sans index, chaque source ou leçon supprimée ferait
+-- relire à la cascade toutes les propositions de l'organisation.
+create index propositions_memoire_lecon_idx on propositions_memoire (tenant_id, lecon_id) where lecon_id is not null;
+create index propositions_memoire_fil_idx on propositions_memoire (tenant_id, fil_id) where fil_id is not null;
 
 alter table propositions_memoire enable row level security;
 create policy tenant_acl on propositions_memoire to leon_app

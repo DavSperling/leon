@@ -375,7 +375,17 @@ describe('echec_repete', () => {
     const exclues = ['git', '[commande]', 'grep', 'rg', 'cd', 'sleep', 'git status'];
     await sessions(alice, 3, {
       commandes: [...exclues.map(ko), ko('git push')],
-      outils: ['Edit', 'Read', 'LS', '[outil]', 'mcp:linear'],
+      // `ExitPlanMode`, `EnterPlanMode`, `AskUserQuestion` : leur « erreur » est un refus de la personne.
+      outils: [
+        'Edit',
+        'Read',
+        'LS',
+        '[outil]',
+        'ExitPlanMode',
+        'EnterPlanMode',
+        'AskUserQuestion',
+        'mcp:linear',
+      ],
     });
     expect(await cles(alice, 'echec_repete')).toEqual([
       ici('commande:git push'),
@@ -613,6 +623,25 @@ describe('reprise_repetee', () => {
       await proposition(alice, { regle: 'reprise_repetee', cle: `${X} → ${Y}`, decision });
       expect(await dreamCandidates(alice, NOW)).toEqual([]);
     }
+  });
+
+  it('sa reprise sortie de la fenêtre, ouverte, rejetée ou acceptée : toujours pas l’échec répété de X ; dépassée ou d’un autre dépôt, si', async () => {
+    for (const decision of [null, 'rejetee', 'acceptee'] as const) {
+      const [alice] = await team();
+      await sessions(alice, 3, { commandes: [ko(X)] });
+      await proposition(alice, { regle: 'reprise_repetee', cle: `${X} → ${Y}`, decision });
+      expect(await dreamCandidates(alice, NOW)).toEqual([]);
+    }
+    const [bob] = await team();
+    await sessions(bob, 3, { commandes: [ko(X)] });
+    await proposition(bob, { regle: 'reprise_repetee', cle: `${X} → ${Y}`, decision: 'depassee' });
+    await proposition(bob, {
+      regle: 'reprise_repetee',
+      cle: `${X} → ${Y}`,
+      projet: AUTRE,
+      decision: 'acceptee',
+    });
+    expect((await dreamCandidates(bob, NOW)).map((c) => c.cle)).toEqual([`commande:${X}`]);
   });
 });
 

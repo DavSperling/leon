@@ -27,14 +27,17 @@ const CONNECTION_DISPLAYS: Record<ConnectionToShow, Display> = {
     label: t('▲ Non configuré', '▲ Not set up'),
     tone: 'warning',
     hint: t(
-      'Acceptez la divulgation et collez un jeton dans les options.',
-      'Accept the disclosure and paste a token in the options.',
+      'Acceptez la divulgation, puis connectez-vous ou collez un jeton dans les options.',
+      'Accept the disclosure, then sign in or paste a token in the options.',
     ),
   },
   unauthorized: {
     label: t('■ Jeton refusé', '■ Token rejected'),
     tone: 'danger',
-    hint: t('Collez un nouveau jeton dans les options.', 'Paste a new token in the options.'),
+    hint: t(
+      'Reconnectez l’extension ou collez un nouveau jeton dans les options.',
+      'Reconnect the extension or paste a new token in the options.',
+    ),
   },
   unreachable: {
     label: t('■ Serveur injoignable', '■ Server unreachable'),
@@ -101,8 +104,8 @@ const DROP_CAUSES: Record<DropCause, string> = {
     'the server refused it (exchange too large or unreadable)',
   ),
   token: t(
-    'en attente quand le jeton a changé (rien ne part vers une autre organisation)',
-    'waiting when the token changed (nothing is sent to another organization)',
+    'en attente quand le compte a changé (rien ne part vers un autre compte)',
+    'waiting when the account changed (nothing is sent to another account)',
   ),
 };
 
@@ -154,6 +157,15 @@ async function render(): Promise<void> {
   const state = byId('state');
   state.textContent = display.label;
   state.className = `badge ${display.tone}`;
+  // Le compte vient du serveur (/me) : textContent seulement, et seulement quand le jeton est accepté.
+  const account = display === CONNECTION_DISPLAYS.connected ? settings.account : null;
+  byId('account').hidden = account === null;
+  byId('account').textContent = account
+    ? t(
+        `Connecté à ${account.space} en tant que ${account.email}`,
+        `Connected to ${account.space} as ${account.email}`,
+      )
+    : '';
   byId('hint').hidden = display.hint === undefined;
   byId('hint-text').textContent = display.hint ?? '';
   // L'accès se rend dans les réglages du navigateur, pas dans les options de Leon.

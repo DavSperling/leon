@@ -8,7 +8,8 @@ import { INLINE, Step } from './reglages';
 /**
  * Le corps du panneau « Extension navigateur » (la tuile porte l'ancre #extension, visée par Connexions pour claude.ai
  * et ChatGPT) : la demande à coller dans Claude Code, ou les trois étapes à la main, puis l'adresse du serveur. La
- * troisième étape ouvre la création d'un jeton (`onToken`).
+ * troisième étape dit de cliquer « Se connecter » dans l'extension, ou d'ouvrir la création d'un jeton à coller
+ * (`onToken`).
  */
 export function ExtensionSetup({
   prompt,
@@ -36,7 +37,7 @@ export function ExtensionSetup({
           <code className={INLINE}>extension/.output/chrome-mv3</code>.
         </Step>
         <Step n={3}>
-          {t('step3')}{' '}
+          {nb(t('step3'))}{' '}
           <button
             type="button"
             onClick={onToken}

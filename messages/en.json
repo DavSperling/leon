@@ -1327,6 +1327,7 @@
     "frequency": "{n, plural, one {# session} other {# sessions}} out of {m}",
     "proposalText": "Lesson to add",
     "proposalPlaceholder": "Write the lesson you want to keep.",
+    "proposalUnfinished": "Finish the lesson before adding it: say what to do when this happens.",
     "acceptAdd": "Add the lesson",
     "acceptRemove": "Remove the lesson",
     "acceptClose": "Close the thread",
@@ -1345,6 +1346,7 @@
       "echecCommande": "`{commande}` failed in {n} of {m} sessions since {depuis}: …",
       "echecOutil": "The `{outil}` tool failed in {n} of {m} sessions since {depuis}: …",
       "filDormant": "No session on the thread `{fil}` since {derniere}, {prs, plural, =0 {and it has no pull request} one {and its pull request is merged or closed} other {and its # pull requests are merged or closed}}: close it?",
+      "filDormantSansBranche": "No session since {derniere} on a thread with no branch, started on {debut}, {prs, plural, =0 {and it has no pull request} one {and its pull request is merged or closed} other {and its # pull requests are merged or closed}}: close it?",
       "leconSansPreuve": "All the evidence for this lesson is more than 90 days old (the latest is from {derniere}): is it still useful?",
       "echecDisparu": "`{commande}` succeeded in {n} of {m} sessions since {depuis}, without a single failure: is this lesson still useful?",
       "reprise": "When `{x}` fails, `{y}` made it pass ({n} of {m} sessions)."
@@ -2178,7 +2180,7 @@
         },
         "noProposals": {
           "title": "“No suggestion yet.”",
-          "text": "<b>You see</b>: the Nightly suggestions section of Settings › Memory says “No suggestion yet.” <b>Why</b>: this is normal at first. Leon needs about 14 days of recent sessions on the same repository before a rule finds anything, and it suggests removing a lesson only 14 days after you added it. Other causes: the switch “Leon looks for suggestions each night” is off (Leon then writes no new suggestion, but the ones already there stay); the command-line tool is old and does not send what the rules count; the thing you expect does not reach the thresholds (a failure counts only in at least 3 sessions on 3 different threads, and a session with no repository counts for no lesson); you already rejected that suggestion, and a rejected suggestion never comes back; or the limit was reached (3 new suggestions a night, 10 open). <b>To check</b>: the switch in Settings › Memory, and <code>~/.leon/bin/leon update</code>. <b>What to do</b>: turn the switch on, run <code>~/.leon/bin/leon update</code>, then wait: Leon looks again every night at 3 a.m. (Paris time)."
+          "text": "<b>You see</b>: the Nightly suggestions section of Settings › Memory says “No suggestion yet.” <b>Why</b>: this is normal at first. Leon needs about 14 days of recent sessions on the same repository before a rule finds anything, and it suggests removing a lesson only 14 days after you added it. Other causes: the switch “Leon looks for suggestions each night” is off (Leon then writes no new suggestion, but the ones already there stay); the command-line tool is old and does not send what the rules count; the thing you expect does not reach the thresholds (a failure counts only in at least 3 sessions on 3 different threads; outside any thread, for example on the main branch without a pull request, the sessions of one day count as one thread; and a session with no repository counts for no lesson); you already rejected that suggestion, and a rejected suggestion never comes back; or the limit was reached (3 new suggestions a night, 10 open). <b>To check</b>: the switch in Settings › Memory, and <code>~/.leon/bin/leon update</code>. <b>What to do</b>: turn the switch on, run <code>~/.leon/bin/leon update</code>, then wait: Leon looks again every night at 3 a.m. (Paris time)."
         },
         "codexApprove": {
           "title": "Codex: nothing arrives after the install",

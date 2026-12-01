@@ -404,6 +404,11 @@ describe('les suggestions du rêve', () => {
       session('a2222222-2222-4222-8222-222222222222', { externe: true, outil: 'codex' }),
     ],
   };
+  // Le texte d'ADD finit par « … » (le remède est à écrire) ; celui-ci est fini.
+  const DONE: Proposal = {
+    ...ADD,
+    texte: '`pnpm test` failed in 4 of 9 sessions: run it outside the sandbox.',
+  };
   const REMOVE: Proposal = {
     ...ADD,
     id: '77777777-7777-4777-8777-777777777777',
@@ -511,12 +516,56 @@ describe('les suggestions du rêve', () => {
     expect(add?.attrs).toContain('disabled=""');
   });
 
-  it('un texte déjà là rend « Ajouter » actif', () => {
-    const html = render({ data: data([ADD]) });
+  it('un texte fini rend « Ajouter » actif, sans ligne d’aide', () => {
+    const html = render({ data: data([DONE]) });
 
     expect(buttons(html).find((button) => button.label === 'Add the lesson')?.attrs).not.toContain(
       'disabled=""',
     );
+    expect(html).not.toContain(`proposition-texte-${DONE.id}-note`);
+    expect(text(html)).not.toContain(en.memory.proposalUnfinished);
+  });
+
+  it.each([
+    ['en', en],
+    ['fr', fr],
+  ] as const)(
+    'un texte qui finit par « … » : « Ajouter » est coupé et une ligne d’aide le dit (%s)',
+    (locale, messages) => {
+      const html = render({ data: data([ADD]) }, locale);
+      const add = buttons(html).find((button) => button.attrs.includes(`proposition-${ADD.id}`));
+
+      expect(add?.attrs).toContain('disabled=""');
+      // reliée au bouton, avec l'id du titre déjà cité
+      expect(add?.attrs).toContain(
+        `aria-describedby="proposition-${ADD.id} proposition-texte-${ADD.id}-note"`,
+      );
+      expect(html).toMatch(new RegExp(`<p[^>]*id="proposition-texte-${ADD.id}-note"`));
+      expect(text(html)).toContain(messages.memory.proposalUnfinished);
+    },
+  );
+
+  it('des espaces après « … » : toujours coupé ; retirer, clore et un texte vide ne changent pas', () => {
+    const spaced = render({ data: data([{ ...ADD, texte: 'Avant de pousser : …  ' }]) });
+    expect(buttons(spaced).find((button) => button.label === 'Add the lesson')?.attrs).toContain(
+      'disabled=""',
+    );
+    expect(text(spaced)).toContain(en.memory.proposalUnfinished);
+
+    const html = render({
+      data: data([
+        { ...REMOVE, texte: 'Still useful: …' },
+        { ...CLOSE, texte: 'Close it: …' },
+        FROM_NOTES,
+      ]),
+    });
+    const labels = (label: string) => buttons(html).filter((button) => button.label === label);
+    expect(labels('Remove the lesson')[0]?.attrs).not.toContain('disabled=""');
+    expect(labels('Close the thread')[0]?.attrs).not.toContain('disabled=""');
+    // une note : le texte est vide, « Ajouter » est coupé, mais la ligne d'aide n'a pas lieu d'être
+    expect(labels('Add the lesson')[0]?.attrs).toContain('disabled=""');
+    expect(html).not.toMatch(/id="proposition-texte-[^"]*-note"/);
+    expect(text(html)).not.toContain(en.memory.proposalUnfinished);
   });
 
   it('sans suggestion : un état vide qui dit pourquoi', () => {

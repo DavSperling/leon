@@ -15,11 +15,13 @@ import { SECRET_MASK } from '@/capture/mask-secrets';
 import { setDreamOff } from '@/server/auth/members';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { members, users } from '@/server/db/schema/auth';
-import { propositionsMemoire, sources } from '@/server/db/schema/memory';
+import { lecons, propositionsMemoire, sources } from '@/server/db/schema/memory';
+import { withTenant } from '@/server/db/with-tenant';
 import { adminDb, adminPool } from '@/test/db';
 import { dropTeams, newTeam } from '@/test/seed-indexed';
 import { dreamCandidates } from './dream-rules';
 import { processDreamJob } from './dream-worker';
+import { writeVersion } from './versions';
 
 // Le travail de nuit du rêve (T60) sur la base de test : ses bornes, sa garde contre la suppression du compte, la langue
 // de son texte, et ce qu'il ne fait jamais (appeler un modèle, écrire dans read_log, journaliser un id ou un texte).
@@ -43,6 +45,13 @@ const PROJET = 'github.com/acme/leon';
 const JOUR = 86_400_000;
 const NOW = new Date();
 const ilYa = (jours: number) => new Date(NOW.getTime() - jours * JOUR);
+// Midi (heure d'hiver) du jour de Paris d'il y a `jours` jours, comptés au calendrier, comme dans dream-rules.db.test.ts.
+const aParis = (jours: number) => {
+  const aujourdhui = Date.parse(NOW.toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }));
+  return new Date(
+    `${new Date(aujourdhui - jours * JOUR).toISOString().slice(0, 10)}T12:00:00+01:00`,
+  );
+};
 const X = 'pnpm test:db';
 const Y = 'docker compose';
 const B = 'pnpm db:migrate';
@@ -74,7 +83,7 @@ const ko = (texte: string): Cmd => ({ texte, erreur: true, suite: false });
 const ok = (texte: string): Cmd => ({ texte, erreur: false, suite: false });
 
 // Une session de Claude Code de `ctx`, ses faits passés par le schéma de la route ; rangée dans aucun fil, elle compte
-// pour un fil à elle seule.
+// pour son jour (heure de Paris) : les sessions hors fil d'un même jour font un seul fil (décision 2 du 29/11).
 async function session(ctx: TenantContext, commandes: Cmd[], ts: Date): Promise<string> {
   const faits = SessionFactsSchema.parse({
     branche: null,
@@ -104,31 +113,77 @@ async function session(ctx: TenantContext, commandes: Cmd[], ts: Date): Promise<
   if (!row) throw new Error('session de test non créée');
   return row.id;
 }
+// n sessions, une par jour de Paris depuis hier : hors fil, n fils.
 const sessions = async (ctx: TenantContext, n: number, commandes: Cmd[]) => {
   const ids: string[] = [];
-  for (let i = 1; i <= n; i++) ids.push(await session(ctx, commandes, ilYa(i)));
+  for (let i = 1; i <= n; i++) ids.push(await session(ctx, commandes, aParis(i)));
   return ids;
 };
 // Une reprise de X par Y dans 3 sessions : un candidat reprise_repetee, qui prime sur l'échec répété de X.
 const reprise = (ctx: TenantContext) => sessions(ctx, 3, [ko(X), ok(Y), ok(X)]);
 
-// Un fil sans PR, sans session depuis 15 jours : un candidat fil_dormant.
-async function filDormant(ctx: TenantContext): Promise<void> {
-  const id = await session(ctx, [ok('pnpm build')], ilYa(15));
-  await adminDb.insert(sources).values({
-    tenantId: ctx.tenantId,
-    kind: 'leon_fil',
-    externalId: `leon:fil:${PROJET}:${randomUUID()}`,
-    ownerUserId: ctx.userId,
-    acl: [ctx.userId],
-    metadata: {
-      project: PROJET,
-      branches: ['equipe/essai'],
-      prs: [],
-      sessions: [{ id, kind: 'claude_code', date: ilYa(15).toISOString() }],
-      maj_le: ilYa(15).toISOString(),
-    },
-  });
+// Un fil sans PR, sans session depuis `jours` jours (15 par défaut) : un candidat fil_dormant. Rend son id.
+async function filDormant(ctx: TenantContext, jours = 15): Promise<string> {
+  const id = await session(ctx, [ok('pnpm build')], ilYa(jours));
+  const [row] = await adminDb
+    .insert(sources)
+    .values({
+      tenantId: ctx.tenantId,
+      kind: 'leon_fil',
+      externalId: `leon:fil:${PROJET}:${randomUUID()}`,
+      ownerUserId: ctx.userId,
+      acl: [ctx.userId],
+      metadata: {
+        project: PROJET,
+        branches: ['equipe/essai'],
+        prs: [],
+        sessions: [{ id, kind: 'claude_code', date: ilYa(jours).toISOString() }],
+        maj_le: ilYa(jours).toISOString(),
+      },
+    })
+    .returning({ id: sources.id });
+  if (!row) throw new Error('fil de test non créé');
+  return row.id;
+}
+
+// Une session de plus dans le fil, datée de `ts`.
+async function reprendre(ctx: TenantContext, filId: string, ts: Date): Promise<void> {
+  const id = await session(ctx, [ok('pnpm build')], ts);
+  await adminDb
+    .update(sources)
+    .set({
+      metadata: sql`jsonb_set(${sources.metadata}, '{sessions}', ${sources.metadata}->'sessions' || ${JSON.stringify(
+        [{ id, kind: 'claude_code', date: ts.toISOString() }],
+      )}::jsonb)`,
+    })
+    .where(eq(sources.id, filId));
+}
+
+// Une leçon de règle de `ctx`, et sa v1.
+async function lecon(ctx: TenantContext, entrees: string[]): Promise<string> {
+  const [row] = await adminDb
+    .insert(lecons)
+    .values({
+      tenantId: ctx.tenantId,
+      ownerUserId: ctx.userId,
+      projet: PROJET,
+      origine: 'regle',
+      acl: [ctx.userId],
+    })
+    .returning({ id: lecons.id });
+  if (!row) throw new Error('leçon de test non créée');
+  const v1 = await withTenant(ctx, (tx) =>
+    writeVersion(tx, ctx, {
+      leconId: row.id,
+      attendue: 0,
+      texte: 'Une leçon de règle.',
+      entrees,
+      ecritPar: 'humain',
+      motif: 'acceptation',
+    }),
+  );
+  expect(v1).toEqual({ n: 1 });
+  return row.id;
 }
 
 // Quatre candidats, dans l'ordre de T60 : la reprise, l'échec de B (4 sessions), celui de C (3), puis le fil.
@@ -139,25 +194,38 @@ async function quatre(ctx: TenantContext): Promise<void> {
   await filDormant(ctx);
 }
 
-// Une proposition déjà là, d'une autre clé.
+// Une proposition déjà là : par défaut un ajout d'une autre clé, sa preuve une session visible (sinon le travail de
+// nuit la dirait dépassée). Rend son id.
 async function proposition(
   ctx: TenantContext,
-  input: { creeLe?: Date; decision?: 'rejetee' } = {},
-): Promise<void> {
-  await adminDb.insert(propositionsMemoire).values({
-    tenantId: ctx.tenantId,
-    userId: ctx.userId,
-    projet: PROJET,
-    regle: 'echec_repete',
-    cle: `commande:ancienne ${randomUUID()}`,
-    action: 'ajouter',
-    texte: '',
-    preuves: [randomUUID()],
-    acl: [ctx.userId],
-    ...(input.creeLe ? { creeLe: input.creeLe } : {}),
-    ...(input.decision ? { decision: input.decision, decideLe: input.creeLe ?? NOW } : {}),
-  });
+  input: Partial<typeof propositionsMemoire.$inferInsert> = {},
+): Promise<string> {
+  const [row] = await adminDb
+    .insert(propositionsMemoire)
+    .values({
+      tenantId: ctx.tenantId,
+      userId: ctx.userId,
+      projet: PROJET,
+      regle: 'echec_repete',
+      cle: `commande:ancienne ${randomUUID()}`,
+      action: 'ajouter',
+      texte: '',
+      preuves: input.preuves ?? [await session(ctx, [], ilYa(1))],
+      acl: [ctx.userId],
+      ...(input.decision ? { decideLe: input.creeLe ?? NOW } : {}),
+      ...input,
+    })
+    .returning({ id: propositionsMemoire.id });
+  if (!row) throw new Error('proposition de test non créée');
+  return row.id;
 }
+const decisionOf = async (id: string) =>
+  (
+    await adminDb
+      .select({ decision: propositionsMemoire.decision, decideLe: propositionsMemoire.decideLe })
+      .from(propositionsMemoire)
+      .where(eq(propositionsMemoire.id, id))
+  )[0];
 
 const written = (ctx: TenantContext) =>
   adminDb
@@ -387,6 +455,191 @@ describe('processDreamJob', () => {
   });
 });
 
+// Décision 4 du 29/11 : le travail de nuit retire lui-même une proposition ouverte dont la cible a bougé, aux conditions
+// de l'acceptation (apply dans proposals.ts).
+describe('processDreamJob : les propositions dépassées', () => {
+  const depassees = () => logged().filter((line) => line === '[leon] reve.depassee');
+
+  it('un fil repris après la proposition : dépassée, hors des 10 ouvertes, et sa nouvelle clé s’écrit seule', async () => {
+    const [alice] = await team();
+    const fil = await filDormant(alice, 20);
+    await dream(alice);
+    expect(await keysOf(alice)).toEqual([`${fil}:${ilYa(20).toISOString()}`]);
+    // 10 ouvertes avec celle du fil : sans le balayage, le plafond.
+    for (let i = 0; i < 9; i++) await proposition(alice, { creeLe: ilYa(2) });
+    await reprendre(alice, fil, ilYa(16));
+    info.mockClear();
+
+    await dream(alice);
+
+    const duFil = (await written(alice)).filter((p) => p.filId === fil);
+    expect(Object.fromEntries(duFil.map((p) => [p.cle, p.decision]))).toEqual({
+      [`${fil}:${ilYa(20).toISOString()}`]: 'depassee',
+      [`${fil}:${ilYa(16).toISOString()}`]: null,
+    });
+    expect(duFil.find((p) => p.decision === 'depassee')?.decideLe).toEqual(expect.any(Date));
+    expect(depassees()).toHaveLength(1);
+  });
+
+  // La course de « Clore le fil » (acceptProposal : le fil en FOR UPDATE par lockTarget, puis la proposition par
+  // lockOpen) pendant que la nuit dépasse cette proposition et écrit la nouvelle clé du même fil : la clé étrangère de
+  // l'écriture attend le fil. Le balayage validé avant, l'acceptation trouve la proposition décidée, sans interblocage.
+  it('une acceptation au même moment trouve la proposition dépassée, sans interblocage', async () => {
+    const [alice] = await team();
+    const fil = await filDormant(alice, 20);
+    await dream(alice);
+    const [ancienne] = await written(alice);
+    await reprendre(alice, fil, ilYa(16));
+    const holding = await adminPool.connect();
+    let job: Promise<unknown> = Promise.resolve(null);
+    let open: unknown[] = [];
+    try {
+      await holding.query('begin');
+      await holding.query('select 1 from sources where id = $1 for update', [fil]);
+      const { rows } = await holding.query<{ xid: string }>(
+        'select pg_current_xact_id()::text as xid',
+      );
+      job = dream(alice).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await waitForWaiter(rows[0]?.xid ?? '');
+      ({ rows: open } = await holding.query(
+        'select 1 from propositions_memoire where id = $1 and decision is null for update',
+        [ancienne?.id],
+      ));
+      await holding.query('commit');
+    } finally {
+      await holding.query('rollback');
+      holding.release();
+      await job;
+    }
+
+    expect(await job).toBeNull();
+    expect(open).toEqual([]);
+    const duFil = (await written(alice)).filter((p) => p.filId === fil);
+    expect(Object.fromEntries(duFil.map((p) => [p.cle, p.decision]))).toEqual({
+      [`${fil}:${ilYa(20).toISOString()}`]: 'depassee',
+      [`${fil}:${ilYa(16).toISOString()}`]: null,
+    });
+  });
+
+  it('une leçon corrigée ou retirée à la main : dépassée ; une leçon qui n’a pas bougé : ouverte', async () => {
+    const [alice] = await team();
+    const preuves = [await session(alice, [], ilYa(1))];
+    const corrigee = await lecon(alice, preuves);
+    const retiree = await lecon(alice, preuves);
+    const stable = await lecon(alice, preuves);
+    const retirer = (leconId: string) =>
+      proposition(alice, {
+        regle: 'lecon_sans_preuve',
+        cle: `${leconId}:1`,
+        action: 'retirer',
+        leconId,
+        versionCible: 1,
+        preuves,
+      });
+    const [a, b, c] = [await retirer(corrigee), await retirer(retiree), await retirer(stable)];
+    const v2 = await withTenant(alice, (tx) =>
+      writeVersion(tx, alice, {
+        leconId: corrigee,
+        attendue: 1,
+        texte: 'Corrigée.',
+        entrees: preuves,
+        ecritPar: 'humain',
+        motif: 'correction',
+      }),
+    );
+    expect(v2).toEqual({ n: 2 });
+    await adminDb.update(lecons).set({ retireeLe: NOW }).where(eq(lecons.id, retiree));
+
+    await dream(alice);
+
+    expect((await Promise.all([a, b, c].map(decisionOf))).map((p) => p?.decision)).toEqual([
+      'depassee',
+      'depassee',
+      null,
+    ]);
+    expect(depassees()).toHaveLength(2);
+  });
+
+  it('un fil absorbé : dépassée ; un fil qui n’a pas bougé : ouverte', async () => {
+    const [alice] = await team();
+    const absorbe = await filDormant(alice, 20);
+    const garde = await filDormant(alice, 20);
+    await dream(alice);
+    await adminDb
+      .update(sources)
+      .set({
+        metadata: sql`${sources.metadata} || ${JSON.stringify({ absorbe_par: garde })}::jsonb`,
+      })
+      .where(eq(sources.id, absorbe));
+
+    await dream(alice);
+
+    const byFil = Object.fromEntries((await written(alice)).map((p) => [p.filId, p.decision]));
+    expect(byFil).toEqual({ [absorbe]: 'depassee', [garde]: null });
+  });
+
+  it('une nuit sans candidat retire quand même une proposition dont une preuve est devenue privée', async () => {
+    const [alice, paul] = await team();
+    const preuve = await session(alice, [], ilYa(1));
+    const id = await proposition(alice, { preuves: [preuve] });
+    const saine = await proposition(alice);
+    await adminDb
+      .update(sources)
+      .set({ acl: [paul.userId] })
+      .where(eq(sources.id, preuve));
+    expect(await realCandidates(alice, NOW)).toEqual([]);
+
+    await dream(alice);
+
+    expect((await decisionOf(id))?.decision).toBe('depassee');
+    expect((await decisionOf(saine))?.decision).toBeNull();
+  });
+
+  it('un rêve coupé entre la lecture et l’écriture, ou un membre parti, ne retire rien', async () => {
+    const [alice, paul] = await team();
+    const deAlice = await proposition(alice, { preuves: [randomUUID()] });
+    const dePaul = await proposition(paul, { preuves: [randomUUID()] });
+    vi.mocked(dreamCandidates).mockImplementationOnce(async () => {
+      await setDreamOff(alice, true);
+      return [];
+    });
+    await adminDb
+      .delete(members)
+      .where(and(eq(members.userId, paul.userId), eq(members.organizationId, paul.tenantId)));
+
+    await dream(alice);
+    await dream(paul);
+
+    expect((await decisionOf(deAlice))?.decision).toBeNull();
+    expect((await decisionOf(dePaul))?.decision).toBeNull();
+  });
+
+  it('ne touche jamais une proposition déjà acceptée ou rejetée', async () => {
+    const [alice] = await team();
+    // Leurs preuves n'existent plus : ouvertes, elles seraient dépassées.
+    const acceptee = await proposition(alice, {
+      preuves: [randomUUID()],
+      decision: 'acceptee',
+      decideLe: ilYa(3),
+    });
+    const rejetee = await proposition(alice, {
+      preuves: [randomUUID()],
+      decision: 'rejetee',
+      decideLe: ilYa(3),
+    });
+    const ouverte = await proposition(alice, { preuves: [randomUUID()] });
+
+    await dream(alice);
+
+    expect(await decisionOf(acceptee)).toEqual({ decision: 'acceptee', decideLe: ilYa(3) });
+    expect(await decisionOf(rejetee)).toEqual({ decision: 'rejetee', decideLe: ilYa(3) });
+    expect((await decisionOf(ouverte))?.decision).toBe('depassee');
+  });
+});
+
 // Le job attend sur la ligne que `xid` tient : il est arrivé au verrou de l'écriture.
 async function waitForWaiter(xid: string): Promise<void> {
   for (let i = 0; i < 250; i++) {
@@ -398,5 +651,5 @@ async function waitForWaiter(xid: string): Promise<void> {
     if (rows.length > 0) return;
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
-  throw new Error('le job n’a jamais attendu la suppression du compte');
+  throw new Error('le job n’a jamais attendu la transaction tenue');
 }

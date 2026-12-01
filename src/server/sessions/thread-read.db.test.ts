@@ -13,6 +13,7 @@ import { seedRun } from '@/test/seed-search';
 import {
   readDossier as dossierOf,
   etatCourt,
+  filBranch,
   filTitle,
   readThread as threadOf,
   readVersions as versionsOf,
@@ -622,6 +623,12 @@ describe('filTitle et etatCourt', () => {
 
   it('sans branche ni session datée : « fil »', () => {
     expect(filTitle({ id: 'x', metadata: {} })).toBe('fil');
+  });
+
+  it('filBranch : la branche réduite, ou null sans branche lisible', () => {
+    expect(filBranch({ id: 'x', metadata: { branches: ['paul/fil'] } })).toBe('paul/fil');
+    expect(filBranch({ id: 'x', metadata: { branches: ['é'], sessions } })).toBeNull();
+    expect(filBranch({ id: 'x', metadata: {} })).toBeNull();
   });
 
   it('la ligne sous « Où j’en suis », sur une ligne, 200 caractères au plus ; rien pour un état déterministe', () => {

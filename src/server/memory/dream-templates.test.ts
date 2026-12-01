@@ -17,6 +17,7 @@ const VALEURS = {
   echecDisparu: { commande: 'pnpm test', n: 5, m: 6, depuis: DATE },
   leconSansPreuve: { derniere: DATE },
   filDormant: { fil: 'equipe/essai', derniere: DATE, prs: 2 },
+  filDormantSansBranche: { debut: DATE, derniere: DATE, prs: 2 },
 } satisfies { [K in DreamTemplate['cle']]: Extract<DreamTemplate, { cle: K }>['valeurs'] };
 
 // Les paramètres ICU d'un message, comme messages.test.ts.

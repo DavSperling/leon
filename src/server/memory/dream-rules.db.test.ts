@@ -29,6 +29,13 @@ const AUTRE = 'github.com/acme/autre';
 const JOUR = 86_400_000;
 const NOW = new Date();
 const ilYa = (jours: number) => new Date(NOW.getTime() - jours * JOUR);
+// `heure` h (heure d'hiver, donc le même jour l'été aussi) du jour de Paris d'il y a `jours` jours, comptés au
+// calendrier : deux `jours` différents font deux jours différents, même après le passage à l'heure d'hiver (25 h).
+const aParis = (jours: number, heure: number) => {
+  const aujourdhui = Date.parse(NOW.toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }));
+  const jour = new Date(aujourdhui - jours * JOUR).toISOString().slice(0, 10);
+  return new Date(`${jour}T${String(heure).padStart(2, '0')}:00:00+01:00`);
+};
 const X = 'pnpm test:db';
 const Y = 'docker compose';
 
@@ -98,10 +105,11 @@ async function session(ctx: TenantContext, input: SessionInput = {}): Promise<st
   if (!row) throw new Error('session de test non créée');
   return row.id;
 }
-// n sessions pareilles, de la plus récente (hier) à la plus ancienne.
+// n sessions pareilles, de la plus récente (hier) à la plus ancienne, à midi, une par jour de Paris : hors fil, chacune
+// compte pour un fil (son jour).
 const sessions = async (ctx: TenantContext, n: number, input: SessionInput = {}) => {
   const ids: string[] = [];
-  for (let i = 1; i <= n; i++) ids.push(await session(ctx, { ts: ilYa(i), ...input }));
+  for (let i = 1; i <= n; i++) ids.push(await session(ctx, { ts: aParis(i, 12), ...input }));
   return ids;
 };
 // Une session d'une CLI à jour, sans rien à relever.
@@ -313,7 +321,7 @@ describe('echec_repete', () => {
         tours: [],
         sessionsTouchees: 3,
         sessionsPeriode: 7,
-        derniere: ilYa(1),
+        derniere: aParis(1, 12),
         gabarit: {
           cle: 'echecCommande',
           valeurs: { commande: X, n: 3, m: 7, depuis: ilYa(14) },
@@ -335,7 +343,7 @@ describe('echec_repete', () => {
     expect(await of(alice, 'echec_repete')).toEqual([]);
   });
 
-  it('les fils : 3 dans un même fil, rien ; 2 dans un fil et 1 hors fil, rien ; 3 hors fil, une', async () => {
+  it('les fils : 3 dans un même fil, rien ; 2 dans un fil et 1 hors fil, rien ; 3 hors fil sur 3 jours, une', async () => {
     const [alice] = await team();
     await memeFil(alice, await sessions(alice, 3, { commandes: [ko(X)] }));
     expect(await of(alice, 'echec_repete')).toEqual([]);
@@ -349,6 +357,19 @@ describe('echec_repete', () => {
     const [carla] = await team();
     await sessions(carla, 3, { commandes: [ko(X)] });
     expect(await cles(carla, 'echec_repete')).toEqual([ici(`commande:${X}`)]);
+  });
+
+  it('hors fil, un jour de Paris compte pour un fil : 3 le même après-midi, rien ; 2 le même jour et 1 un autre, rien', async () => {
+    const [alice] = await team();
+    for (const heure of [13, 15, 17])
+      await session(alice, { commandes: [ko(X)], ts: aParis(2, heure) });
+    expect(await of(alice, 'echec_repete')).toEqual([]);
+
+    const [bob] = await team();
+    await session(bob, { commandes: [ko(X)], ts: aParis(2, 9) });
+    await session(bob, { commandes: [ko(X)], ts: aParis(2, 15) });
+    await session(bob, { commandes: [ko(X)], ts: aParis(4, 15) });
+    expect(await of(bob, 'echec_repete')).toEqual([]);
   });
 
   it('un fil absorbé ne compte pas : ses sessions sont hors fil', async () => {
@@ -527,13 +548,13 @@ describe('reprise_repetee', () => {
         tours: [],
         sessionsTouchees: 3,
         sessionsPeriode: 4,
-        derniere: ilYa(1),
+        derniere: aParis(1, 12),
         gabarit: { cle: 'reprise', valeurs: { x: X, y: Y, n: 3, m: 4 } },
       },
     ]);
   });
 
-  it('dans 2 sessions : rien ; dans 3 sessions de 2 fils : rien', async () => {
+  it('dans 2 sessions : rien ; dans 3 sessions de 2 fils : rien ; 3 hors fil le même jour : rien', async () => {
     const [alice] = await team();
     await sessions(alice, 2, { commandes: reprise });
     expect(await of(alice, 'reprise_repetee')).toEqual([]);
@@ -542,6 +563,11 @@ describe('reprise_repetee', () => {
     const ids = await sessions(bob, 3, { commandes: reprise });
     await memeFil(bob, ids.slice(0, 2));
     expect(await of(bob, 'reprise_repetee')).toEqual([]);
+
+    const [carla] = await team();
+    for (const heure of [13, 15, 17])
+      await session(carla, { commandes: reprise, ts: aParis(2, heure) });
+    expect(await of(carla, 'reprise_repetee')).toEqual([]);
   });
 
   it('les Y écartés : lectures, `git` seul et lanceurs de vérification ; le dernier Y permis compte', async () => {
@@ -681,7 +707,7 @@ describe('echec_disparu', () => {
         tours: [],
         sessionsTouchees: 5,
         sessionsPeriode: 5,
-        derniere: ilYa(1),
+        derniere: aParis(1, 12),
         gabarit: {
           cle: 'echecDisparu',
           valeurs: { commande: X, n: 5, m: 5, depuis: ilYa(14) },
@@ -899,6 +925,25 @@ describe('fil_dormant', () => {
           cle: 'filDormant',
           valeurs: { fil: 'equipe/le-reve', derniere: ilYa(15), prs: 1 },
         },
+      },
+    ]);
+  });
+
+  it('sans branche lisible : le gabarit « filDormantSansBranche », sans nom, avec le début du fil', async () => {
+    const [alice] = await team();
+    const vieille = await session(alice, { ts: ilYa(20) });
+    const recente = await session(alice, { ts: ilYa(15) });
+    await fil(alice, {
+      branche: '',
+      sessions: [
+        { id: vieille, date: ilYa(20) },
+        { id: recente, date: ilYa(15) },
+      ],
+    });
+    expect((await of(alice, 'fil_dormant')).map((c) => c.gabarit)).toEqual([
+      {
+        cle: 'filDormantSansBranche',
+        valeurs: { debut: ilYa(20), derniere: ilYa(15), prs: 0 },
       },
     ]);
   });

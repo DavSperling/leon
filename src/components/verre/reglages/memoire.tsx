@@ -30,6 +30,7 @@ import {
   toast,
 } from '@/components/verre';
 import { SOURCE_KIND_LABELS } from '@/lib/labels';
+import { unfinishedLesson } from '@/lib/lesson-draft';
 import { formatDate, formatDateTime } from '@/lib/verre';
 import { nb } from '@/lib/verre/nb';
 import type {
@@ -776,6 +777,9 @@ function ProposalRow({
   const [rejecting, startRejecting] = useTransition();
   const title = `proposition-${proposal.id}`;
   const panel = `preuves-${proposal.id}`;
+  // Un texte qui finit par « … » attend encore son remède : la ligne d'aide (celle de Field, `<id>-note`) le dit.
+  const field = `proposition-texte-${proposal.id}`;
+  const unfinished = adds && unfinishedLesson(text);
 
   const accept = () =>
     startAccepting(async () => {
@@ -813,7 +817,12 @@ function ProposalRow({
       </p>
       <form action={accept} className="mt-2 grid gap-3">
         {adds ? (
-          <Field label={t('proposalText')} aside={<Count value={text} max={max} />}>
+          <Field
+            id={field}
+            label={t('proposalText')}
+            aside={<Count value={text} max={max} />}
+            help={unfinished ? t('proposalUnfinished') : undefined}
+          >
             <Textarea
               value={text}
               onChange={(event) => setText(event.target.value)}
@@ -835,8 +844,8 @@ function ProposalRow({
               size="sm"
               variant="primary"
               loading={accepting}
-              disabled={adds && text.trim() === ''}
-              aria-describedby={title}
+              disabled={adds && (text.trim() === '' || unfinished)}
+              aria-describedby={unfinished ? `${title} ${field}-note` : title}
             >
               {t(kind.accept)}
             </Button>

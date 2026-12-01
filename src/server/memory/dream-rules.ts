@@ -5,8 +5,8 @@ import type { propositionsMemoire } from '@/server/db/schema/memory';
 import { type Tx, withTenant } from '@/server/db/with-tenant';
 import { LAST_TS_SQL, textArray } from '@/server/search/filters-sql';
 import { prStates } from '@/server/sessions/start-context';
-import { filTitle } from '@/server/sessions/thread-read';
-import { FIL } from '@/server/sessions/threads';
+import { filBranch } from '@/server/sessions/thread-read';
+import { FIL, listOf } from '@/server/sessions/threads';
 import { LISIBLE } from './versions';
 
 // Les six règles du rêve (T60 ; D39 amendé le 27/11 au soir, C15 du plan de la mémoire à disposition) : pour une
@@ -28,7 +28,9 @@ export type DreamTemplate =
   | { cle: 'reprise'; valeurs: { x: string; y: string; n: number; m: number } }
   | { cle: 'echecDisparu'; valeurs: { commande: string; n: number; m: number; depuis: Date } }
   | { cle: 'leconSansPreuve'; valeurs: { derniere: Date } }
-  | { cle: 'filDormant'; valeurs: { fil: string; derniere: Date; prs: number } };
+  | { cle: 'filDormant'; valeurs: { fil: string; derniere: Date; prs: number } }
+  // Un fil sans branche lisible : pas de nom à écrire (« fil du JJ/MM » serait en français dans un texte anglais).
+  | { cle: 'filDormantSansBranche'; valeurs: { debut: Date; derniere: Date; prs: number } };
 export type DreamCandidate = {
   regle: DreamRule;
   projet: string | null;
@@ -49,6 +51,8 @@ export type DreamCandidate = {
   gabarit: DreamTemplate | null;
 };
 
+// Celui du point du matin, écrit ici : briefing-prompt.ts tire src/server/llm, que le rêve n'importe pas.
+export const DREAM_TIME_ZONE = 'Europe/Paris';
 const JOUR = 86_400_000;
 const FENETRE_JOURS = 14;
 const PREUVES_JOURS = 90;
@@ -142,8 +146,9 @@ const elements = (champ: string) =>
 // Les sessions de code de la personne qui comptent pour les règles de commandes (D39) : avec un dépôt et des faits,
 // datées dans la fenêtre. `cmd` : leurs commandes hors suite, la tête (agent 0) puis chaque agent, dans l'ordre ; un
 // fait sans `suite` (d'avant T58) compte comme une suite. `fil` : le premier fil non absorbé de la personne qui la
-// range, par id, comme sessionThreads, sinon la session elle-même. `periode` : les dénominateurs, des sessions d'une
-// CLI à jour (choix du rédacteur 20).
+// range, par id, comme sessionThreads, sinon son jour, heure de Paris : les sessions hors fil d'un même jour comptent
+// pour un fil (décision 2 du 29/11). `periode` : les dénominateurs, des sessions d'une CLI à jour (choix du
+// rédacteur 20).
 const base = ({ ctx, depuis }: Window) => sql`
   w as (
     select * from (
@@ -164,11 +169,11 @@ const base = ({ ctx, depuis }: Window) => sql`
     where c.v->'suite' = 'false'::jsonb),
   fil as (
     select w.id, coalesce((
-      select f.id from sources f
+      select f.id::text from sources f
       where f.tenant_id = ${ctx.tenantId} and f.owner_user_id = ${ctx.userId} and f.kind = ${FIL}
         and f.metadata->>'absorbe_par' is null
         and f.metadata->'sessions' @> jsonb_build_array(jsonb_build_object('id', w.id::text))
-      order by f.id limit 1), w.id) as fil
+      order by f.id limit 1), 'jour:' || to_char(w.ts at time zone ${DREAM_TIME_ZONE}, 'YYYY-MM-DD')) as fil
     from w),
   periode as (
     select a.projet,
@@ -384,6 +389,11 @@ async function dormants(tx: Tx, ctx: TenantContext, now: Date): Promise<DreamCan
     at += prs.length;
     if (!etats.every((etat) => etat === 'merged' || etat === 'closed')) return [];
     const derniere = new Date(row.date);
+    const branche = filBranch(row);
+    // Le début : la date de la première session de la liste, comme la lit filTitle ; la dernière si elle est illisible.
+    const [premiere] = listOf(row, 'sessions');
+    const date = new Date(String((premiere as { date?: unknown } | undefined)?.date));
+    const debut = Number.isNaN(date.getTime()) ? derniere : date;
     return [
       {
         regle: 'fil_dormant' as const,
@@ -398,10 +408,10 @@ async function dormants(tx: Tx, ctx: TenantContext, now: Date): Promise<DreamCan
         sessionsTouchees: null,
         sessionsPeriode: null,
         derniere,
-        gabarit: {
-          cle: 'filDormant',
-          valeurs: { fil: filTitle(row), derniere, prs: prs.length },
-        },
+        gabarit:
+          branche === null
+            ? { cle: 'filDormantSansBranche', valeurs: { debut, derniere, prs: prs.length } }
+            : { cle: 'filDormant', valeurs: { fil: branche, derniere, prs: prs.length } },
       },
     ];
   });

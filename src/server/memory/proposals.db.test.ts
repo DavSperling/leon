@@ -28,6 +28,15 @@ const PROJET = 'github.com/acme/leon';
 const AUTRE = 'github.com/acme/autre';
 const JOUR = 86_400_000;
 const ilYa = (jours: number) => new Date(Date.now() - jours * JOUR);
+// Midi (heure d'hiver) du jour de Paris d'il y a `jours` jours, comptés au calendrier, comme dans dream-rules.db.test.ts.
+const aParis = (jours: number) => {
+  const aujourdhui = Date.parse(
+    new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' }),
+  );
+  return new Date(
+    `${new Date(aujourdhui - jours * JOUR).toISOString().slice(0, 10)}T12:00:00+01:00`,
+  );
+};
 const X = 'pnpm test:db';
 const Y = 'docker compose up -d';
 
@@ -71,9 +80,10 @@ async function session(
   if (!row) throw new Error('session de test non créée');
   return row.id;
 }
+// n sessions, une par jour de Paris depuis hier : hors fil, n fils.
 const sessions = async (ctx: TenantContext, n: number, commandes?: Cmd[]) => {
   const ids: string[] = [];
-  for (let i = 1; i <= n; i++) ids.push(await session(ctx, { commandes, ts: ilYa(i) }));
+  for (let i = 1; i <= n; i++) ids.push(await session(ctx, { commandes, ts: aParis(i) }));
   return ids;
 };
 
@@ -377,6 +387,36 @@ describe('acceptProposal : ajouter', () => {
     ]);
   });
 
+  it('un texte qui finit par « … » est refusé : rien n’est écrit, la proposition reste ouverte ; complété, il passe', async () => {
+    const [alice] = (await team()) as [TenantContext];
+    const id = await proposal(alice, {
+      preuves: await sessions(alice, 3),
+      texte: '`pnpm test:db` a échoué dans 3 sessions sur 9 : …',
+    });
+
+    // le texte de la proposition, tel quel, puis celui que la personne renvoie, avec ou sans espaces après
+    expect(await acceptProposal(alice, { recent: true, id })).toBe('invalide');
+    expect(
+      await acceptProposal(alice, { recent: true, id, texte: 'Lancer docker d’abord : …' }),
+    ).toBe('invalide');
+    expect(
+      await acceptProposal(alice, { recent: true, id, texte: 'Lancer docker d’abord : …  \n' }),
+    ).toBe('invalide');
+    expect(await stateOf(id)).toMatchObject({ decision: null, leconId: null });
+    expect(await lessonsOf(alice)).toEqual([]);
+
+    expect(
+      await acceptProposal(alice, {
+        recent: true,
+        id,
+        texte: 'Lancer docker d’abord, puis les tests.',
+      }),
+    ).toBe('acceptee');
+    expect((await listLessons(alice, PROJET)).map((one) => one.texte)).toEqual([
+      'Lancer docker d’abord, puis les tests.',
+    ]);
+  });
+
   it('sans connexion récente : « reconnexion », la proposition reste ouverte et rien n’est écrit', async () => {
     const [alice] = (await team()) as [TenantContext];
     const id = await proposal(alice, { preuves: await sessions(alice, 3) });
@@ -443,7 +483,7 @@ describe('acceptProposal : ajouter', () => {
   it('déjà décidée : introuvable ; la même clé n’est jamais reproposée, une dépassée peut revenir', async () => {
     const [alice] = (await team()) as [TenantContext];
     const preuves = await sessions(alice, 3, [{ texte: X, erreur: true, suite: false }]);
-    // Trois sessions sans fil, donc trois fils : echec_repete de X.
+    // Trois sessions sans fil sur trois jours de Paris, donc trois fils : echec_repete de X.
     const has = async () =>
       (await dreamCandidates(alice)).some(
         (c) => c.regle === 'echec_repete' && c.cle === `commande:${X}`,

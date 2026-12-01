@@ -1,6 +1,7 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { factText } from '@/capture/session-facts';
+import { unfinishedLesson } from '@/lib/lesson-draft';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { organizations, users } from '@/server/db/schema/auth';
 import { lecons, propositionsMemoire, sources } from '@/server/db/schema/memory';
@@ -11,7 +12,8 @@ import { latestIn, lockTarget, writeVersion } from './versions';
 
 // Les propositions du rêve, côté de la personne (T61 ; D35, D37, D39 et C15 du plan de la mémoire à disposition) :
 // les lire, les accepter, les rejeter. Seules les actions du site (settings/actions.ts) appellent ce module, sous la
-// session du navigateur : aucune route à jeton ni aucun outil MCP ne l'importe (session-only.test.ts). Tout se lit sous
+// session du navigateur : aucune route à jeton ni aucun outil MCP ne l'importe (session-only.test.ts) ; le travail de
+// nuit n'en prend que VISIBLE, pour retirer les dépassées. Tout se lit sous
 // withTenant, avec user_id ou owner_user_id = ctx.userId en plus de la RLS. Rien n'est noté au journal des lectures.
 
 type Row = typeof propositionsMemoire.$inferSelect;
@@ -48,7 +50,7 @@ const reducedKey = (regle: Row['regle'], cle: string): string | null =>
       : null;
 
 // D35 : chaque preuve et chaque tour de la proposition `p` encore visibles de la personne, et à elle.
-const VISIBLE = (ctx: TenantContext) => sql`(
+export const VISIBLE = (ctx: TenantContext) => sql`(
   (select count(*) from sources s where s.tenant_id = p.tenant_id and s.owner_user_id = ${ctx.userId}
     and s.id = any(p.preuves)) = cardinality(p.preuves)
   and (select count(*) from turns t join sources s on s.tenant_id = t.tenant_id and s.id = t.source_id
@@ -238,7 +240,9 @@ export async function acceptProposal(
     if (!p) return 'introuvable';
     if (p.action === 'ajouter' && !input.recent) return 'reconnexion';
     const texte = TexteSchema.safeParse(input.texte ?? p.texte);
-    if (p.action === 'ajouter' && !texte.success) return 'invalide';
+    // Un texte qui finit par « … » attend encore son remède : refusé, la proposition reste ouverte.
+    if (p.action === 'ajouter' && (!texte.success || unfinishedLesson(texte.data)))
+      return 'invalide';
     const locked =
       p.action === 'retirer' && p.leconId !== null
         ? await lockTarget(tx, ctx, { leconId: p.leconId })

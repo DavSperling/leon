@@ -12,7 +12,8 @@ import { logError, safeErrorSummary } from '@/server/log';
 import { wakeQueueAfter } from '@/server/pipeline/queue';
 import { textArray } from '@/server/search/filters-sql';
 import { DREAM_QUEUES, DreamJobSchema, enqueueDream, getDreamBoss } from './dream-queue';
-import { type DreamCandidate, dreamCandidates } from './dream-rules';
+import { DREAM_TIME_ZONE, type DreamCandidate, dreamCandidates } from './dream-rules';
+import { VISIBLE } from './proposals';
 
 // Le travail de nuit du rêve (T60 ; D39, C15 du plan de la mémoire à disposition) : chaque nuit à 3 h, heure de Paris,
 // avant le point de 6 h, le tic `reve-nuit` met en file un job par personne dont le rêve est allumé (reves_a_faire),
@@ -22,8 +23,6 @@ import { type DreamCandidate, dreamCandidates } from './dream-rules';
 // tourné ».
 
 export const DREAM_CRON = '0 3 * * *';
-// Celui du point du matin, écrit ici : briefing-prompt.ts tire src/server/llm, que le rêve n'importe pas.
-export const DREAM_TIME_ZONE = 'Europe/Paris';
 // 3 propositions nouvelles par nuit, 10 ouvertes (D39).
 export const NUIT_MAX = 3;
 export const OUVERTES_MAX = 10;
@@ -89,6 +88,32 @@ async function stillVisible(tx: Tx, ctx: TenantContext, c: DreamCandidate): Prom
   return rows[0]?.ok === true;
 }
 
+// Décision 4 du 29/11 : les ouvertes de la personne dont la cible a bougé passent à « dépassée », aux conditions
+// d'apply() (proposals.ts), pour ne pas se doubler ni compter dans les 10 ouvertes. Leur clé revient la nuit suivante :
+// les candidats de cette nuit ont été lus avant. La clé d'un fil dormant : `<id du fil>:<date ISO de sa dernière
+// session>` (D39).
+async function sweep(tx: Tx, ctx: TenantContext): Promise<void> {
+  const { rows } = await tx.execute<{ id: string }>(sql`
+    update propositions_memoire p set decision = 'depassee', decide_le = now()
+    where p.tenant_id = ${ctx.tenantId} and p.user_id = ${ctx.userId} and p.decision is null
+      and (not ${VISIBLE(ctx)} or case p.action
+        when 'retirer' then not exists (
+            select 1 from lecons l where l.tenant_id = p.tenant_id and l.id = p.lecon_id and l.retiree_le is null)
+          or coalesce((select max(v.n) from versions_memoire v
+            where v.tenant_id = p.tenant_id and v.lecon_id = p.lecon_id), 0) is distinct from p.version_cible
+        when 'clore' then not exists (
+            select 1 from sources f where f.tenant_id = p.tenant_id and f.id = p.fil_id
+              and f.metadata->>'absorbe_par' is null and not exists (
+                select 1 from jsonb_array_elements(case when jsonb_typeof(f.metadata->'sessions') = 'array'
+                  then f.metadata->'sessions' else '[]'::jsonb end) e
+                where (e->>'date')::timestamptz > substr(p.cle, strpos(p.cle, ':') + 1)::timestamptz))
+          or coalesce((select max(v.n) from versions_memoire v
+            where v.tenant_id = p.tenant_id and v.source_id = p.fil_id), 0) <> coalesce(p.version_cible, 0)
+        else false end)
+    returning p.id`);
+  for (let i = 0; i < rows.length; i++) count('depassee');
+}
+
 type Translator = (key: NonNullable<DreamCandidate['gabarit']>['cle'], values: object) => string;
 
 // Le texte d'un gabarit de `memory.dream`, ses dates en jour et mois courts, heure de Paris ; vide sans gabarit (la
@@ -109,8 +134,20 @@ function draft(t: Translator, locale: Locale, c: DreamCandidate): string {
   return factText(t(c.gabarit.cle, values), TEXTE_MAX);
 }
 
+// La langue de la personne, en anglais si elle n'en a pas, et ses gabarits.
+async function language(userId: string): Promise<{ locale: Locale; t: Translator }> {
+  const locale: Locale = (await readLocale(userId)) ?? 'en';
+  const messages = (await import(`../../../messages/${locale}.json`)).default;
+  return {
+    locale,
+    t: createTranslator({ locale, messages, namespace: 'memory.dream' }) as Translator,
+  };
+}
+
 // Le rêve d'une personne à `now`. Rejoué (reprise, seconde instance), il n'écrit jamais deux fois la même clé (l'index
-// unique) ni plus que les bornes, comptées sous le verrou d'après ce qui est déjà écrit.
+// unique) ni plus que les bornes, comptées sous le verrou d'après ce qui est déjà écrit. Le balayage des dépassées a
+// lieu même sans candidat, dans sa propre transaction, validée avant l'écriture : une acceptation au même moment (la
+// cible, puis la proposition) le trouve fait au lieu de l'attendre pendant que l'écriture attend sa cible.
 export async function processDreamJob(data: unknown, now: Date = new Date()): Promise<void> {
   const job = DreamJobSchema.parse(data);
   try {
@@ -118,10 +155,11 @@ export async function processDreamJob(data: unknown, now: Date = new Date()): Pr
     if (!ctx || (await dreamOffAt(ctx)) !== null) return;
     count('personne');
     const candidates = await dreamCandidates(ctx, now);
+    await withTenant(ctx, async (tx) => {
+      if (await lockDreamer(tx, ctx)) await sweep(tx, ctx);
+    });
     if (candidates.length === 0) return;
-    const locale: Locale = (await readLocale(ctx.userId)) ?? 'en';
-    const messages = (await import(`../../../messages/${locale}.json`)).default;
-    const t = createTranslator({ locale, messages, namespace: 'memory.dream' }) as Translator;
+    const { locale, t } = await language(ctx.userId);
     await withTenant(ctx, async (tx) => {
       if (!(await lockDreamer(tx, ctx))) return;
       let { nuit, ouvertes } = await written(tx, ctx);

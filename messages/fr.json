@@ -1327,6 +1327,7 @@
     "frequency": "{n, plural, one {# session} other {# sessions}} sur {m}",
     "proposalText": "Leçon à ajouter",
     "proposalPlaceholder": "Écrivez la leçon que vous voulez garder.",
+    "proposalUnfinished": "Complétez la leçon avant de l’ajouter : dites ce qu’il faut faire quand cela arrive.",
     "acceptAdd": "Ajouter la leçon",
     "acceptRemove": "Retirer la leçon",
     "acceptClose": "Clore le fil",
@@ -1345,6 +1346,7 @@
       "echecCommande": "`{commande}` a échoué dans {n} sessions sur {m} depuis le {depuis} : …",
       "echecOutil": "L’outil `{outil}` a échoué dans {n} sessions sur {m} depuis le {depuis} : …",
       "filDormant": "Aucune session sur le fil `{fil}` depuis le {derniere}, {prs, plural, =0 {et il n’a aucune PR} one {et sa PR est fusionnée ou fermée} other {et ses # PR sont fusionnées ou fermées}} : le clore ?",
+      "filDormantSansBranche": "Aucune session depuis le {derniere} sur un fil sans branche, commencé le {debut}, {prs, plural, =0 {et il n’a aucune PR} one {et sa PR est fusionnée ou fermée} other {et ses # PR sont fusionnées ou fermées}} : le clore ?",
       "leconSansPreuve": "Toutes les preuves de cette leçon ont plus de 90 jours (la plus récente date du {derniere}) : sert-elle encore ?",
       "echecDisparu": "`{commande}` a réussi dans {n} sessions sur {m} depuis le {depuis}, sans un échec : cette leçon sert-elle encore ?",
       "reprise": "Quand `{x}` échoue, `{y}` l’a fait passer ({n} sessions sur {m})."
@@ -2178,7 +2180,7 @@
         },
         "noProposals": {
           "title": "« Aucune suggestion pour l’instant. »",
-          "text": "<b>Ce que vous voyez</b> : la section « Suggestions de la nuit » de Réglages › Mémoire dit « Aucune suggestion pour l’instant. » <b>Pourquoi</b> : c’est normal au début. Leon a besoin d’environ 14 jours de sessions récentes sur un même dépôt avant qu’une règle trouve quelque chose, et il ne propose de retirer une leçon que 14 jours après son ajout. Autres causes : l’interrupteur « Leon cherche des suggestions chaque nuit » est coupé (Leon n’écrit alors plus de suggestion nouvelle, mais celles qui sont là restent) ; l’outil en ligne de commande est ancien et n’envoie pas ce que les règles comptent ; ce que vous attendez n’atteint pas les seuils (un échec ne compte que dans au moins 3 sessions de 3 fils différents, et une session sans dépôt ne compte pour aucune leçon) ; vous avez déjà rejeté cette suggestion, et une suggestion rejetée ne revient jamais ; ou la limite est atteinte (3 suggestions nouvelles par nuit, 10 ouvertes). <b>Pour vérifier</b> : l’interrupteur de Réglages › Mémoire, et <code>~/.leon/bin/leon update</code>. <b>Que faire</b> : rallumez l’interrupteur, lancez <code>~/.leon/bin/leon update</code>, puis attendez : Leon cherche de nouveau chaque nuit à 3 h (heure de Paris)."
+          "text": "<b>Ce que vous voyez</b> : la section « Suggestions de la nuit » de Réglages › Mémoire dit « Aucune suggestion pour l’instant. » <b>Pourquoi</b> : c’est normal au début. Leon a besoin d’environ 14 jours de sessions récentes sur un même dépôt avant qu’une règle trouve quelque chose, et il ne propose de retirer une leçon que 14 jours après son ajout. Autres causes : l’interrupteur « Leon cherche des suggestions chaque nuit » est coupé (Leon n’écrit alors plus de suggestion nouvelle, mais celles qui sont là restent) ; l’outil en ligne de commande est ancien et n’envoie pas ce que les règles comptent ; ce que vous attendez n’atteint pas les seuils (un échec ne compte que dans au moins 3 sessions de 3 fils différents ; hors de tout fil, par exemple sur la branche principale sans pull request, les sessions d’un même jour comptent pour un seul fil ; et une session sans dépôt ne compte pour aucune leçon) ; vous avez déjà rejeté cette suggestion, et une suggestion rejetée ne revient jamais ; ou la limite est atteinte (3 suggestions nouvelles par nuit, 10 ouvertes). <b>Pour vérifier</b> : l’interrupteur de Réglages › Mémoire, et <code>~/.leon/bin/leon update</code>. <b>Que faire</b> : rallumez l’interrupteur, lancez <code>~/.leon/bin/leon update</code>, puis attendez : Leon cherche de nouveau chaque nuit à 3 h (heure de Paris)."
         },
         "codexApprove": {
           "title": "Codex : rien n’arrive après l’installation",

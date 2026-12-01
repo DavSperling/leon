@@ -97,13 +97,19 @@ export type VersionsRead = {
 // Un compteur, relevé par T38 : une ligne par état masqué par la règle de lecture, sans texte ni id.
 const countMasked = () => console.info('[leon]', 'fil.etat_masque');
 
-// Le titre d'un fil (D24) : sa branche réduite à [A-Za-z0-9._/-], 60 caractères au plus, sinon « fil du JJ/MM » au
-// jour de sa première session, en UTC. Jamais le titre d'une session ni d'une PR : l'agent ou un inconnu l'écrit.
-export function filTitle(fil: Fil): string {
+// La branche d'un fil (D24), réduite à [A-Za-z0-9._/-], 60 caractères au plus ; null s'il n'en a pas de lisible.
+export function filBranch(fil: Fil): string | null {
   const [branch] = listOf(fil, 'branches');
   const reduced =
     typeof branch === 'string' ? branch.replace(/[^A-Za-z0-9._/-]/g, '').slice(0, TITRE_MAX) : '';
-  if (reduced !== '') return reduced;
+  return reduced === '' ? null : reduced;
+}
+
+// Le titre d'un fil (D24) : sa branche réduite (filBranch), sinon « fil du JJ/MM » au jour de sa première session,
+// en UTC. Jamais le titre d'une session ni d'une PR : l'agent ou un inconnu l'écrit.
+export function filTitle(fil: Fil): string {
+  const branch = filBranch(fil);
+  if (branch !== null) return branch;
   const [first] = listOf(fil, 'sessions');
   const date = new Date(String((first as { date?: unknown } | undefined)?.date));
   if (Number.isNaN(date.getTime())) return 'fil';

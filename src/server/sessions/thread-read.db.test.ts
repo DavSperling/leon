@@ -13,6 +13,7 @@ import { seedRun } from '@/test/seed-search';
 import {
   readDossier as dossierOf,
   etatCourt,
+  filBranch,
   filTitle,
   readThread as threadOf,
   readVersions as versionsOf,
@@ -469,6 +470,21 @@ describe('readDossier', () => {
     expect(other.fils.map((one) => one.id)).toEqual([otherFil, branchFil]);
   });
 
+  it('un fil clos (T61) : absent du dossier, sauf sur sa branche ; il reste lisible par son id', async () => {
+    const [paul] = await team();
+    const ouvert = await fil(paul, { branches: ['paul/ouvert'] });
+    const clos = await fil(paul, {
+      branches: ['paul/clos'],
+      extra: { clos_le: '2026-11-20T10:00:00.000Z' },
+    });
+
+    const ailleurs = await readDossier(paul, { projet: PROJECT, branche: 'paul/autre' });
+    expect(ailleurs).toMatchObject({ total: 1, fils: [{ id: ouvert }] });
+    const surSaBranche = await readDossier(paul, { projet: PROJECT, branche: 'paul/clos' });
+    expect(surSaBranche.fils.map((one) => one.id)).toEqual([clos, ouvert]);
+    expect(await readThread(paul, { projet: PROJECT, id: clos })).toMatchObject({ id: clos });
+  });
+
   it('une PR liée rendue privée : le compte des sources liées baisse', async () => {
     const [paul, marie] = await team();
     const message = await linked(paul);
@@ -607,6 +623,12 @@ describe('filTitle et etatCourt', () => {
 
   it('sans branche ni session datée : « fil »', () => {
     expect(filTitle({ id: 'x', metadata: {} })).toBe('fil');
+  });
+
+  it('filBranch : la branche réduite, ou null sans branche lisible', () => {
+    expect(filBranch({ id: 'x', metadata: { branches: ['paul/fil'] } })).toBe('paul/fil');
+    expect(filBranch({ id: 'x', metadata: { branches: ['é'], sessions } })).toBeNull();
+    expect(filBranch({ id: 'x', metadata: {} })).toBeNull();
   });
 
   it('la ligne sous « Où j’en suis », sur une ligne, 200 caractères au plus ; rien pour un état déterministe', () => {

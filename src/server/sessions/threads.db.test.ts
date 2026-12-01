@@ -210,6 +210,38 @@ describe('fileSession', () => {
     expect(mocks.enqueueLiaison.mock.calls).toEqual(mocks.enqueueFilMaj.mock.calls);
   });
 
+  it('un fil clos (T61) se rouvre à une session postérieure, par sa branche ou par une PR ; une vieille session réimportée ne le rouvre pas', async () => {
+    const { paul } = await team();
+    const pr = { repo: 'acme/leon', numero: 150, par: 'pr-link' } as const;
+    await file(paul, await session(paul, { prs: [pr] }));
+    const [fil] = await filsOf(paul);
+    const close = () =>
+      adminDb
+        .update(sources)
+        .set({
+          metadata: sql`${sources.metadata} || jsonb_build_object('clos_le', now() - interval '1 day')`,
+        })
+        .where(eq(sources.id, fil?.id ?? ''));
+    const closLe = async () => (await filsOf(paul))[0]?.metadata.clos_le;
+
+    await close();
+    const vieille = await session(paul);
+    await adminDb
+      .update(sources)
+      .set({ lastTurnAt: new Date(Date.now() - 10 * 86_400_000) })
+      .where(eq(sources.id, vieille));
+    expect(await file(paul, vieille)).toBe('range');
+    expect(await closLe()).toEqual(expect.any(String));
+
+    expect(await file(paul, await session(paul))).toBe('range');
+    expect(await closLe()).toBeUndefined();
+
+    await close();
+    expect(await file(paul, await session(paul, { branche: 'main', prs: [pr] }))).toBe('range');
+    expect(await filsOf(paul)).toHaveLength(1);
+    expect(await closLe()).toBeUndefined();
+  });
+
   it('sur main ou master, sans PR : hors fil, aucun fil ouvert', async () => {
     const { paul } = await team();
     const onMain = await session(paul, { branche: 'main' });

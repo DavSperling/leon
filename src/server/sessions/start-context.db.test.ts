@@ -870,3 +870,51 @@ describe('readStartContext : les leçons', () => {
     expect(await adminDb.select().from(readLog).where(eq(readLog.userId, paul.userId))).toEqual([]);
   });
 });
+
+describe('readStartContext : un fil clos (T61)', () => {
+  // Un fil de l'auteur sur ce dépôt, comme le rangement l'écrit (D21) ; `clos` : clos par une proposition acceptée.
+  const fil = async (owner: TenantContext, branche: string, clos = false) => {
+    const [row] = await adminDb
+      .insert(sources)
+      .values({
+        tenantId: owner.tenantId,
+        kind: 'leon_fil',
+        externalId: `leon:fil:${PROJECT}:${crypto.randomUUID()}`,
+        ownerUserId: owner.userId,
+        acl: [owner.userId],
+        metadata: {
+          project: PROJECT,
+          branches: [branche],
+          sessions: [],
+          ...(clos ? { clos_le: daysAgo(1).toISOString() } : {}),
+        },
+      })
+      .returning({ id: sources.id });
+    return row?.id ?? '';
+  };
+  const summary = (reader: TenantContext, branche: string) =>
+    readStartContext(reader, { projet: PROJECT, branche, session: 'courante', lecture: true });
+
+  it('absent du sommaire, présent sur sa branche ; le dernier fil clos : le bloc revient à la liste des sessions', async () => {
+    const { paul } = await setup();
+    await seedSession(paul);
+    const ouvert = await fil(paul, 'paul/ouvert');
+    const clos = await fil(paul, 'paul/clos', true);
+
+    const ailleurs = await summary(paul, 'paul/autre');
+    expect(ailleurs.fils.map((one) => one.id)).toEqual([ouvert]);
+    expect(ailleurs.sessions).toEqual([]);
+    expect((await summary(paul, 'paul/clos')).fils.map((one) => one.id)).toEqual([clos, ouvert]);
+
+    await adminDb
+      .update(sources)
+      .set({
+        metadata: sql`${sources.metadata} || ${JSON.stringify({ clos_le: daysAgo(1) })}::jsonb`,
+      })
+      .where(eq(sources.id, ouvert));
+
+    const vide = await summary(paul, 'paul/autre');
+    expect(vide.fils).toEqual([]);
+    expect(vide.sessions).toHaveLength(1);
+  });
+});

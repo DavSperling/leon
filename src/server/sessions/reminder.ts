@@ -31,7 +31,8 @@ import { FIL, has } from './threads';
 const MOTS_MAX = 24;
 const CITES_MAX = 2;
 // shortcut: seuls les 100 fils les plus récents (celui de la branche courante d'abord) sont lus, pour tenir les 300 ms
-// (environ 2 ms par fil) ; un fil plus ancien n'est plus rappelé. La clôture des fils dormants (lot 15) lève la limite.
+// (environ 2 ms par fil) ; un fil plus ancien n'est plus rappelé. Les fils clos (lot 15) en sortent, ce qui allège la
+// liste sans lever la limite.
 const FILS_MAX = 100;
 // shortcut: deux mots trouvés, et 0,8 de ressemblance en trigrammes pour un mot de 4 lettres au moins, des valeurs
 // prudentes ; le lot 11 (T38) les règle sur des cas réels.
@@ -94,6 +95,8 @@ export async function reminderText(ctx: TenantContext, input: RappelRequest): Pr
         from sources s
         where s.tenant_id = ${ctx.tenantId} and s.owner_user_id = ${ctx.userId} and s.kind = ${FIL}
           and s.metadata->>'project' = ${input.projet} and s.metadata->>'absorbe_par' is null
+          -- Un fil clos (T61) n'est cité que pour une session sur sa branche, comme dans readFilKeys.
+          and (s.metadata->>'clos_le' is null${branche === null ? sql`` : sql` or ${has('branches', branche)}`})
           and not exists (select 1 from rappels_cites r where r.tenant_id = ${ctx.tenantId}
             and r.owner_user_id = ${ctx.userId} and r.session = ${input.session} and r.fil_id = s.id)
         order by courante desc, date desc, s.id

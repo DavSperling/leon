@@ -242,10 +242,10 @@ describe("refus d'écriture", () => {
   });
 });
 
-// Toute table du brut, y compris une table ajoutée plus tard à ce fichier de schéma. Les versions de la mémoire et les
-// leçons n'en sont pas : écrites d'après lui, seule deleteAccount les efface (C12, C13 ; DELETE_ALLOWED,
-// rls-coverage.db.test.ts).
-const DELETED_WITH_ACCOUNT = ['versions_memoire', 'lecons'];
+// Toute table du brut, y compris une table ajoutée plus tard à ce fichier de schéma. Les versions de la mémoire, les
+// leçons et les propositions du rêve n'en sont pas : écrites d'après lui, seule deleteAccount les efface (C12, C13,
+// C15 ; DELETE_ALLOWED, rls-coverage.db.test.ts).
+const DELETED_WITH_ACCOUNT = ['versions_memoire', 'lecons', 'propositions_memoire'];
 describe('RLS et droits de leon_app sur le brut', () => {
   it.each(Object.values(memorySchema).map((table) => getTableConfig(table).name))(
     '%s : RLS active, ni delete ni truncate',

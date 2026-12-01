@@ -3,12 +3,16 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { MemoryLesson, MemoryNote, MemoryThread } from '@/server/memory/memory-section';
+import type { Proposal } from '@/server/memory/proposals';
 import en from '../../../../messages/en.json';
 import fr from '../../../../messages/fr.json';
 import { ALL_REPOS, MemorySection, outcomeOf, projectOf } from './memoire';
 
 // Les actions importent Better Auth : seul le dessin de la section se teste ici, et les décisions pures qu'elle prend.
 vi.mock('@/app/(app)/settings/actions', () => ({
+  acceptProposalAction: vi.fn(),
+  rejectProposalAction: vi.fn(),
+  setDreamOnAction: vi.fn(),
   writeLessonAction: vi.fn(),
   correctLessonAction: vi.fn(),
   retireLessonAction: vi.fn(),
@@ -31,6 +35,7 @@ const THREAD: MemoryThread = {
   titre: 'Refonte du rappel',
   projet: 'github.com/acme/app',
   absorbe: false,
+  clos: false,
   n: 2,
   versions: [version(1), version(2, { ecritPar: 'humain', motif: 'restauration' })],
 };
@@ -89,6 +94,8 @@ const render = (props: Partial<Props> = {}, locale: 'en' | 'fr' = 'en') =>
           notes: [NOTE, WEB_NOTE],
           repos: ['github.com/acme/app'],
           notesOpen: true,
+          proposals: [],
+          dreamOn: true,
         },
         ...props,
       }),
@@ -203,7 +210,15 @@ describe('MemorySection', () => {
 
   it('la dernière version d’un fil illisible : « Remettre » sur toutes les versions montrées, aucune n’est « dernière »', () => {
     const html = render({
-      data: { threads: [{ ...THREAD, n: 3 }], lessons: [], notes: [], repos: [], notesOpen: true },
+      data: {
+        threads: [{ ...THREAD, n: 3 }],
+        lessons: [],
+        notes: [],
+        repos: [],
+        notesOpen: true,
+        proposals: [],
+        dreamOn: true,
+      },
     });
     expect(versionRow(html, THREAD.id, 1)).toContain('Put this version back');
     expect(versionRow(html, THREAD.id, 2)).toContain('Put this version back');
@@ -218,6 +233,8 @@ describe('MemorySection', () => {
         lessons: [LESSON],
         notes: [],
         notesOpen: true,
+        proposals: [],
+        dreamOn: true,
         repos: [],
       },
     });
@@ -231,7 +248,15 @@ describe('MemorySection', () => {
 
   it('sans leçon, fil ni note : trois états vides', () => {
     const html = render({
-      data: { threads: [], lessons: [], notes: [], repos: [], notesOpen: true },
+      data: {
+        threads: [],
+        lessons: [],
+        notes: [],
+        repos: [],
+        notesOpen: true,
+        proposals: [],
+        dreamOn: true,
+      },
     });
     expect(text(html)).toContain('No lesson yet.');
     expect(text(html)).toContain('No work thread yet.');
@@ -267,7 +292,15 @@ describe('MemorySection', () => {
   it('sans connexion récente : aucun « Remettre » pour une note, et un avis qui ne parle que de remettre une version', () => {
     const html = render({
       recent: false,
-      data: { threads: [], lessons: [], notes: [NOTE], repos: [], notesOpen: true },
+      data: {
+        threads: [],
+        lessons: [],
+        notes: [NOTE],
+        repos: [],
+        notesOpen: true,
+        proposals: [],
+        dreamOn: true,
+      },
     });
     expect(text(html)).not.toContain('Put this version back');
     const notes = text(html.slice(html.indexOf('Agent notes')));
@@ -279,7 +312,15 @@ describe('MemorySection', () => {
   it('sans connexion récente, une note sans version à remettre ne demande pas de reconnexion', () => {
     const html = render({
       recent: false,
-      data: { threads: [], lessons: [], notes: [WEB_NOTE], repos: [], notesOpen: true },
+      data: {
+        threads: [],
+        lessons: [],
+        notes: [WEB_NOTE],
+        repos: [],
+        notesOpen: true,
+        proposals: [],
+        dreamOn: true,
+      },
     });
     const notes = text(html.slice(html.indexOf('Agent notes')));
     expect(notes).not.toContain('Sign in again');
@@ -304,7 +345,8 @@ describe('MemorySection', () => {
 
 // T65 (C16) : l'interrupteur du réglage `noter` du compte, en tête des notes ; il suit `notesOpen`.
 describe('l’interrupteur des notes', () => {
-  const switchTag = (html: string) => /<button[^>]*role="switch"[^>]*>/.exec(html)?.[0] ?? '';
+  const switchTag = (html: string) =>
+    /<button[^>]*role="switch"[^>]*aria-describedby="notes-remember"[^>]*>/.exec(html)?.[0] ?? '';
 
   it.each([
     ['en', en],
@@ -320,9 +362,275 @@ describe('l’interrupteur des notes', () => {
 
   it('coupé : décoché', () => {
     const html = render({
-      data: { threads: [], lessons: [], notes: [], repos: [], notesOpen: false },
+      data: {
+        threads: [],
+        lessons: [],
+        notes: [],
+        repos: [],
+        notesOpen: false,
+        proposals: [],
+        dreamOn: true,
+      },
     });
 
     expect(switchTag(html)).toContain('aria-checked="false"');
+  });
+});
+
+// T61 : les suggestions du rêve, en tête de la section, et son interrupteur.
+describe('les suggestions du rêve', () => {
+  const PROJET = 'github.com/acme/app';
+  const session = (id: string, over: Partial<Proposal['preuves'][number]> = {}) => ({
+    id,
+    outil: 'claude_code',
+    date: DAY,
+    branche: 'amos/essai',
+    externe: false,
+    extrait: null,
+    ...over,
+  });
+  const ADD: Proposal = {
+    id: '66666666-6666-4666-8666-666666666666',
+    regle: 'echec_repete',
+    action: 'ajouter',
+    projet: PROJET,
+    texte: '`pnpm test` failed in 4 of 9 sessions: …',
+    cle: 'pnpm test',
+    sessionsTouchees: 4,
+    sessionsPeriode: 9,
+    creeLe: DAY,
+    preuves: [
+      session('a1111111-1111-4111-8111-111111111111'),
+      session('a2222222-2222-4222-8222-222222222222', { externe: true, outil: 'codex' }),
+    ],
+  };
+  // Le texte d'ADD finit par « … » (le remède est à écrire) ; celui-ci est fini.
+  const DONE: Proposal = {
+    ...ADD,
+    texte: '`pnpm test` failed in 4 of 9 sessions: run it outside the sandbox.',
+  };
+  const REMOVE: Proposal = {
+    ...ADD,
+    id: '77777777-7777-4777-8777-777777777777',
+    regle: 'lecon_sans_preuve',
+    action: 'retirer',
+    projet: null,
+    texte: 'All the evidence for this lesson is old: still useful?',
+    cle: null,
+    sessionsTouchees: null,
+    sessionsPeriode: null,
+    preuves: [session('a3333333-3333-4333-8333-333333333333')],
+  };
+  const CLOSE: Proposal = {
+    ...REMOVE,
+    id: '88888888-8888-4888-8888-888888888888',
+    regle: 'fil_dormant',
+    action: 'clore',
+    texte: 'No session on this thread for 14 days: close it?',
+  };
+  const FROM_NOTES: Proposal = {
+    ...ADD,
+    id: '99999999-9999-4999-8999-999999999999',
+    regle: 'notes_recurrentes',
+    texte: '',
+    cle: null,
+    sessionsTouchees: null,
+    sessionsPeriode: null,
+    preuves: [
+      session('a4444444-4444-4444-8444-444444444444', {
+        outil: 'mcp_remember',
+        branche: null,
+        extrait: 'Le cache tombe le lundi matin.',
+      }),
+    ],
+  };
+  const data = (proposals: Proposal[], over: Partial<Props['data'] & object> = {}) => ({
+    threads: [],
+    lessons: [],
+    notes: [],
+    repos: [],
+    notesOpen: true,
+    dreamOn: true,
+    proposals,
+    ...over,
+  });
+  // Les boutons de la page : leur nom et leurs attributs.
+  const buttons = (html: string) =>
+    [...html.matchAll(/<button\b([^>]*)>(.*?)<\/button>/gs)].map((match) => ({
+      attrs: match[1] ?? '',
+      label: text(match[2] ?? '').trim(),
+    }));
+  const dreamSwitch = (html: string) =>
+    /<button[^>]*role="switch"[^>]*aria-describedby="dream-hint"[^>]*>/.exec(html)?.[0] ?? '';
+
+  it('montre l’action en clair, le dépôt, la fréquence, le texte modifiable avec son compteur', () => {
+    const html = render({ data: data([ADD, REMOVE, CLOSE]) });
+    const all = text(html);
+
+    expect(all).toContain('Add a lesson');
+    expect(all).toContain('Remove a lesson');
+    expect(all).toContain('Close a thread');
+    expect(all).toContain('acme/app');
+    expect(all).toContain('4 sessions out of 9');
+    // un texte à modifier pour l'ajout, avec son étiquette et son compteur ; une simple phrase pour les autres
+    expect(html).toMatch(/<label for="([^"]+)"[^>]*>Lesson to add<\/label>/);
+    expect(html).toContain('maxLength="300"');
+    expect(all).toContain('Lesson to add 40 / 300 `pnpm test` failed in 4 of 9 sessions: …');
+    expect(all).toContain('No session on this thread for 14 days: close it?');
+    expect(html.split('Lesson to add').length - 1).toBe(1);
+  });
+
+  it('chaque bouton dit sur quoi il agit : il est relié à l’en-tête de sa suggestion', () => {
+    const html = render({ data: data([ADD, CLOSE]) });
+    const mine = buttons(html).filter((button) => button.attrs.includes(`proposition-${CLOSE.id}`));
+
+    expect(mine.map((button) => button.label)).toEqual([
+      'Close the thread',
+      'Reject',
+      'Show evidence',
+    ]);
+    expect(html).toContain(`id="proposition-${CLOSE.id}"`);
+    expect(buttons(html).map((button) => button.label)).toContain('Add the lesson');
+    expect(buttons(html).filter((button) => button.label === 'Show evidence')).toHaveLength(2);
+  });
+
+  it('les preuves : outil, date, branche, clé réduite, et « External session » pour une session externe', () => {
+    const html = render({ data: data([ADD]) });
+    const proofs = text(html.slice(html.indexOf('aria-label="Evidence"')));
+
+    expect(proofs).toContain('Claude Code');
+    expect(proofs).toContain('Codex');
+    expect(proofs).toContain('Branch amos/essai');
+    expect(proofs).toContain('pnpm test');
+    expect(html).toContain('dateTime="2026-11-10T09:00:00.000Z"');
+    expect(proofs.split('External session').length - 1).toBe(1);
+  });
+
+  it('une note : « Written by the agent » et ses 200 premiers caractères ; le texte est vide, Ajouter est inactif', () => {
+    const html = render({ data: data([FROM_NOTES]) });
+
+    expect(text(html)).toContain('Written by the agent');
+    expect(text(html)).toContain('Le cache tombe le lundi matin.');
+    expect(text(html)).not.toContain('External session');
+    const add = buttons(html).find((button) => button.label === 'Add the lesson');
+    expect(add?.attrs).toContain('disabled=""');
+  });
+
+  it('un texte fini rend « Ajouter » actif, sans ligne d’aide', () => {
+    const html = render({ data: data([DONE]) });
+
+    expect(buttons(html).find((button) => button.label === 'Add the lesson')?.attrs).not.toContain(
+      'disabled=""',
+    );
+    expect(html).not.toContain(`proposition-texte-${DONE.id}-note`);
+    expect(text(html)).not.toContain(en.memory.proposalUnfinished);
+  });
+
+  it.each([
+    ['en', en],
+    ['fr', fr],
+  ] as const)(
+    'un texte qui finit par « … » : « Ajouter » est coupé et une ligne d’aide le dit (%s)',
+    (locale, messages) => {
+      const html = render({ data: data([ADD]) }, locale);
+      const add = buttons(html).find((button) => button.attrs.includes(`proposition-${ADD.id}`));
+
+      expect(add?.attrs).toContain('disabled=""');
+      // reliée au bouton, avec l'id du titre déjà cité
+      expect(add?.attrs).toContain(
+        `aria-describedby="proposition-${ADD.id} proposition-texte-${ADD.id}-note"`,
+      );
+      expect(html).toMatch(new RegExp(`<p[^>]*id="proposition-texte-${ADD.id}-note"`));
+      expect(text(html)).toContain(messages.memory.proposalUnfinished);
+    },
+  );
+
+  it('des espaces après « … » : toujours coupé ; retirer, clore et un texte vide ne changent pas', () => {
+    const spaced = render({ data: data([{ ...ADD, texte: 'Avant de pousser : …  ' }]) });
+    expect(buttons(spaced).find((button) => button.label === 'Add the lesson')?.attrs).toContain(
+      'disabled=""',
+    );
+    expect(text(spaced)).toContain(en.memory.proposalUnfinished);
+
+    const html = render({
+      data: data([
+        { ...REMOVE, texte: 'Still useful: …' },
+        { ...CLOSE, texte: 'Close it: …' },
+        FROM_NOTES,
+      ]),
+    });
+    const labels = (label: string) => buttons(html).filter((button) => button.label === label);
+    expect(labels('Remove the lesson')[0]?.attrs).not.toContain('disabled=""');
+    expect(labels('Close the thread')[0]?.attrs).not.toContain('disabled=""');
+    // une note : le texte est vide, « Ajouter » est coupé, mais la ligne d'aide n'a pas lieu d'être
+    expect(labels('Add the lesson')[0]?.attrs).toContain('disabled=""');
+    expect(html).not.toMatch(/id="proposition-texte-[^"]*-note"/);
+    expect(text(html)).not.toContain(en.memory.proposalUnfinished);
+  });
+
+  it('sans suggestion : un état vide qui dit pourquoi', () => {
+    const html = render({ data: data([]) });
+
+    expect(text(html)).toContain('No suggestion yet.');
+    expect(text(html)).toContain('about two weeks');
+  });
+
+  it('rêve coupé et sans suggestion : l’état vide nomme l’interrupteur', () => {
+    const html = render({ data: data([], { dreamOn: false }) });
+
+    expect(text(html)).toContain('The nightly search is off.');
+    expect(text(html)).not.toContain('about two weeks');
+  });
+
+  it('sans connexion récente : plus d’« Ajouter la leçon », un avis ; rejeter, retirer et clore restent', () => {
+    const html = render({ recent: false, data: data([ADD, REMOVE, CLOSE]) });
+    const labels = buttons(html).map((button) => button.label);
+
+    expect(labels).not.toContain('Add the lesson');
+    expect(labels).toContain('Remove the lesson');
+    expect(labels).toContain('Close the thread');
+    expect(labels.filter((label) => label === 'Reject')).toHaveLength(3);
+    expect(text(html)).toContain('Sign in again to add a lesson from a suggestion.');
+    expect(html).toContain('href="/sign-in?retour=memoire"');
+  });
+
+  it('sans connexion récente et sans ajout à décider, pas d’avis de reconnexion', () => {
+    const html = render({ recent: false, data: data([REMOVE]) });
+
+    expect(text(html)).not.toContain('Sign in again to add a lesson from a suggestion.');
+  });
+
+  it('un fil clos porte la mention « Closed » dans la liste des fils', () => {
+    const html = render({ data: data([], { threads: [{ ...THREAD, clos: true }] }) });
+
+    expect(text(html)).toContain('Closed');
+  });
+
+  it.each([
+    ['en', en],
+    ['fr', fr],
+  ] as const)(
+    'l’interrupteur du rêve, allumé ou coupé, avec sa phrase (%s)',
+    (locale, messages) => {
+      const on = render({ data: data([]) }, locale);
+      const off = render({ data: data([], { dreamOn: false }) }, locale);
+
+      expect(dreamSwitch(on)).toContain('aria-checked="true"');
+      expect(dreamSwitch(off)).toContain('aria-checked="false"');
+      expect(text(on)).toContain(messages.memory.dreamToggle);
+      expect(text(on)).toContain(messages.memory.dreamToggleHint);
+    },
+  );
+
+  it('se dessine en français avec les mêmes clés', () => {
+    const html = render({ data: data([ADD, FROM_NOTES]) }, 'fr');
+
+    expect(text(html)).toContain('Suggestions de la nuit');
+    expect(text(html)).toContain('Ajouter une leçon');
+    expect(text(html)).toContain('4 sessions sur 9');
+    expect(text(html)).toContain('Session externe');
+    expect(text(html)).toContain('Écrit par l’agent');
+    expect(text(html)).toContain('Rejeter');
+    expect(text(html)).toContain('Leçon à ajouter');
   });
 });

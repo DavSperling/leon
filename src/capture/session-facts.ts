@@ -468,10 +468,7 @@ export function recordCommand(
   const texte = reduceCommand(command);
   if (texte !== '')
     record.commands.push({ texte, erreur: error, suite: isChainedCommand(command) });
-  // « git commit && git push » peut échouer après le commit : la sortie compte malgré l'erreur.
-  if (GIT_COMMIT.test(command)) {
-    for (const [, sha] of output.matchAll(COMMIT_LINE)) if (sha) record.commits.add(sha);
-  }
+  recordCommits(record, command, output);
   // En erreur, gh pr create n'a rien créé : il rend l'URL de la PR qui existe déjà.
   // shortcut: « gh pr create && x » où x échoue perd la PR ici (la ligne pr-link la garde pour le dépôt
   // courant), reconnaître le message « already exists » si une PR d'un autre dépôt manque.
@@ -481,6 +478,13 @@ export function recordCommand(
       if (pr.success) record.created.push(pr.data);
     }
   }
+}
+
+// Les SHA d'un `git commit` : « git commit && git push » peut échouer, ou être coupé, après le commit, la sortie compte
+// malgré l'erreur.
+function recordCommits(record: FactsRecord, command: string, output: string): void {
+  if (!GIT_COMMIT.test(command)) return;
+  for (const [, sha] of output.matchAll(COMMIT_LINE)) if (sha) record.commits.add(sha);
 }
 
 // Un fichier écrit par la session, gardé s'il est dans le dépôt (repoRelativePath).
@@ -495,6 +499,25 @@ export function replaceTasks(record: FactsRecord, tasks: Tache[]): void {
   for (const [index, task] of tasks.entries()) record.tasks.set(`todo:${index}`, task);
 }
 
+// Le début du résultat que Claude Code (2.1.326) écrit quand la personne refuse ou interrompt un appel : l'appel n'a pas
+// tourné, ou on ne sait pas comment il a fini, donc ni échec ni réussite (décision d'Amos du 29/11). « Commence par » :
+// une vraie sortie en échec qui cite la phrase au milieu (les tests de Leon) reste un échec. Un sous-agent, un agent de
+// workflow ou un coéquipier refusé lit « … The tool use was rejected … » ; le refus sans la personne (une règle, pas
+// de fenêtre d'accord : « … It requires approval … ») reste un échec.
+const REFUS = [
+  "The user doesn't want to proceed with this tool use.",
+  "The user doesn't want to take this action right now.",
+  '[Request interrupted by user',
+  'Permission for this tool use was denied. The tool use was rejected',
+  'The user did not allow this read outside the working directories',
+];
+// Un Bash coupé en cours de route : « Exit code N » d'abord, puis la marque, puis sa sortie.
+const EXIT_CODE = /^Exit code -?\d+\n/;
+const refused = (output: string) => {
+  const text = output.trimStart().replace(EXIT_CODE, '');
+  return REFUS.some((mark) => text.startsWith(mark));
+};
+
 // Ce que le résultat d'un appel d'outil de Claude Code apprend sur la session.
 function recordResult(
   record: FactsRecord,
@@ -503,11 +526,15 @@ function recordResult(
   error: boolean,
   root: string | null,
 ): void {
+  const refus = error && refused(output);
   if (name === 'Bash') {
     const bash = BashSchema.safeParse(input);
-    if (bash.success) recordCommand(record, bash.data.command, output, error);
+    // Refusée, la commande n'est pas relevée ; coupée en cours de route, elle a pu commiter avant la coupure.
+    if (bash.success && refus) recordCommits(record, bash.data.command, output);
+    else if (bash.success) recordCommand(record, bash.data.command, output, error);
     return;
   }
+  if (refus) return;
   // Les autres outils n'ont rien changé s'ils ont échoué. L'arrêt de la lecture obligée n'est pas un échec (D40).
   if (error) {
     if (!(FILE_TOOLS.has(name) && output.includes(READ_FIRST_MARK))) recordToolError(record, name);
@@ -564,7 +591,7 @@ function recordResultBlock(
   const error = result.data.is_error === true;
   const call = calls.get(result.data.tool_use_id);
   if (call) recordResult(record, call, resultText(result.data.content), error, root);
-  return error;
+  return error; // un refus de la personne compte ici : seul le relevé l'écarte (recordResult)
 }
 
 // Ce que les faits gardent d'un sous-agent ou d'un agent de workflow (T58, décision d'Amos du 27/11) : ses commandes

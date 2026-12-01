@@ -1015,6 +1015,95 @@ describe('outils_en_erreur', () => {
   });
 });
 
+// Les textes que Claude Code (2.1.326) écrit en résultat quand la personne refuse ou interrompt un appel.
+const REFUS = [
+  "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). STOP what you are doing and wait for the user to tell you how to proceed.",
+  "The user doesn't want to proceed with this tool use. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). To tell you how to proceed, the user said:\npasse plutôt par le script",
+  "The user doesn't want to take this action right now. STOP what you are doing and wait for the user to tell you how to proceed.",
+  '[Request interrupted by user for tool use]',
+  '\n  [Request interrupted by user]',
+  // Chez un sous-agent ou un agent de workflow, et au refus d'un coéquipier.
+  'Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). Try a different approach or report the limitation to complete your task.',
+  'Permission for this tool use was denied. The tool use was rejected (eg. if it was a file edit, the new_string was NOT written to the file). The user said:\npasse plutôt par le script',
+  // Une lecture hors des dossiers de travail refusée.
+  'The user did not allow this read outside the working directories.',
+  'The user did not allow this read outside the working directories: pas ce dossier',
+  // Un Bash coupé en cours de route : son code de sortie d'abord, puis la marque, puis sa sortie.
+  'Exit code 143\n[Request interrupted by user for tool use]\nsortie partielle',
+] as const;
+
+describe('le refus de la personne (décision d’Amos du 29/11)', () => {
+  it.each(REFUS)('un Bash et un WebFetch refusés ou interrompus ne relèvent rien : %j', (texte) => {
+    const contenu = [
+      appel('b1', 'Bash', { command: 'pnpm test' }),
+      enErreur('b1', texte),
+      appel('w1', 'WebFetch', { url: 'https://example.com' }),
+      enErreur('w1', texte),
+    ].join('\n');
+    const faits = extractClaudeCodeFacts(contenu, RACINE);
+
+    expect(faits.commandes).toEqual([]);
+    expect(faits).not.toHaveProperty('outils_en_erreur');
+    // Le compteur de la session, lui, compte toujours ces résultats.
+    expect(faits.erreurs).toBe(2);
+  });
+
+  it('une lecture hors des dossiers de travail refusée n’est pas un Read en échec', () => {
+    const contenu = [
+      appel('r1', 'Read', { file_path: '/etc/hosts' }),
+      enErreur('r1', REFUS[7]),
+      appel('r2', 'Read', { file_path: '/etc/hosts' }),
+      enErreur('r2', REFUS[8]),
+    ].join('\n');
+
+    expect(extractClaudeCodeFacts(contenu, RACINE)).not.toHaveProperty('outils_en_erreur');
+  });
+
+  it('un Bash coupé en cours de route : la commande n’est pas relevée, le commit fait avant la coupure reste', () => {
+    const contenu = [
+      appel('b1', 'Bash', { command: 'git commit -m x && git push' }),
+      enErreur(
+        'b1',
+        'Exit code 130\n[Request interrupted by user for tool use]\n[main abcdef1] x\n 1 file changed',
+      ),
+    ].join('\n');
+    const faits = extractClaudeCodeFacts(contenu, RACINE);
+
+    expect(faits.commandes).toEqual([]);
+    expect(faits.commits).toEqual(['abcdef1']);
+  });
+
+  it('une vraie commande ou un vrai outil en échec qui citent la phrase au milieu restent en erreur', () => {
+    const sortie = `FAIL src/capture/session-facts.test.ts\nExpected: "${REFUS[0]}"`;
+    const contenu = [
+      appel('b1', 'Bash', { command: 'pnpm test' }),
+      enErreur('b1', sortie),
+      appel('w1', 'WebFetch', { url: 'https://example.com' }),
+      enErreur('w1', `Error: ${REFUS[3]}`),
+      appel('e1', 'Edit', { file_path: `${RACINE}/a.ts` }),
+      enErreur('e1', `PreToolUse:Edit hook denied this tool: ${READ_FIRST_MARK} Avant…`),
+      // Le refus par une règle ou faute de fenêtre d'accord : la personne n'a rien choisi.
+      appel('b2', 'Bash', { command: 'pnpm lint' }),
+      enErreur(
+        'b2',
+        'Permission for this tool use was denied. It requires approval, and this session has no approval surface',
+      ),
+      appel('b3', 'Bash', { command: 'pnpm build' }),
+      enErreur('b3', 'Exit code 1\nbuild cassé'),
+    ].join('\n');
+    const faits = extractClaudeCodeFacts(contenu, RACINE);
+
+    expect(faits.commandes).toEqual([
+      { texte: 'pnpm test', erreur: true, suite: false },
+      { texte: 'pnpm lint', erreur: true, suite: false },
+      { texte: 'pnpm build', erreur: true, suite: false },
+    ]);
+    // L'arrêt de la lecture obligée n'est toujours pas un échec (D40).
+    expect(faits.outils_en_erreur).toEqual([{ outil: 'WebFetch', nombre: 1 }]);
+    expect(faits.erreurs).toBe(5);
+  });
+});
+
 describe('commandes_agents (décision d’Amos du 27/11)', () => {
   const SA = { isSidechain: true, agentId: 'a1b2c3d4e5f6a7b8c' };
   const heure = (s: number) => `2026-11-27T10:00:${String(s).padStart(2, '0')}.000Z`;
@@ -1193,6 +1282,35 @@ describe('commandes_agents (décision d’Amos du 27/11)', () => {
     expect(faits.commandes_agents).toEqual([
       { agent: 1, texte: 'pnpm test', erreur: false, suite: false },
     ]);
+  });
+
+  // Les textes qu'un agent reçoit quand la personne refuse : REFUS[5] sans mot, REFUS[6] avec ses mots.
+  it('un refus chez un sous-agent ou un agent de workflow ne relève rien non plus', () => {
+    const refuses = [
+      ...commande('c1', 'pnpm test', REFUS[5], true),
+      appel('w1', 'WebFetch', {}, SA),
+      enErreur('w1', REFUS[6], SA),
+      appel('r1', 'Read', { file_path: '/etc/hosts' }, SA),
+      enErreur('r1', REFUS[7], SA),
+      ...commande('c2', 'pnpm lint'),
+    ];
+    const faits = faitsAvec(new Map([['a1', sousAgent(1, ...refuses)]]));
+
+    expect(faits.commandes_agents).toEqual([
+      { agent: 1, texte: 'pnpm lint', erreur: false, suite: false },
+    ]);
+    expect(faits).not.toHaveProperty('outils_en_erreur');
+
+    const workflow = [
+      appel('c1', 'Bash', { command: 'pnpm test' }),
+      enErreur('c1', REFUS[6]),
+      appel('w1', 'WebFetch', {}),
+      enErreur('w1', REFUS[5]),
+    ].join('\n');
+    expect(readWorkflowAgent(workflow, false).actions).toMatchObject({
+      commandes: [],
+      outils: new Map(),
+    });
   });
 
   it('extractAgentActions lit un agent de workflow (sans isSidechain à sauter) ; ses relevés passent en paramètre', () => {

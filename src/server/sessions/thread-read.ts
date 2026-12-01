@@ -97,13 +97,19 @@ export type VersionsRead = {
 // Un compteur, relevé par T38 : une ligne par état masqué par la règle de lecture, sans texte ni id.
 const countMasked = () => console.info('[leon]', 'fil.etat_masque');
 
-// Le titre d'un fil (D24) : sa branche réduite à [A-Za-z0-9._/-], 60 caractères au plus, sinon « fil du JJ/MM » au
-// jour de sa première session, en UTC. Jamais le titre d'une session ni d'une PR : l'agent ou un inconnu l'écrit.
-export function filTitle(fil: Fil): string {
+// La branche d'un fil (D24), réduite à [A-Za-z0-9._/-], 60 caractères au plus ; null s'il n'en a pas de lisible.
+export function filBranch(fil: Fil): string | null {
   const [branch] = listOf(fil, 'branches');
   const reduced =
     typeof branch === 'string' ? branch.replace(/[^A-Za-z0-9._/-]/g, '').slice(0, TITRE_MAX) : '';
-  if (reduced !== '') return reduced;
+  return reduced === '' ? null : reduced;
+}
+
+// Le titre d'un fil (D24) : sa branche réduite (filBranch), sinon « fil du JJ/MM » au jour de sa première session,
+// en UTC. Jamais le titre d'une session ni d'une PR : l'agent ou un inconnu l'écrit.
+export function filTitle(fil: Fil): string {
+  const branch = filBranch(fil);
+  if (branch !== null) return branch;
   const [first] = listOf(fil, 'sessions');
   const date = new Date(String((first as { date?: unknown } | undefined)?.date));
   if (Number.isNaN(date.getTime())) return 'fil';
@@ -222,7 +228,8 @@ export async function readThread(
   };
 }
 
-// Les fils de l'auteur sur ce projet, hors absorbés, et leurs clés : celui de la branche d'abord (hors main et master),
+// Les fils de l'auteur sur ce projet, hors absorbés, et hors clos (T61) sauf celui de la branche courante, qui y
+// travaille, et leurs clés : celui de la branche d'abord (hors main et master),
 // puis par date de mise à jour, `max` au plus, dans la transaction de l'appelant. Ni version ni journal : le sommaire du
 // démarrage s'en tient là (start-context.ts, T46), le dossier y ajoute l'état et note ce qu'il rend. `ids` : parmi
 // ceux-là seulement (les fils que cite le rappel, reminder.ts).
@@ -237,6 +244,7 @@ export async function readFilKeys(
     select s.id, (count(*) over ())::int as total from sources s
     where s.tenant_id = ${ctx.tenantId} and s.owner_user_id = ${ctx.userId} and s.kind = ${FIL}
       and s.metadata->>'project' = ${input.projet} and s.metadata->>'absorbe_par' is null
+      and (s.metadata->>'clos_le' is null${branche === null ? sql`` : sql` or ${has('branches', branche)}`})
       ${input.ids === undefined ? sql`` : sql`and s.id = any(${textArray(input.ids)}::uuid[])`}
     order by ${branche === null ? sql`` : sql`${has('branches', branche)} desc nulls last,`}
       coalesce((s.metadata->>'maj_le')::timestamptz, s.created_at) desc, s.id

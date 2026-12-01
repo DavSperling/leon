@@ -400,6 +400,19 @@ async function range(
     kind: session.kind,
     date: epochToDate(session.last_epoch).toISOString(),
   };
+  // Un fil clos (T61) se rouvre à toute session datée d'après sa clôture, par une écriture à part (writeLists ne sait que
+  // fusionner) ; une vieille session réimportée ne rouvre rien.
+  if (keeper.metadata.clos_le != null) {
+    await tx
+      .update(sources)
+      .set({ metadata: sql`${sources.metadata} - 'clos_le'` })
+      .where(
+        and(
+          eq(sources.id, keeper.id),
+          sql`(${sources.metadata}->>'clos_le')::timestamptz < ${entry.date}::timestamptz`,
+        ),
+      );
+  }
   const merged = (name: Liste) =>
     union(listOf(keeper, name), ...others.map((fil) => listOf(fil, name)));
   const knownPrs = new Set(merged('prs').map(keyOf));

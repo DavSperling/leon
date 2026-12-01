@@ -276,11 +276,12 @@ it('les routes de lecture rendent des réponses conformes au schéma que la CLI 
 });
 
 // Rien ne restaure une version par le poste ni par le MCP (D33, tranché le 05/11), une note comprise (T57), et rien n'y
-// écrit, ne corrige ni ne retire une leçon : seules les actions du site le font (T55).
+// écrit, ne corrige ni ne retire une leçon : seules les actions du site le font (T55). Ni ne lit, n'accepte ou ne rejette
+// une proposition du rêve (T61 ; l'import de son module est gardé par session-only.test.ts).
 it('aucune route à jeton ni aucun outil MCP ne restaure une version, ni n’écrit, ne corrige ou ne retire une leçon', () => {
   const offenders = productionSources('src/server/api/**/*.ts', 'src/server/mcp/**/*.ts')
     .filter(({ text }) =>
-      /\b(restoreVersion|restoreMemoryVersion|restoreNote|writeLesson|correctLesson|retireLesson)\b/.test(
+      /\b(restoreVersion|restoreMemoryVersion|restoreNote|writeLesson|correctLesson|retireLesson|listProposals|acceptProposal|rejectProposal)\b/.test(
         text,
       ),
     )

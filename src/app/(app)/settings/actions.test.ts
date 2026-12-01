@@ -4,7 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiToken, revokeApiToken } from '@/server/auth/api-tokens';
 import { auth } from '@/server/auth/auth';
 import { DeletionRefused, deleteAccount, deleteOrganization } from '@/server/auth/delete-account';
-import { createInvitationLink, setMemberPlacement, setNotesRefused } from '@/server/auth/members';
+import {
+  createInvitationLink,
+  setDreamOff,
+  setMemberPlacement,
+  setNotesRefused,
+} from '@/server/auth/members';
 import { authAttemptAllowed } from '@/server/auth/rate-limit';
 import {
   getSession,
@@ -21,6 +26,7 @@ import { sendDeletionEmails } from '@/server/email/account-deleted';
 import { logError } from '@/server/log';
 import { correctLesson, retireLesson, writeLesson } from '@/server/memory/lessons';
 import { readMemoryVersion, restoreMemoryVersion } from '@/server/memory/memory-section';
+import { acceptProposal, rejectProposal } from '@/server/memory/proposals';
 import { trashMail, withdrawBrouillon } from '@/server/portrait/brouillon-depot';
 import { answerQuestions, answerRelance, discardBrouillon } from '@/server/portrait/brouillons';
 import { requestBrouillons } from '@/server/portrait/brouillons-queue';
@@ -31,6 +37,7 @@ import { prepareReply } from '@/server/portrait/sans-reponse';
 import { requestFicheBuild } from '@/server/portrait/screen';
 import fr from '../../../../messages/fr.json';
 import {
+  acceptProposalAction,
   answerAgentAction,
   answerPreferenceAction,
   answerQuestionsAction,
@@ -49,11 +56,13 @@ import {
   prepareReplyAction,
   readMemoryVersionAction,
   regenerateBackupCodesAction,
+  rejectProposalAction,
   restoreMemoryVersionAction,
   retireFicheLineAction,
   retireLessonAction,
   revokeTokenAction,
   setDepotEquipeAction,
+  setDreamOnAction,
   setLocaleAction,
   setMemberPlacementAction,
   setNotesOpenAction,
@@ -91,6 +100,7 @@ vi.mock('@/server/auth/rate-limit', () => ({ authAttemptAllowed: vi.fn() }));
 vi.mock('@/server/auth/api-tokens', () => ({ createApiToken: vi.fn(), revokeApiToken: vi.fn() }));
 vi.mock('@/server/auth/members', () => ({
   createInvitationLink: vi.fn(),
+  setDreamOff: vi.fn(),
   setMemberPlacement: vi.fn(),
   setNotesRefused: vi.fn(),
 }));
@@ -120,6 +130,7 @@ vi.mock('@/server/memory/memory-section', () => ({
   readMemoryVersion: vi.fn(),
   restoreMemoryVersion: vi.fn(),
 }));
+vi.mock('@/server/memory/proposals', () => ({ acceptProposal: vi.fn(), rejectProposal: vi.fn() }));
 vi.mock('@/server/portrait/brouillon-depot', () => ({
   trashMail: vi.fn(),
   withdrawBrouillon: vi.fn(),
@@ -1129,6 +1140,127 @@ describe('setNotesOpenAction', () => {
 
     await expect(setNotesOpenAction(false)).rejects.toThrow('NEXT_REDIRECT /sign-in');
     expect(setNotesRefused).not.toHaveBeenCalled();
+  });
+});
+
+// T61 (D37, D39, C15) : accepter, rejeter et couper le rêve, sous la session du navigateur. Les cas en base (cible
+// bougée, preuve privée, deux acceptations, texte vide) sont dans src/server/memory/proposals.db.test.ts.
+describe('les actions des suggestions du rêve', () => {
+  const PROPOSITION = '0b9f2c7e-2d4c-4f6a-9a51-6a1e2f3b4c70';
+
+  it('accepter : la personne, la proposition, son texte relu, et si sa connexion est récente', async () => {
+    vi.mocked(signedInRecently).mockResolvedValue(true);
+    vi.mocked(acceptProposal).mockResolvedValue('acceptee');
+
+    await expect(
+      acceptProposalAction({ id: PROPOSITION, texte: 'Lancer les tests en base.' }),
+    ).resolves.toEqual({ ok: true });
+    await acceptProposalAction({ id: PROPOSITION });
+
+    expect(vi.mocked(acceptProposal).mock.calls).toEqual([
+      [ctx, { id: PROPOSITION, texte: 'Lancer les tests en base.', recent: true }],
+      [ctx, { id: PROPOSITION, recent: true }],
+    ]);
+    expect(revalidatePath).toHaveBeenCalledWith('/settings');
+  });
+
+  it('avec une session de plus d’une heure, accepter une leçon donne « reconnexion » : rien d’écrit, la page ne bouge pas', async () => {
+    vi.mocked(signedInRecently).mockResolvedValue(false);
+    vi.mocked(acceptProposal).mockResolvedValue('reconnexion');
+
+    await expect(acceptProposalAction({ id: PROPOSITION, texte: 'Bien.' })).resolves.toEqual({
+      error: 'reconnexion',
+    });
+
+    expect(acceptProposal).toHaveBeenCalledWith(ctx, {
+      id: PROPOSITION,
+      texte: 'Bien.',
+      recent: false,
+    });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('retirer une leçon ou clore un fil avec une session de plus d’une heure : ça passe', async () => {
+    vi.mocked(signedInRecently).mockResolvedValue(false);
+    vi.mocked(acceptProposal).mockResolvedValue('acceptee');
+
+    await expect(acceptProposalAction({ id: PROPOSITION })).resolves.toEqual({ ok: true });
+
+    expect(acceptProposal).toHaveBeenCalledWith(ctx, { id: PROPOSITION, recent: false });
+  });
+
+  it('une proposition dépassée est « modifiée entre-temps » ; introuvable et invalide gardent leur code', async () => {
+    vi.mocked(signedInRecently).mockResolvedValue(true);
+    vi.mocked(acceptProposal)
+      .mockResolvedValueOnce('depassee')
+      .mockResolvedValueOnce('introuvable')
+      .mockResolvedValueOnce('invalide');
+
+    await expect(acceptProposalAction({ id: PROPOSITION })).resolves.toEqual({ error: 'modifiee' });
+    await expect(acceptProposalAction({ id: PROPOSITION })).resolves.toEqual({
+      error: 'introuvable',
+    });
+    await expect(acceptProposalAction({ id: PROPOSITION })).resolves.toEqual({ error: 'invalide' });
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['sans objet', null],
+    ['sans identifiant', {}],
+    ['un texte qui n’est pas une chaîne', { id: PROPOSITION, texte: 1 }],
+  ])('accepter %s : invalide, rien n’est appelé', async (_, input) => {
+    await expect(acceptProposalAction(input as never)).resolves.toEqual({ error: 'invalide' });
+    expect(acceptProposal).not.toHaveBeenCalled();
+  });
+
+  it('rejeter n’exige pas une connexion récente ; une proposition déjà décidée est « introuvable »', async () => {
+    vi.mocked(signedInRecently).mockResolvedValue(false);
+    vi.mocked(rejectProposal).mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+    await expect(rejectProposalAction(PROPOSITION)).resolves.toEqual({ ok: true });
+    await expect(rejectProposalAction(PROPOSITION)).resolves.toEqual({ error: 'introuvable' });
+    await expect(rejectProposalAction(1 as never)).resolves.toEqual({ error: 'invalide' });
+
+    expect(vi.mocked(rejectProposal).mock.calls).toEqual([
+      [ctx, PROPOSITION],
+      [ctx, PROPOSITION],
+    ]);
+    expect(revalidatePath).toHaveBeenCalledTimes(1);
+  });
+
+  it('couper puis rallumer le rêve : la ligne du lecteur, même connecté depuis plus d’une heure', async () => {
+    vi.mocked(setDreamOff).mockResolvedValue(true);
+    vi.mocked(signedInRecently).mockResolvedValue(false);
+
+    await expect(setDreamOnAction(false)).resolves.toEqual({ ok: true });
+    await expect(setDreamOnAction(true)).resolves.toEqual({ ok: true });
+
+    expect(vi.mocked(setDreamOff).mock.calls).toEqual([
+      [ctx, true],
+      [ctx, false],
+    ]);
+    expect(revalidatePath).toHaveBeenCalledWith('/settings');
+  });
+
+  it('une ligne absente rend ok: false ; une valeur qui n’est pas un booléen ne change rien', async () => {
+    vi.mocked(setDreamOff).mockResolvedValue(false);
+
+    await expect(setDreamOnAction(false)).resolves.toEqual({ ok: false });
+    await expect(setDreamOnAction('oui' as never)).resolves.toEqual({ ok: false });
+
+    expect(setDreamOff).toHaveBeenCalledTimes(1);
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it('sans session du navigateur, rien ne se décide : la connexion', async () => {
+    vi.mocked(requireUserContext).mockRejectedValue(new Error('NEXT_REDIRECT /sign-in'));
+
+    await expect(acceptProposalAction({ id: PROPOSITION })).rejects.toThrow('NEXT_REDIRECT');
+    await expect(rejectProposalAction(PROPOSITION)).rejects.toThrow('NEXT_REDIRECT');
+    await expect(setDreamOnAction(false)).rejects.toThrow('NEXT_REDIRECT');
+    expect(acceptProposal).not.toHaveBeenCalled();
+    expect(rejectProposal).not.toHaveBeenCalled();
+    expect(setDreamOff).not.toHaveBeenCalled();
   });
 });
 

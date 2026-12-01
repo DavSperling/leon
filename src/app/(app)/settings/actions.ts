@@ -26,6 +26,7 @@ import { deleteGroup, saveGroup, setGroupMembers } from '@/server/auth/groupes';
 import {
   createInvitationLink,
   removeMember,
+  setDreamOff,
   setMemberPlacement,
   setMemberRole,
   setNotesRefused,
@@ -57,6 +58,7 @@ import {
   readMemoryVersion,
   restoreMemoryVersion,
 } from '@/server/memory/memory-section';
+import { acceptProposal, rejectProposal } from '@/server/memory/proposals';
 import { AGENTS, type AgentId } from '@/server/portrait/agents';
 import { sendBrouillon, trashMail, withdrawBrouillon } from '@/server/portrait/brouillon-depot';
 import { QUESTIONS_MAX, REPONSE_MAX_CHARS } from '@/server/portrait/brouillon-prompt';
@@ -723,6 +725,44 @@ export async function restoreMemoryVersionAction(input: {
 export async function setNotesOpenAction(open: boolean): Promise<{ ok: boolean }> {
   const ctx = await requireUserContext();
   const ok = z.boolean().safeParse(open).success && (await setNotesRefused(ctx, !open));
+  if (ok) revalidatePath('/settings');
+  return { ok };
+}
+
+// Les propositions du rêve (T61 ; D37, D39, C15) : accepter, rejeter, couper ou rallumer le rêve, sous la session du
+// navigateur seulement. Accepter une proposition qui écrit une leçon exige une connexion de moins d'une heure : sans
+// elle, « reconnexion », la proposition reste ouverte et rien n'est écrit. Retirer une leçon, clore un fil et rejeter
+// ne l'exigent pas. Une proposition dépassée est dite « modifiée entre-temps », comme une leçon corrigée par ailleurs.
+const AcceptProposalSchema = z.object({ id: z.string(), texte: z.string().optional() });
+
+export async function acceptProposalAction(input: {
+  id: string;
+  texte?: string;
+}): Promise<{ ok: true } | { error: MemoryError }> {
+  const ctx = await requireUserContext();
+  const parsed = AcceptProposalSchema.safeParse(input);
+  if (!parsed.success) return { error: 'invalide' };
+  const result = await acceptProposal(ctx, { ...parsed.data, recent: await signedInRecently() });
+  if (result !== 'acceptee') return { error: result === 'depassee' ? 'modifiee' : result };
+  revalidatePath('/settings');
+  return { ok: true };
+}
+
+export async function rejectProposalAction(
+  id: string,
+): Promise<{ ok: true } | { error: 'introuvable' | 'invalide' }> {
+  const ctx = await requireUserContext();
+  const parsed = z.string().safeParse(id);
+  if (!parsed.success) return { error: 'invalide' };
+  if (!(await rejectProposal(ctx, parsed.data))) return { error: 'introuvable' };
+  revalidatePath('/settings');
+  return { ok: true };
+}
+
+// L'interrupteur du rêve, comme celui des notes : couper n'efface rien, les propositions ouvertes se décident encore.
+export async function setDreamOnAction(on: boolean): Promise<{ ok: boolean }> {
+  const ctx = await requireUserContext();
+  const ok = z.boolean().safeParse(on).success && (await setDreamOff(ctx, !on));
   if (ok) revalidatePath('/settings');
   return { ok };
 }

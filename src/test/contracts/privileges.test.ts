@@ -32,6 +32,12 @@ describe('privilèges', () => {
     expect(offenders(/set_config\(/, allowed)).toEqual([]);
   });
 
+  // Le seuil des trigrammes de pg_trgm vit pour la connexion entière, partagée par le pool : on écrit
+  // `similarity(a, b) >= seuil` (le rêve, T60), jamais set_limit.
+  it('ne change jamais le seuil des trigrammes de la connexion : aucun set_limit', () => {
+    expect(offenders(/set_limit\(/, () => false)).toEqual([]);
+  });
+
   it('réserve le rôle propriétaire (adminDb, adminPool) aux tests', () => {
     expect(offenders(/\badmin(?:Db|Pool)\b/, isTestSupport)).toEqual([]);
   });

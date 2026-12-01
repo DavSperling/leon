@@ -1,5 +1,6 @@
 import { ComputerResponseSchema } from '../../src/capture/api-contract';
 import { checkAccess } from './access';
+import { sha256Hex } from './outbox';
 import {
   type Account,
   type CaptureStatus,
@@ -47,12 +48,6 @@ const base64url = (bytes: Uint8Array): string =>
     .replace(/\+/g, '-')
     .replace(/\//g, '_')
     .replace(/=+$/, '');
-
-// Comme hashApiToken côté serveur, et la CLI (src/cli/login.ts).
-async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}
 
 // Révoqué, ou déjà inconnu du serveur (401), comme la CLI ; faux si le serveur n'a pas répondu ainsi.
 async function revokeToken(revoke: SignInDeps['revoke'], token: string): Promise<boolean> {

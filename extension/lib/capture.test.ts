@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { recordExchange, recordRejection, relayIfAllowed } from './capture';
 import type { CapturedExchange, RuntimeMessage } from './exchange';
@@ -79,6 +80,19 @@ describe('recordExchange', () => {
     expect(await recordExchange(store, message)).toBe(true);
     expect(await countPending(store)).toBe(1);
     expect((await loadStatus(store)).lastCaptureAt.claude_ai).toBeDefined();
+  });
+
+  it('marque l’élément de l’empreinte du jeton des réglages, jamais du jeton en clair', async () => {
+    const store = createMemoryStore();
+    await saveSettings(store, CONSENT);
+    expect(await recordExchange(store, message)).toBe(true);
+    const outbox = await store.get('leon.outbox');
+    expect(outbox).toEqual([
+      expect.objectContaining({
+        owner: createHash('sha256').update(CONSENT.token).digest('hex'),
+      }),
+    ]);
+    expect(JSON.stringify(outbox)).not.toContain(CONSENT.token);
   });
 
   it('met en tampon un échange au message trop long', async () => {

@@ -72,10 +72,8 @@ async function flush(): Promise<void> {
     return;
   }
   // Pause et sites coupés valent aussi pour ce qui attend déjà en tampon (les tampons ne contiennent que des sites de capture).
-  const sent = await flushOutbox(
-    store,
-    (payload) => postIngest(token, payload),
-    (payload) => canCapture(settings, payload.source.kind as Site),
+  const sent = await flushOutbox(store, token, postIngest, (payload) =>
+    canCapture(settings, payload.source.kind as Site),
   );
   const connection = sent === 'unknown' ? await probeConnection(token) : sent;
   await saveStatus(store, { connection, pending: await countPending(store) });
@@ -104,9 +102,6 @@ export default defineBackground(() => {
 
   browser.runtime.onMessage.addListener((message) => {
     enqueueTask(async () => {
-      // Le tampon suit le jeton avant d'accueillir l'échange : capté avec un nouveau jeton, l'échange n'est pas vidé
-      // avec le tampon de l'ancien.
-      await settleOwner((await loadSettings(store)).token);
       // Un rejet est seulement noté pour la petite fenêtre : il ne part jamais au serveur.
       if (await recordExchange(store, message)) await flush();
       else await recordRejection(store, message);

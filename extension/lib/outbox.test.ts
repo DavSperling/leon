@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import type { IngestPayload } from '../../src/capture/turn';
 import { recordExchange } from './capture';
@@ -32,43 +33,77 @@ function payload(externalId: string): IngestPayload {
 
 const respond = (status: number) => async () => new Response(null, { status });
 const always = () => true;
+// Jetons inventés pour les tests.
+const T = 'leon_jeton-invente-t';
+const U = 'leon_jeton-invente-u';
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+
+// Un tampon d'une version d'avant la marque : des éléments sans owner.
+const legacyOutbox = (...ids: string[]) =>
+  ids.map((id) => ({ id, payload: payload(id), createdAt: '2026-11-01T09:00:00.000Z' }));
 
 describe('flushOutbox', () => {
+  it('n’envoie un élément qu’avec le jeton qui l’a capté ; les autres attendent', async () => {
+    const store = createMemoryStore();
+    await enqueuePayload(store, T, payload('t1'));
+    await enqueuePayload(store, U, payload('u1'));
+    await enqueuePayload(store, T, payload('t2'));
+    const sent: string[] = [];
+    const post = async (token: string, body: IngestPayload) => {
+      sent.push(`${body.source.external_id}:${token}`);
+      return new Response(null, { status: 202 });
+    };
+    expect(await flushOutbox(store, T, post, always)).toBe('connected');
+    expect(sent).toEqual([`t1:${T}`, `t2:${T}`]);
+    expect(await countPending(store)).toBe(1);
+  });
+
+  it('lit un tampon d’avant la marque sans erreur et n’en envoie rien', async () => {
+    const store = createMemoryStore();
+    await store.set('leon.outbox', legacyOutbox('a', 'b'));
+    expect(await countPending(store)).toBe(2);
+    const post = async () => {
+      throw new Error('ne doit pas être appelé');
+    };
+    expect(await flushOutbox(store, T, post, always)).toBe('unknown');
+    expect(await countPending(store)).toBe(2);
+  });
+
   it('retire l’élément accepté (202) et se dit connecté', async () => {
     const store = createMemoryStore();
-    await enqueuePayload(store, payload('a'));
-    expect(await flushOutbox(store, respond(202), always)).toBe('connected');
+    await enqueuePayload(store, T, payload('a'));
+    expect(await flushOutbox(store, T, respond(202), always)).toBe('connected');
     expect(await countPending(store)).toBe(0);
   });
 
   it('garde tout sur un 401 et s’arrête au premier envoi', async () => {
     const store = createMemoryStore();
-    await enqueuePayload(store, payload('a'));
-    await enqueuePayload(store, payload('b'));
+    await enqueuePayload(store, T, payload('a'));
+    await enqueuePayload(store, T, payload('b'));
     let calls = 0;
     const post = async () => {
       calls += 1;
       return new Response(null, { status: 401 });
     };
-    expect(await flushOutbox(store, post, always)).toBe('unauthorized');
+    expect(await flushOutbox(store, T, post, always)).toBe('unauthorized');
     expect(await countPending(store)).toBe(2);
     expect(calls).toBe(1);
   });
 
   it('garde tout sur une erreur réseau', async () => {
     const store = createMemoryStore();
-    await enqueuePayload(store, payload('a'));
+    await enqueuePayload(store, T, payload('a'));
     const post = async () => {
       throw new TypeError('Failed to fetch');
     };
-    expect(await flushOutbox(store, post, always)).toBe('unreachable');
+    expect(await flushOutbox(store, T, post, always)).toBe('unreachable');
     expect(await countPending(store)).toBe(1);
   });
 
   it('garde tout sur une erreur du serveur (5xx)', async () => {
     const store = createMemoryStore();
-    await enqueuePayload(store, payload('a'));
-    expect(await flushOutbox(store, respond(503), always)).toBe('unreachable');
+    await enqueuePayload(store, T, payload('a'));
+    expect(await flushOutbox(store, T, respond(503), always)).toBe('unreachable');
     expect(await countPending(store)).toBe(1);
   });
 
@@ -76,14 +111,14 @@ describe('flushOutbox', () => {
     'retire une charge refusée pour toujours (%i) et continue',
     async (status) => {
       const store = createMemoryStore();
-      await enqueuePayload(store, payload('refusee'));
-      await enqueuePayload(store, payload('bonne'));
+      await enqueuePayload(store, T, payload('refusee'));
+      await enqueuePayload(store, T, payload('bonne'));
       const sent: string[] = [];
-      const post = async (body: IngestPayload) => {
+      const post = async (_token: string, body: IngestPayload) => {
         sent.push(body.source.external_id);
         return new Response(null, { status: body.source.external_id === 'refusee' ? status : 202 });
       };
-      expect(await flushOutbox(store, post, always)).toBe('connected');
+      expect(await flushOutbox(store, T, post, always)).toBe('connected');
       expect(sent).toEqual(['refusee', 'bonne']);
       expect(await countPending(store)).toBe(0);
       // Une perte comme une autre : la popup la dit.
@@ -93,11 +128,12 @@ describe('flushOutbox', () => {
 
   it('envoie dans l’ordre d’arrivée', async () => {
     const store = createMemoryStore();
-    for (const id of ['a', 'b', 'c']) await enqueuePayload(store, payload(id));
+    for (const id of ['a', 'b', 'c']) await enqueuePayload(store, T, payload(id));
     const sent: string[] = [];
     await flushOutbox(
       store,
-      async (body) => {
+      T,
+      async (_token, body) => {
         sent.push(body.source.external_id);
         return new Response(null, { status: 202 });
       },
@@ -108,14 +144,15 @@ describe('flushOutbox', () => {
 
   it('garde en tampon, sans l’envoyer, ce que shouldSend refuse', async () => {
     const store = createMemoryStore();
-    for (const id of ['a', 'coupe', 'b']) await enqueuePayload(store, payload(id));
+    for (const id of ['a', 'coupe', 'b']) await enqueuePayload(store, T, payload(id));
     const sent: string[] = [];
-    const post = async (body: IngestPayload) => {
+    const post = async (_token: string, body: IngestPayload) => {
       sent.push(body.source.external_id);
       return new Response(null, { status: 202 });
     };
     const connection = await flushOutbox(
       store,
+      T,
       post,
       (body) => body.source.external_id !== 'coupe',
     );
@@ -126,11 +163,11 @@ describe('flushOutbox', () => {
 
   it('n’envoie rien et reste inconnu quand shouldSend refuse tout', async () => {
     const store = createMemoryStore();
-    await enqueuePayload(store, payload('a'));
+    await enqueuePayload(store, T, payload('a'));
     const post = async () => {
       throw new Error('ne doit pas être appelé');
     };
-    expect(await flushOutbox(store, post, () => false)).toBe('unknown');
+    expect(await flushOutbox(store, T, post, () => false)).toBe('unknown');
     expect(await countPending(store)).toBe(1);
   });
 
@@ -138,19 +175,20 @@ describe('flushOutbox', () => {
     const post = async () => {
       throw new Error('ne doit pas être appelé');
     };
-    expect(await flushOutbox(createMemoryStore(), post, always)).toBe('unknown');
+    expect(await flushOutbox(createMemoryStore(), T, post, always)).toBe('unknown');
   });
 });
 
 describe('enqueuePayload', () => {
   it('plafonne le tampon : les plus anciens sortent', async () => {
     const store = createMemoryStore();
-    for (let i = 0; i < OUTBOX_MAX + 2; i += 1) await enqueuePayload(store, payload(`p${i}`));
+    for (let i = 0; i < OUTBOX_MAX + 2; i += 1) await enqueuePayload(store, T, payload(`p${i}`));
     expect(await countPending(store)).toBe(OUTBOX_MAX);
     const sent: string[] = [];
     await flushOutbox(
       store,
-      async (body) => {
+      T,
+      async (_token, body) => {
         sent.push(body.source.external_id);
         return new Response(null, { status: 202 });
       },
@@ -162,7 +200,7 @@ describe('enqueuePayload', () => {
 
   it('compte les échanges sortis par le plafond', async () => {
     const store = createMemoryStore();
-    for (let i = 0; i < OUTBOX_MAX + 2; i += 1) await enqueuePayload(store, payload(`p${i}`));
+    for (let i = 0; i < OUTBOX_MAX + 2; i += 1) await enqueuePayload(store, T, payload(`p${i}`));
     expect(await takeDropped(store)).toEqual({ full: 2 });
     expect(await takeDropped(store)).toEqual({});
   });
@@ -171,7 +209,7 @@ describe('enqueuePayload', () => {
   it('borne le tampon en octets : les plus anciens sortent et sont comptés', async () => {
     const store = createMemoryStore();
     const third = Math.ceil(OUTBOX_MAX_BYTES / 3);
-    for (const id of ['a', 'b', 'c']) await enqueuePayload(store, heavyPayload(id, third));
+    for (const id of ['a', 'b', 'c']) await enqueuePayload(store, T, heavyPayload(id, third));
     expect(await countPending(store)).toBe(2);
     expect(await takeDropped(store)).toEqual({ full: 1 });
     const stored = JSON.stringify(await store.get('leon.outbox'));
@@ -180,8 +218,8 @@ describe('enqueuePayload', () => {
 
   it('refuse et compte un échange plus gros que tout le tampon', async () => {
     const store = createMemoryStore();
-    await enqueuePayload(store, payload('petit'));
-    await enqueuePayload(store, heavyPayload('enorme', OUTBOX_MAX_BYTES + 1));
+    await enqueuePayload(store, T, payload('petit'));
+    await enqueuePayload(store, T, heavyPayload('enorme', OUTBOX_MAX_BYTES + 1));
     expect(await countPending(store)).toBe(1);
     expect(await takeDropped(store)).toEqual({ full: 1 });
   });
@@ -226,8 +264,8 @@ describe('forgetOutboxOnTokenChange', () => {
   ])('vide le tampon et compte la perte quand le jeton change (%s)', async (_name, next) => {
     const store = createMemoryStore();
     await forgetOutboxOnTokenChange(store, X, unknown);
-    await enqueuePayload(store, payload('a'));
-    await enqueuePayload(store, payload('b'));
+    await enqueuePayload(store, X, payload('a'));
+    await enqueuePayload(store, X, payload('b'));
     await forgetOutboxOnTokenChange(store, next, unknown);
     expect(await countPending(store)).toBe(0);
     expect(await takeDropped(store)).toEqual({ token: 2 });
@@ -236,33 +274,41 @@ describe('forgetOutboxOnTokenChange', () => {
   it('garde le tampon avec le même jeton', async () => {
     const store = createMemoryStore();
     await forgetOutboxOnTokenChange(store, X, unknown);
-    await enqueuePayload(store, payload('a'));
+    await enqueuePayload(store, X, payload('a'));
     await forgetOutboxOnTokenChange(store, X, unknown);
     expect(await countPending(store)).toBe(1);
   });
 
-  // Rien n'est capté sans jeton : un tampon sans jeton noté vient d'une version d'avant, son compte est inconnu.
-  it('vide un tampon sans jeton noté (capté sans jeton par une version d’avant)', async () => {
+  // Des éléments sans owner viennent d'une version d'avant la marque, qui a pu y mêler deux comptes du même espace.
+  it.each([
+    ['sans jeton noté', null, X],
+    ['avec le même jeton', X, X],
+    ['avec un jeton du même compte', X, Y],
+  ])('vide et compte un tampon d’avant la marque (%s)', async (_name, noted, next) => {
     const store = createMemoryStore();
-    await enqueuePayload(store, payload('a'));
-    await forgetOutboxOnTokenChange(store, X, async () => A);
+    if (noted !== null) {
+      await forgetOutboxOnTokenChange(store, noted, unknown);
+      await noteAccount(store, noted, A);
+    }
+    await store.set('leon.outbox', legacyOutbox('a', 'b'));
+    expect(await forgetOutboxOnTokenChange(store, next, async () => A)).toBe(true);
     expect(await countPending(store)).toBe(0);
-    expect(await takeDropped(store)).toEqual({ token: 1 });
-    const later = createMemoryStore();
-    await forgetOutboxOnTokenChange(later, null, unknown);
-    await enqueuePayload(later, payload('b'));
-    await forgetOutboxOnTokenChange(later, Y, async () => A);
-    expect(await countPending(later)).toBe(0);
+    expect(await takeDropped(store)).toEqual({ token: 2 });
   });
 
   it('garde le tampon quand le nouveau jeton est du même compte', async () => {
     const store = createMemoryStore();
     await forgetOutboxOnTokenChange(store, X, unknown);
     await noteAccount(store, X, A);
-    await enqueuePayload(store, payload('a'));
+    await enqueuePayload(store, X, payload('a'));
     await forgetOutboxOnTokenChange(store, Y, async (token) => (token === Y ? A : null));
     expect(await countPending(store)).toBe(1);
     expect(await takeDropped(store)).toEqual({});
+    // L'élément est passé au nouveau jeton, par son empreinte : aucun jeton en clair dans le tampon.
+    const stored = JSON.stringify(await store.get('leon.outbox'));
+    expect(stored).toContain(sha256(Y));
+    expect(stored).not.toContain(X);
+    expect(stored).not.toContain(Y);
     // Le compte suit le nouveau jeton : un troisième jeton d'un autre compte vide le tampon.
     await forgetOutboxOnTokenChange(store, X, async () => ({ userId: USER_B, tenantId: ORG_A }));
     expect(await countPending(store)).toBe(0);
@@ -276,7 +322,7 @@ describe('forgetOutboxOnTokenChange', () => {
     const store = createMemoryStore();
     await forgetOutboxOnTokenChange(store, X, unknown);
     await noteAccount(store, X, A);
-    await enqueuePayload(store, payload('a'));
+    await enqueuePayload(store, X, payload('a'));
     await forgetOutboxOnTokenChange(store, Y, accountOf);
     expect(await countPending(store)).toBe(0);
     expect(await takeDropped(store)).toEqual({ token: 1 });
@@ -286,13 +332,16 @@ describe('forgetOutboxOnTokenChange', () => {
     const store = createMemoryStore();
     await forgetOutboxOnTokenChange(store, X, unknown);
     await noteAccount(store, X, A);
-    await enqueuePayload(store, payload('a'));
+    await enqueuePayload(store, X, payload('a'));
     expect(await forgetOutboxOnTokenChange(store, Y, async () => undefined)).toBe(false);
     expect(await countPending(store)).toBe(1);
     expect(await takeDropped(store)).toEqual({});
+    // Capté avec le nouveau jeton avant que la décision soit prise : gardé.
+    await enqueuePayload(store, Y, payload('b'));
     // À l'essai suivant, /me répond : même compte, le tampon part avec le nouveau jeton.
     expect(await forgetOutboxOnTokenChange(store, Y, async () => A)).toBe(true);
-    expect(await countPending(store)).toBe(1);
+    expect(await countPending(store)).toBe(2);
+    expect(await takeDropped(store)).toEqual({});
     expect(await forgetOutboxOnTokenChange(store, Y, async () => undefined)).toBe(true);
   });
 
@@ -300,13 +349,13 @@ describe('forgetOutboxOnTokenChange', () => {
     const store = createMemoryStore();
     await forgetOutboxOnTokenChange(store, X, unknown);
     await noteAccount(store, Y, A);
-    await enqueuePayload(store, payload('a'));
+    await enqueuePayload(store, X, payload('a'));
     await forgetOutboxOnTokenChange(store, Y, async () => A);
     expect(await countPending(store)).toBe(0);
   });
 
-  // Le format d'avant le compte : le jeton noté seul, en chaîne, et l'organisation sans userId. Un tel tampon a pu
-  // mêler deux comptes du même espace : il ne part avec aucun jeton, même celui qui l'a capté.
+  // Le format d'avant le compte : le jeton noté seul, en chaîne, l'organisation sans userId, et des éléments sans
+  // owner. Un tel tampon a pu mêler deux comptes du même espace : il ne part avec aucun jeton, même celui qui l'a capté.
   it.each([
     ['le même jeton', X],
     ['un jeton du même compte', Y],
@@ -314,7 +363,7 @@ describe('forgetOutboxOnTokenChange', () => {
     const store = createMemoryStore();
     await store.set('leon.outbox-token', X);
     await store.set('leon.outbox-org', { token: X, tenantId: ORG_A });
-    await enqueuePayload(store, payload('a'));
+    await store.set('leon.outbox', legacyOutbox('a'));
     await forgetOutboxOnTokenChange(store, next, async () => A);
     expect(await countPending(store)).toBe(0);
     expect(await takeDropped(store)).toEqual({ token: 1 });
@@ -357,21 +406,27 @@ describe('le tampon appartient au compte', () => {
       },
     });
 
-  // flush() de background.ts, sans navigateur : /ingest répond `ingest`, /me rend le compte du jeton et le note.
-  async function runBackground(store: KeyValueStore, ingest: number): Promise<string[]> {
+  // flush() de background.ts, sans navigateur : /ingest répond `ingest`, /me rend le compte du jeton et le note, ou
+  // ne répond pas (`me` en panne). Rend « échange:jeton » pour chaque envoi accepté.
+  async function runBackground(
+    store: KeyValueStore,
+    ingest: number,
+    me: 'up' | 'down' = 'up',
+  ): Promise<string[]> {
     const { token } = await loadSettings(store);
     const accountOf = async (next: string) => {
+      if (me === 'down') return undefined;
       const account = ACCOUNTS[next] ?? null;
       if (account) await noteAccount(store, next, account);
       return account;
     };
     if (!(await forgetOutboxOnTokenChange(store, token, accountOf)) || token === null) return [];
     const sent: string[] = [];
-    const post = async (body: IngestPayload) => {
-      if (ingest === 202) sent.push(body.source.external_id);
+    const post = async (used: string, body: IngestPayload) => {
+      if (ingest === 202) sent.push(`${body.source.external_id}:${used}`);
       return new Response(null, { status: ingest });
     };
-    if ((await flushOutbox(store, post, always)) === 'unknown') await accountOf(token);
+    if ((await flushOutbox(store, token, post, always)) === 'unknown') await accountOf(token);
     return sent;
   }
 
@@ -418,9 +473,44 @@ describe('le tampon appartient au compte', () => {
     await capture(store, 'a2');
     expect(await runBackground(store, 401)).toEqual([]);
     await signIn(store, TOKEN_A2);
-    expect(await runBackground(store, 202)).toEqual(['a1', 'a2']);
+    expect(await runBackground(store, 202)).toEqual([`a1:${TOKEN_A2}`, `a2:${TOKEN_A2}`]);
     expect(await countPending(store)).toBe(0);
     expect(await takeDropped(store)).toEqual({});
+  });
+
+  // A a un échange en attente ; B se connecte pendant une panne de /me et capte ; puis A revient.
+  async function bCapturesDuringOutage(store: KeyValueStore): Promise<void> {
+    await signIn(store, TOKEN_A);
+    await runBackground(store, 202);
+    expect(await capture(store, 'a1')).toBe(true);
+    expect(await runBackground(store, 503)).toEqual([]);
+    await signIn(store, TOKEN_B);
+    expect(await runBackground(store, 202, 'down')).toEqual([]);
+    expect(await capture(store, 'b1')).toBe(true);
+    expect(await runBackground(store, 202, 'down')).toEqual([]);
+  }
+
+  it.each([
+    ['avec le même jeton', TOKEN_A],
+    ['avec un nouveau jeton du même compte', TOKEN_A2],
+  ])(
+    'B capte pendant une panne de /me, puis A revient %s : rien de B ne part chez A',
+    async (_name, back) => {
+      const store = createMemoryStore();
+      await bCapturesDuringOutage(store);
+      await signIn(store, back);
+      expect(await runBackground(store, 202)).toEqual([`a1:${back}`]);
+      expect(await countPending(store)).toBe(0);
+      expect(await takeDropped(store)).toEqual({ token: 1 });
+    },
+  );
+
+  it('B capte pendant une panne de /me, puis /me répond pour B : seul ce que A a capté est perdu', async () => {
+    const store = createMemoryStore();
+    await bCapturesDuringOutage(store);
+    expect(await runBackground(store, 202)).toEqual([`b1:${TOKEN_B}`]);
+    expect(await countPending(store)).toBe(0);
+    expect(await takeDropped(store)).toEqual({ token: 1 });
   });
 });
 

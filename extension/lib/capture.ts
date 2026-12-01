@@ -31,15 +31,18 @@ export async function relayIfAllowed(
 }
 
 // Seconde ligne de défense : le script isolé a déjà contrôlé, mais les réglages ont pu changer.
+// L'élément porte la marque du jeton de ces mêmes réglages : il ne partira qu'avec lui.
 // Renvoie vrai quand un élément a été mis en tampon.
 export async function recordExchange(store: KeyValueStore, message: unknown): Promise<boolean> {
   const parsed = ExchangeMessageSchema.safeParse(message);
   if (!parsed.success) return false;
   const { exchange } = parsed.data;
-  if (!canCapture(await loadSettings(store), exchange.site)) return false;
+  const settings = await loadSettings(store);
+  // canCapture exige déjà un jeton ; le second test le dit à TypeScript.
+  if (!canCapture(settings, exchange.site) || settings.token === null) return false;
   const payload = exchangeToPayload(exchange);
   if (payload === null) return false;
-  await enqueuePayload(store, payload);
+  await enqueuePayload(store, settings.token, payload);
   const { lastCaptureAt } = await loadStatus(store);
   await saveStatus(store, {
     lastCaptureAt: { ...lastCaptureAt, [exchange.site]: new Date().toISOString() },

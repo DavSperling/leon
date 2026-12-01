@@ -14,8 +14,9 @@ le détail.
 marqué **(à vérifier)**.
 
 **Lire un fil Leon.** Les ids de fils cités ici se lisent avec `~/.leon/bin/leon thread <id>`, mais **seulement
-depuis le compte Leon d'Amos**. Le code ne montre les sessions d'une personne qu'à elle-même et, sur le site
-seulement, à ses managers (`thread-read.ts` filtre sur `owner_user_id`). L'accès de David aux fils d'Amos fait
+depuis le compte Leon d'Amos**. Un fil ne se lit que par son auteur, même pour un
+manager : `thread-read.ts` filtre sur `owner_user_id` justement pour que `equipe_lit` ne l’ouvre pas. Un manager ne
+retrouve que les sessions elles-mêmes, sur le site seulement (recherche, aperçu, réponse). L'accès de David aux fils d'Amos fait
 l'objet d'un chantier à part (« ouvrir sa mémoire à un coéquipier », `docs/specs/2026-12-01-partage-memoire.md`).
 Autre limite : l'« état » écrit de la plupart des fils est presque vide (seulement des clés), parce que presque
 toutes les sessions d'Amos sont classées « externes » (voir 3.6). Le fond est dans les sessions, que

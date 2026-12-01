@@ -55,8 +55,8 @@ export async function flush(store: KeyValueStore): Promise<void> {
   // L'état ne vaut que pour ce jeton. Changé pendant l'envoi (« Se connecter »), l'envoi suivant, déjà en file, écrit
   // celui du nouveau.
   const note = async (connection: CaptureStatus['connection']): Promise<void> => {
-    if ((await loadSettings(store)).token !== token) return;
-    await saveStatus(store, { connection, pending: await countPending(store) });
+    const pending = await countPending(store);
+    await saveStatus(store, { connection, pending }, token);
   };
   // Tout envoi passe ici, après le changement de jeton : rien de l'ancien tampon ne part avec le nouveau. Seul un refus
   // du jeton tranche sans compte ; une panne passagère laisse la décision à l'envoi suivant.

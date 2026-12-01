@@ -120,8 +120,15 @@ export async function loadStatus(store: KeyValueStore): Promise<CaptureStatus> {
   return StatusSchema.parse((await store.get(STATUS_KEY)) ?? {});
 }
 
-export function saveStatus(store: KeyValueStore, patch: Partial<CaptureStatus>): Promise<void> {
+// `forToken` : l'état ne vaut que pour ce jeton, vérifié sous le verrou de l'état. « Se connecter » écrit le nouveau
+// jeton avant de prendre ce verrou : un envoi fait avec l'ancien ne peut plus écrire après lui.
+export function saveStatus(
+  store: KeyValueStore,
+  patch: Partial<CaptureStatus>,
+  forToken?: string | null,
+): Promise<void> {
   return exclusive(STATUS_KEY, async () => {
+    if (forToken !== undefined && (await loadSettings(store)).token !== forToken) return;
     await store.set(STATUS_KEY, { ...(await loadStatus(store)), ...patch });
   });
 }

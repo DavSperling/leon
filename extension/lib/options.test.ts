@@ -90,7 +90,11 @@ type Options = {
   flow?: (url: URL) => Promise<string | undefined>;
   contains?: boolean;
   getRedirectURL?: () => string;
+  revoke?: () => Promise<Response>;
 };
+
+const BUSY =
+  'Une autre opération est déjà en cours, ici ou dans un autre onglet : attendez sa fin (ou fermez la fenêtre de connexion de Leon), puis réessayez.';
 
 // La page dit « Autoriser » : le retour de l'extension avec un code et l'etat reçu.
 const approve = async (page: URL) =>
@@ -139,7 +143,7 @@ async function openOptions(options: Options = {}) {
       ),
     deleteJeton: async (token: string) => {
       calls.revoked.push(token);
-      return new Response(null, { status: 204 });
+      return options.revoke ? options.revoke() : new Response(null, { status: 204 });
     },
   }));
   await import('../entrypoints/options/main');
@@ -241,6 +245,7 @@ describe('la page d’options, en français', () => {
     await vi.waitFor(() => expect(calls.opened).toHaveLength(1));
     await document.click('sign-in');
     expect(calls.opened).toHaveLength(1);
+    expect(document.byId('sign-in-message').textContent).toBe(BUSY);
     answer('');
     await first;
     const second = document.click('sign-in');
@@ -251,6 +256,30 @@ describe('la page d’options, en français', () => {
     expect(a?.get('etat')).not.toBe(b?.get('etat'));
     expect(a?.get('empreinte')).not.toBe(b?.get('empreinte'));
     expect(random).toHaveBeenCalled();
+  });
+
+  it('« Enregistrer le jeton » pendant « Se déconnecter » : rien d’annoncé à tort, la page dit d’attendre', async () => {
+    let open: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const { document, store, calls } = await openOptions({
+      settings: WITH_DRAWN,
+      status: { connection: 'connected' },
+      revoke: async () => {
+        await gate;
+        return new Response(null, { status: 204 });
+      },
+    });
+    const signingOut = document.click('sign-out');
+    await vi.waitFor(() => expect(calls.revoked).toEqual([DRAWN]));
+    document.byId('token').value = PASTED;
+    const saving = document.submit();
+    open();
+    await Promise.all([signingOut, saving]);
+    expect(document.byId('token-message').textContent).toBe(BUSY);
+    expect(document.byId('sign-in-message').textContent).toBe('Extension déconnectée.');
+    expect((await loadSettings(store)).token).toBeNull();
   });
 
   it.each([

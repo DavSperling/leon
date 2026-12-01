@@ -107,7 +107,12 @@ export async function signIn(deps: SignInDeps): Promise<SignInOutcome> {
     return { kind: 'unreachable' };
   }
   if (response.status === 401) return { kind: 'rejected' };
-  if (response.status !== 201) return { kind: 'unexpected', status: response.status };
+  if (response.status !== 201) {
+    // Une passerelle (502, 504) peut répondre après l'enregistrement, et 409 dit que ce jeton y est déjà : révoqué au
+    // mieux, comme ci-dessus. Un 401 tombe toujours avant l'enregistrement.
+    void revokeToken(deps.revoke, token);
+    return { kind: 'unexpected', status: response.status };
+  }
   const body = ComputerResponseSchema.safeParse(await response.json().catch(() => null));
   // Le serveur a enregistré ce jeton, mais pas comme un jeton d'extension (X5), ou on ne sait pas comme quoi : on ne le
   // garde pas, et on ne le laisse pas vivre sur le serveur.
@@ -118,7 +123,7 @@ export async function signIn(deps: SignInDeps): Promise<SignInOutcome> {
   const previous = await loadSettings(deps.store);
   const account = { space: body.data.espace, email: body.data.compte };
   // Le refus noté par l'arrière-plan valait pour l'ancien jeton : effacé une fois le nouveau écrit. Un envoi en cours
-  // avec l'ancien jeton n'écrit plus son état dès que le jeton a changé (flush.ts).
+  // avec l'ancien jeton n'écrit plus son état dès que le jeton a changé (saveStatus le vérifie sous son verrou).
   await saveSettings(deps.store, { token, account, signedIn: true });
   await saveStatus(deps.store, { connection: 'unknown' });
   if (previous.token === null) return { kind: 'connected', account, previous: 'none' };

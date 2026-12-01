@@ -208,11 +208,22 @@ async function render(): Promise<void> {
 }
 
 // Une action à la fois, même entre deux onglets d'options : un second clic pendant la fenêtre n'en ouvre pas une autre,
-// et deux connexions ne se croisent pas (la première laisserait un jeton vivant sur le serveur). Une erreur inattendue
-// se dit au lieu d'un silence.
-function oneAtATime(action: () => Promise<void>): Promise<void> {
+// deux connexions ne se croisent pas (la première laisserait un jeton vivant sur le serveur), et la fin de « Se
+// déconnecter » n'efface pas un jeton collé entre-temps. Un clic refusé ou une erreur inattendue se dit dans `element`
+// au lieu d'un silence.
+function oneAtATime(action: () => Promise<void>, element = signInMessage): Promise<void> {
   return navigator.locks.request('leon.sign-in', { ifAvailable: true }, async (lock) => {
-    if (lock === null) return;
+    if (lock === null) {
+      say(
+        t(
+          'Une autre opération est déjà en cours, ici ou dans un autre onglet : attendez sa fin (ou fermez la fenêtre de connexion de Leon), puis réessayez.',
+          'Another operation is already in progress, here or in another tab: wait for it to finish (or close the Leon sign-in window), then try again.',
+        ),
+        'muted',
+        element,
+      );
+      return;
+    }
     try {
       await action();
     } catch {
@@ -222,7 +233,7 @@ function oneAtATime(action: () => Promise<void>): Promise<void> {
           'An unexpected error interrupted the operation. Reload this page, then try again.',
         ),
         'error',
-        signInMessage,
+        element,
       );
     }
   });
@@ -342,16 +353,18 @@ function tokenFromField(): string | null {
   return token;
 }
 
-byId('token-form').addEventListener('submit', async (event) => {
+byId('token-form').addEventListener('submit', (event) => {
   event.preventDefault();
-  const token = tokenFromField();
-  if (token === null) return;
-  const outcome = await savePastedToken(deps, token === '' ? null : token);
-  await render();
-  const refused = (await loadStatus(browserStore)).connection === 'unauthorized';
-  const { text, tone } =
-    outcome === 'kept_signed_in' && refused ? KEPT_REFUSED : PASTE_TEXTS[outcome];
-  say(text, tone);
+  return oneAtATime(async () => {
+    const token = tokenFromField();
+    if (token === null) return;
+    const outcome = await savePastedToken(deps, token === '' ? null : token);
+    await render();
+    const refused = (await loadStatus(browserStore)).connection === 'unauthorized';
+    const { text, tone } =
+      outcome === 'kept_signed_in' && refused ? KEPT_REFUSED : PASTE_TEXTS[outcome];
+    say(text, tone);
+  }, message);
 });
 
 byId('test-connection').addEventListener('click', async () => {

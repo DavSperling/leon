@@ -4,7 +4,7 @@ import type { IngestPayload } from '../../src/capture/turn';
 import { recordExchange } from './capture';
 import { flush } from './flush';
 import { createMemoryStore } from './memory-store';
-import { countPending, takeDropped } from './outbox';
+import { countPending, OUTBOX_KEY, takeDropped } from './outbox';
 import {
   CONSENT_VERSION,
   type KeyValueStore,
@@ -222,6 +222,31 @@ describe('le compte et l’état', () => {
       await saveStatus(store, { connection: 'unknown' });
     };
     await flush(store);
+    expect((await loadStatus(store)).connection).toBe('unknown');
+  });
+
+  // Même chose quand « Se connecter » écrit le nouveau jeton puis « unknown » après /me, juste avant l'écriture de l'état.
+  it('n’écrit pas l’état de l’ancien jeton quand le jeton change juste avant l’écriture', async () => {
+    const memory = createMemoryStore();
+    let meCalled = false;
+    let signedIn = false;
+    const store: KeyValueStore = {
+      get: async (key) => {
+        if (key === OUTBOX_KEY && meCalled && !signedIn) {
+          signedIn = true;
+          await connect(memory, TOKEN_A);
+          await saveStatus(memory, { connection: 'unknown' });
+        }
+        return memory.get(key);
+      },
+      set: (key, value) => memory.set(key, value),
+    };
+    await connect(store, 'leon_jeton-invente-refuse');
+    server.beforeMe = async () => {
+      meCalled = true;
+    };
+    await flush(store);
+    expect(signedIn).toBe(true);
     expect((await loadStatus(store)).connection).toBe('unknown');
   });
 });

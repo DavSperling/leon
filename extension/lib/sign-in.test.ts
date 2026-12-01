@@ -259,18 +259,35 @@ describe('signIn', () => {
     expect(await loadSettings(store)).toEqual(before);
   });
 
-  it.each<[string, Options, object]>([
-    ['une 401 à l’échange', { exchange: status(401) }, { kind: 'rejected' }],
-    ['une autre réponse', { exchange: status(500) }, { kind: 'unexpected', status: 500 }],
-  ])('%s : rien d’enregistré, rien de révoqué', async (_, options, outcome) => {
-    const { store, deps, calls, before } = await setup({ settings: WITH_DRAWN, ...options });
+  it('une 401 à l’échange : rien d’enregistré, rien de révoqué', async () => {
+    const { store, deps, calls, before } = await setup({
+      settings: WITH_DRAWN,
+      exchange: status(401),
+    });
 
-    expect(await signIn(deps)).toEqual(outcome);
+    expect(await signIn(deps)).toEqual({ kind: 'rejected' });
 
     expect(calls.exchanged).toHaveLength(1);
     expect(calls.revoked).toEqual([]);
     expect(await loadSettings(store)).toEqual(before);
   });
+
+  // Une passerelle (502, 504) peut répondre après l'enregistrement sur le serveur, et 409 dit que ce jeton y est déjà.
+  it.each([500, 502, 504, 409])(
+    'une réponse %i à l’échange : rien d’enregistré, le jeton échangé révoqué au mieux',
+    async (code) => {
+      const { store, deps, calls, before } = await setup({
+        settings: WITH_DRAWN,
+        exchange: status(code),
+      });
+
+      expect(await signIn(deps)).toEqual({ kind: 'unexpected', status: code });
+
+      expect(calls.revoked).toEqual([calls.exchanged[0]?.token]);
+      expect(calls.revoked).not.toContain(DRAWN_BEFORE);
+      expect(await loadSettings(store)).toEqual(before);
+    },
+  );
 
   // La réponse a pu se perdre après l'enregistrement sur le serveur : le jeton tiré, que plus rien ne garde, est révoqué.
   it('le serveur injoignable : rien d’enregistré, le jeton tiré révoqué au mieux', async () => {

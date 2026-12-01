@@ -14,7 +14,7 @@ export const OUTBOX_MAX_BYTES = 4 * 1024 * 1024;
 export const DROPPED_KEY = 'leon.dropped';
 export const DROPPED_SEEN_KEY = 'leon.dropped-seen';
 // full : tampon plein ; refused : charge refusée pour toujours par le serveur (400, 413) ;
-// token : en attente quand le compte a changé.
+// token : en attente quand le jeton a été retiré ou a changé de compte, ou captés par une version d'avant la marque.
 export type DropReason = 'full' | 'refused' | 'token';
 export type DroppedCounts = Partial<Record<DropReason, number>>;
 
@@ -101,16 +101,17 @@ export async function takeDropped(store: KeyValueStore): Promise<DroppedCounts> 
   return fresh;
 }
 
-// Le jeton de la dernière décision sur le tampon (celui du dernier envoi), dans un objet : la valeur d'avant le compte,
-// le jeton seul en chaîne, ne se lit plus.
+// L'empreinte du jeton de la dernière décision sur le tampon (celui du dernier envoi). Comme les éléments, les deux
+// notes du tampon ne gardent que l'empreinte : le jeton ne vit que dans les réglages, et « Se déconnecter » l'efface
+// de partout.
 export const OUTBOX_TOKEN_KEY = 'leon.outbox-token';
-// Compte d'un jeton (utilisateur et organisation), noté à chaque /me réussi. La clé garde son nom d'avant le compte :
-// une note de ce temps-là, sans userId, ne se lit plus et y est écrasée.
+// Compte d'un jeton (utilisateur et organisation, avec l'empreinte du jeton), noté à chaque /me réussi. La clé garde son
+// nom d'avant le compte.
 export const OUTBOX_ACCOUNT_KEY = 'leon.outbox-org';
 export type OutboxAccount = Pick<ViewerProfile, 'userId' | 'tenantId'>;
-const OwnerSchema = z.object({ token: z.string().nullable() }).nullable().catch(null);
+const OwnerSchema = z.string().nullable().catch(null);
 const NotedAccountSchema = z
-  .object({ token: z.string(), userId: z.string(), tenantId: z.string() })
+  .object({ owner: z.string(), userId: z.string(), tenantId: z.string() })
   .nullable()
   .catch(null);
 
@@ -119,7 +120,7 @@ export async function noteAccount(
   token: string,
   { userId, tenantId }: OutboxAccount,
 ): Promise<void> {
-  await store.set(OUTBOX_ACCOUNT_KEY, { token, userId, tenantId });
+  await store.set(OUTBOX_ACCOUNT_KEY, { owner: await sha256Hex(token), userId, tenantId });
 }
 
 // Chaque élément appartient au compte (utilisateur et organisation) du jeton qui l'a capté. Quand le jeton change
@@ -137,11 +138,16 @@ export async function forgetOutboxOnTokenChange(
   token: string | null,
   accountOf: (token: string) => Promise<OutboxAccount | null | undefined>,
 ): Promise<boolean> {
-  const previous = OwnerSchema.parse(await store.get(OUTBOX_TOKEN_KEY))?.token ?? null;
+  const owner = token === null ? null : await sha256Hex(token);
+  const storedOwner = await store.get(OUTBOX_TOKEN_KEY);
+  const previous = OwnerSchema.parse(storedOwner);
+  const storedNote = await store.get(OUTBOX_ACCOUNT_KEY);
+  const noted = NotedAccountSchema.parse(storedNote);
+  // Une version d'avant l'empreinte notait ici le jeton lui-même : effacé, même si le jeton n'a pas changé.
+  if (noted === null && storedNote != null) await store.set(OUTBOX_ACCOUNT_KEY, null);
   let adopted: string | null = null;
-  if (previous !== token) {
-    const noted = NotedAccountSchema.parse(await store.get(OUTBOX_ACCOUNT_KEY));
-    const before = noted !== null && noted.token === previous ? noted : null;
+  if (previous !== owner) {
+    const before = noted !== null && noted.owner === previous ? noted : null;
     const after = before !== null && token !== null ? await accountOf(token) : null;
     if (after === undefined) return false;
     if (
@@ -152,10 +158,9 @@ export async function forgetOutboxOnTokenChange(
       after.tenantId === before.tenantId
     ) {
       await noteAccount(store, token, after);
-      adopted = await sha256Hex(before.token);
+      adopted = before.owner;
     }
   }
-  const owner = token === null ? null : await sha256Hex(token);
   const items = await loadOutbox(store);
   const kept = items.flatMap((item) => {
     if (owner !== null && item.owner === owner) return [item];
@@ -165,7 +170,8 @@ export async function forgetOutboxOnTokenChange(
     await addDropped(store, 'token', items.length - kept.length);
     await store.set(OUTBOX_KEY, kept);
   }
-  if (previous !== token) await store.set(OUTBOX_TOKEN_KEY, { token });
+  // Comparée à la valeur lue telle quelle : celle d'une version d'avant (le jeton lui-même) est toujours écrasée.
+  if (storedOwner !== owner) await store.set(OUTBOX_TOKEN_KEY, owner);
   return true;
 }
 

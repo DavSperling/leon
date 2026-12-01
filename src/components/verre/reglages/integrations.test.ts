@@ -112,9 +112,11 @@ describe('les textes de la carte de l’extension', () => {
   it('se déconnecte avec ses propres mots, qui disent comment la reconnecter', () => {
     expect(en.settings.extensionRevoked).toBe('Extension disconnected.');
     expect(fr.settings.extensionRevoked).toBe('Extension déconnectée.');
-    expect(en.settings.extensionRevokeDescription).toMatch(/click “Sign in” in the Leon extension/);
+    expect(en.settings.extensionRevokeDescription).toMatch(
+      /click “Sign in” in the Leon extension options/,
+    );
     expect(fr.settings.extensionRevokeDescription).toMatch(
-      /cliquez sur « Se connecter » dans l’extension Leon/,
+      /cliquez sur « Se connecter » dans les options de l’extension Leon/,
     );
     expect(en.settings.disconnect).toBe('Disconnect');
     expect(fr.settings.disconnect).toBe('Déconnecter');

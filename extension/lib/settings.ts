@@ -73,13 +73,18 @@ export async function loadSettings(store: KeyValueStore): Promise<Settings> {
   return SettingsSchema.parse((await store.get(SETTINGS_KEY)) ?? {});
 }
 
-export async function saveSettings(
-  store: KeyValueStore,
-  patch: Partial<Settings>,
-): Promise<Settings> {
-  const settings = { ...(await loadSettings(store)), ...patch };
-  await store.set(SETTINGS_KEY, settings);
-  return settings;
+// Les pages et l'arrière-plan relisent puis réécrivent la même clé en entier : sans verrou, l'écriture de l'un
+// effacerait celle que l'autre vient de faire. Ils ont la même origine, donc les mêmes verrous.
+function exclusive<T>(key: string, update: () => Promise<T>): Promise<T> {
+  return navigator.locks.request(key, update);
+}
+
+export function saveSettings(store: KeyValueStore, patch: Partial<Settings>): Promise<Settings> {
+  return exclusive(SETTINGS_KEY, async () => {
+    const settings = { ...(await loadSettings(store)), ...patch };
+    await store.set(SETTINGS_KEY, settings);
+    return settings;
+  });
 }
 
 // L'accord donné sur le texte actuel de l'écran de consentement (ou sur un plus récent).
@@ -96,26 +101,27 @@ export function canCapture(settings: Settings, site: Site): boolean {
 
 // /me ne vaut que pour le jeton avec lequel on l'a appelé, qui a pu changer pendant l'appel. Rien n'est écrit quand
 // rien ne change : chaque écriture des réglages relance l'arrière-plan, qui rappelle /me.
-export async function refreshAccount(
+export function refreshAccount(
   store: KeyValueStore,
   token: string,
   account: Account,
 ): Promise<void> {
-  const settings = await loadSettings(store);
-  if (settings.token !== token) return;
-  if (settings.account?.space === account.space && settings.account.email === account.email) {
-    return;
-  }
-  await store.set(SETTINGS_KEY, { ...settings, account });
+  return exclusive(SETTINGS_KEY, async () => {
+    const settings = await loadSettings(store);
+    if (settings.token !== token) return;
+    if (settings.account?.space === account.space && settings.account.email === account.email) {
+      return;
+    }
+    await store.set(SETTINGS_KEY, { ...settings, account });
+  });
 }
 
 export async function loadStatus(store: KeyValueStore): Promise<CaptureStatus> {
   return StatusSchema.parse((await store.get(STATUS_KEY)) ?? {});
 }
 
-export async function saveStatus(
-  store: KeyValueStore,
-  patch: Partial<CaptureStatus>,
-): Promise<void> {
-  await store.set(STATUS_KEY, { ...(await loadStatus(store)), ...patch });
+export function saveStatus(store: KeyValueStore, patch: Partial<CaptureStatus>): Promise<void> {
+  return exclusive(STATUS_KEY, async () => {
+    await store.set(STATUS_KEY, { ...(await loadStatus(store)), ...patch });
+  });
 }

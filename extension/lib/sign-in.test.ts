@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
-import { API_TOKEN_PATTERN } from '../../src/capture/api-contract';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { API_TOKEN_PATTERN, EXTENSION_TOKEN_NAME } from '../../src/capture/api-contract';
 import { createMemoryStore } from './memory-store';
 import {
   type CaptureStatus,
@@ -38,7 +38,9 @@ const WITH_DRAWN = {
   account: { space: 'Ancien', email: 'ancien@example.com' },
 };
 
-const created = (ordinateur = 'Extension') =>
+afterEach(() => vi.restoreAllMocks());
+
+const created = (ordinateur = EXTENSION_TOKEN_NAME) =>
   Response.json(
     { espace: 'Atelier', ordinateur, compte: 'ada@example.com', usages: [], refus: [] },
     { status: 201 },
@@ -154,12 +156,30 @@ describe('signIn', () => {
 
   it('révoque l’ancien jeton tiré, après avoir gardé le nouveau', async () => {
     const { store, deps, calls } = await setup({ settings: WITH_DRAWN });
+    // La révocation peut attendre 15 s : le nouveau jeton sert déjà.
+    let storedDuringRevoke: string | null = null;
+    const revoke = deps.revoke;
+    deps.revoke = async (token) => {
+      storedDuringRevoke = (await loadSettings(store)).token;
+      return revoke(token);
+    };
 
     const outcome = await signIn(deps);
 
     expect(calls.revoked).toEqual([DRAWN_BEFORE]);
-    expect((await loadSettings(store)).token).not.toBe(DRAWN_BEFORE);
+    expect(storedDuringRevoke).not.toBeNull();
+    expect(storedDuringRevoke).not.toBe(DRAWN_BEFORE);
+    expect((await loadSettings(store)).token).toBe(storedDuringRevoke);
     expect(outcome).toMatchObject({ kind: 'connected', previous: 'revoked' });
+  });
+
+  // URL.parse n'existe que depuis Chrome 126 : la capture marche dès Chrome 111.
+  it('lit la réponse de la fenêtre sans URL.parse', async () => {
+    vi.spyOn(URL, 'parse').mockImplementation(() => {
+      throw new TypeError('URL.parse is not a function');
+    });
+    const { deps } = await setup();
+    expect(await signIn(deps)).toMatchObject({ kind: 'connected' });
   });
 
   it('l’ancien jeton tiré déjà inconnu du serveur (401) compte comme révoqué', async () => {
@@ -241,7 +261,6 @@ describe('signIn', () => {
 
   it.each<[string, Options, object]>([
     ['une 401 à l’échange', { exchange: status(401) }, { kind: 'rejected' }],
-    ['le serveur injoignable', { exchange: fails }, { kind: 'unreachable' }],
     ['une autre réponse', { exchange: status(500) }, { kind: 'unexpected', status: 500 }],
   ])('%s : rien d’enregistré, rien de révoqué', async (_, options, outcome) => {
     const { store, deps, calls, before } = await setup({ settings: WITH_DRAWN, ...options });
@@ -250,6 +269,17 @@ describe('signIn', () => {
 
     expect(calls.exchanged).toHaveLength(1);
     expect(calls.revoked).toEqual([]);
+    expect(await loadSettings(store)).toEqual(before);
+  });
+
+  // La réponse a pu se perdre après l'enregistrement sur le serveur : le jeton tiré, que plus rien ne garde, est révoqué.
+  it('le serveur injoignable : rien d’enregistré, le jeton tiré révoqué au mieux', async () => {
+    const { store, deps, calls, before } = await setup({ settings: WITH_DRAWN, exchange: fails });
+
+    expect(await signIn(deps)).toEqual({ kind: 'unreachable' });
+
+    expect(calls.revoked).toEqual([calls.exchanged[0]?.token]);
+    expect(calls.revoked).not.toContain(DRAWN_BEFORE);
     expect(await loadSettings(store)).toEqual(before);
   });
 

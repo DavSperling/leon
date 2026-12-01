@@ -208,6 +208,11 @@ input[type="checkbox"][data-site]:checked::after {
   color: var(--success);
 }
 
+/* « Connecté à <espace> en tant que <e-mail> », dans la petite fenêtre et les options : une longue adresse se coupe. */
+#account {
+  overflow-wrap: anywhere;
+}
+
 /* Popup */
 body.popup {
   width: 320px;

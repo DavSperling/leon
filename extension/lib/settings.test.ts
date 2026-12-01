@@ -6,11 +6,13 @@ import {
   canCapture,
   hasConsent,
   loadSettings,
+  loadStatus,
   refreshAccount,
   rejectionToShow,
   SETTINGS_KEY,
   type Settings,
   saveSettings,
+  saveStatus,
 } from './settings';
 
 const CONSENTED: Settings = {
@@ -149,6 +151,29 @@ describe('refreshAccount', () => {
     };
     await refreshAccount(store, 'leon_jeton-invente', { ...ACCOUNT });
     expect(writes).toBe(0);
+  });
+
+  // L'arrière-plan écrit le compte pendant qu'une page écrit un réglage (pause, site, jeton) : aucune ne se perd.
+  it('ne perd pas une écriture des réglages faite en même temps', async () => {
+    const store = createMemoryStore();
+    await saveSettings(store, CONFIGURED);
+    await Promise.all([
+      refreshAccount(store, 'leon_jeton-invente', ACCOUNT),
+      saveSettings(store, { paused: true }),
+    ]);
+    expect(await loadSettings(store)).toMatchObject({ account: ACCOUNT, paused: true });
+  });
+});
+
+describe('saveStatus', () => {
+  // « Se connecter » (la page) et l'arrière-plan écrivent tous deux l'état.
+  it('ne perd pas une écriture de l’état faite en même temps', async () => {
+    const store = createMemoryStore();
+    await Promise.all([
+      saveStatus(store, { connection: 'connected' }),
+      saveStatus(store, { pending: 3 }),
+    ]);
+    expect(await loadStatus(store)).toMatchObject({ connection: 'connected', pending: 3 });
   });
 });
 

@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { EXTENSION_TOKEN_NAME } from '@/capture/api-contract';
 import { EXTENSION_IDS, parseAuthorizeParams, returnUrl } from '@/server/auth/computer-authorize';
 import { createMemoryStore } from '../../../extension/lib/memory-store';
 import { CONSENT_VERSION, saveSettings } from '../../../extension/lib/settings';
 import { type SignInDeps, signIn } from '../../../extension/lib/sign-in';
+import en from '../../../messages/en.json';
+import fr from '../../../messages/fr.json';
+import { readText } from './files';
 
 // « Se connecter » (W14) contre la page d'autorisation du serveur (X1, X3) : l'adresse que l'extension ouvre doit
 // passer parseAuthorizeParams, et le retour que bâtit returnUrl doit passer le contrôle de l'extension. Sous Chrome,
@@ -44,7 +48,7 @@ async function depsFor(
     contains: async () => true,
     exchange: async () =>
       Response.json(
-        { espace: 'Atelier', ordinateur: 'Extension', compte: 'ada@example.com' },
+        { espace: 'Atelier', ordinateur: EXTENSION_TOKEN_NAME, compte: 'ada@example.com' },
         { status: 201 },
       ),
     revoke: async () => new Response(null, { status: 204 }),
@@ -63,5 +67,30 @@ describe('« Se connecter » et la page d’autorisation du serveur', () => {
 
   it.each(CASES)('%s : « Annuler » sur la page est lu comme un refus', async (_, id, redirect) => {
     expect(await signIn(await depsFor(id, redirect, 'refus'))).toEqual({ kind: 'refused' });
+  });
+});
+
+// W14, D4 : cinq textes du site citent le bouton « Se connecter » des options de l'extension mot pour mot, entre
+// guillemets. Renommer le bouton oblige à les changer.
+describe('les textes du site citent le vrai nom du bouton « Se connecter »', () => {
+  const [, english = '', french = ''] =
+    /<button[^>]*\bid="sign-in"[^>]*\bdata-en="([^"]+)"[^>]*>\s*([^<]*?)\s*<\/button>/.exec(
+      readText('extension/entrypoints/options/index.html'),
+    ) ?? [];
+  const citing = (messages: typeof en) => ({
+    step3: messages.settings.step3,
+    extensionPrompt: messages.settings.extensionPrompt,
+    extensionRevokeDescription: messages.settings.extensionRevokeDescription,
+    warning: messages.computer.authorize.extension.warning,
+    invalidText: messages.computer.authorize.extension.invalidText,
+  });
+
+  it('lit le nom du bouton dans la page d’options', () => {
+    expect([french, english]).toEqual(['Se connecter', 'Sign in']);
+  });
+
+  it.each(Object.keys(citing(en)))('%s le cite, en français et en anglais', (key) => {
+    expect(citing(fr)[key as keyof ReturnType<typeof citing>]).toContain(`« ${french} »`);
+    expect(citing(en)[key as keyof ReturnType<typeof citing>]).toContain(`“${english}”`);
   });
 });

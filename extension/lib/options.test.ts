@@ -1,0 +1,329 @@
+import { readFileSync } from 'node:fs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { EXTENSION_TOKEN_NAME } from '../../src/capture/api-contract';
+import { createMemoryStore } from './memory-store';
+import {
+  type CaptureStatus,
+  CONSENT_VERSION,
+  hasConsent,
+  type KeyValueStore,
+  loadSettings,
+  type Settings,
+  STATUS_KEY,
+  saveSettings,
+  saveStatus,
+} from './settings';
+
+// La page d'options se dessine et branche ses boutons à l'import. Ici, un document réduit aux éléments de index.html
+// (une page qui lit un élément absent de son HTML échoue), dont les éléments gardent leurs écouteurs pour simuler les
+// clics ; un navigateur simulé ; le magasin en mémoire. Aucun navigateur ni réseau.
+const HTML = readFileSync(new URL('../entrypoints/options/index.html', import.meta.url), 'utf8');
+
+const ID = 'paafilgmaeadhbpfibjpiffhgkjpjani';
+const REDIRECT = `https://${ID}.chromiumapp.org/`;
+// Des jetons inventés, au bon format.
+const PASTED = `leon_${'p'.repeat(43)}`;
+const DRAWN = `leon_${'d'.repeat(43)}`;
+const ACCOUNT = { space: 'Atelier', email: 'ada@example.com' };
+const CONSENTED = { consentAt: '2026-11-29T09:00:00.000Z', consentVersion: CONSENT_VERSION };
+
+type Handler = (event: unknown) => unknown;
+type Element = {
+  hidden: boolean;
+  textContent: string;
+  className: string;
+  value: string;
+  type: string;
+  focus: () => void;
+  addEventListener: (type: string, handler: Handler) => void;
+};
+
+function fakeDocument() {
+  const handlers = new Map<string, Handler[]>();
+  const page = { focused: '' };
+  const elements = new Map<string, Element>(
+    [...HTML.matchAll(/\bid="([^"]+)"/g)].map(([, id]) => [
+      id as string,
+      {
+        hidden: false,
+        textContent: '',
+        className: '',
+        value: '',
+        type: id === 'token' ? 'password' : '',
+        focus: () => {
+          page.focused = id as string;
+        },
+        addEventListener: (type: string, handler: Handler) => {
+          const key = `${id}:${type}`;
+          handlers.set(key, [...(handlers.get(key) ?? []), handler]);
+        },
+        // Ce que la page ne doit jamais faire d'un compte ou d'un texte venu du serveur.
+        set innerHTML(_: string) {
+          throw new Error('innerHTML');
+        },
+      },
+    ]),
+  );
+  const byId = (id: string) => elements.get(id) as Element;
+  // Rend la fin du traitement du clic (ou de l'envoi du formulaire).
+  const fire = (id: string, type: string, event: object = {}) =>
+    Promise.all(
+      (handlers.get(`${id}:${type}`) ?? []).map((handler) =>
+        handler({ currentTarget: byId(id), preventDefault: () => {}, ...event }),
+      ),
+    );
+  return {
+    documentElement: {},
+    getElementById: (id: string) => elements.get(id) ?? null,
+    querySelectorAll: () => [],
+    byId,
+    page,
+    click: (id: string) => fire(id, 'click'),
+    submit: () => fire('token-form', 'submit'),
+  };
+}
+
+type Options = {
+  language?: string;
+  settings?: Partial<Settings>;
+  status?: Partial<CaptureStatus>;
+  flow?: (url: URL) => Promise<string | undefined>;
+  contains?: boolean;
+  getRedirectURL?: () => string;
+};
+
+// La page dit « Autoriser » : le retour de l'extension avec un code et l'etat reçu.
+const approve = async (page: URL) =>
+  `${REDIRECT}?code=code-signe&etat=${page.searchParams.get('etat')}`;
+
+const locks = navigator.locks;
+
+async function openOptions(options: Options = {}) {
+  vi.resetModules();
+  vi.stubGlobal('navigator', { language: options.language ?? 'fr-FR', locks });
+  const document = fakeDocument();
+  vi.stubGlobal('document', document);
+  const store: KeyValueStore = createMemoryStore();
+  await saveSettings(store, { ...CONSENTED, ...options.settings });
+  await saveStatus(store, options.status ?? {});
+  const calls = { opened: [] as URL[], revoked: [] as string[] };
+  let onChanged: (changes: Record<string, unknown>, area: string) => void = () => {};
+  vi.doMock('#imports', () => ({
+    browser: {
+      runtime: { id: ID },
+      identity: {
+        getRedirectURL: options.getRedirectURL ?? (() => REDIRECT),
+        launchWebAuthFlow: async ({ url }: { url: string }) => {
+          calls.opened.push(new URL(url));
+          return (options.flow ?? approve)(new URL(url));
+        },
+      },
+      permissions: { contains: async () => options.contains ?? true },
+      storage: {
+        onChanged: {
+          addListener: (listener: typeof onChanged) => {
+            onChanged = listener;
+          },
+        },
+      },
+    },
+  }));
+  vi.doMock('./browser-store', () => ({ browserStore: store }));
+  vi.doMock('./api', () => ({
+    SERVER_URL: 'http://localhost:3000',
+    getMe: async () => new Response(null, { status: 401 }),
+    postOrdinateurs: async () =>
+      Response.json(
+        { espace: 'Atelier', ordinateur: EXTENSION_TOKEN_NAME, compte: 'ada@example.com' },
+        { status: 201 },
+      ),
+    deleteJeton: async (token: string) => {
+      calls.revoked.push(token);
+      return new Response(null, { status: 204 });
+    },
+  }));
+  await import('../entrypoints/options/main');
+  await vi.waitFor(() => expect(document.byId('server-url').textContent).not.toBe(''));
+  // Ce que fait le navigateur quand l'arrière-plan ou un autre onglet écrit dans le magasin.
+  const changed = async (key: string) => {
+    onChanged({ [key]: {} }, 'local');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+  return { document, store, calls, changed };
+}
+
+afterEach(() => {
+  vi.doUnmock('#imports');
+  vi.doUnmock('./browser-store');
+  vi.doUnmock('./api');
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const WITH_DRAWN = { token: DRAWN, signedIn: true, account: ACCOUNT };
+
+describe('la page d’options, en français', () => {
+  it('n’a aucun style en ligne : la mise en forme vit dans leon.css', () => {
+    expect(HTML).not.toMatch(/\sstyle=/);
+  });
+
+  it('jeton tiré accepté : le compte par textContent, « Se déconnecter », et le champ vide même après « Voir »', async () => {
+    const { document } = await openOptions({
+      settings: WITH_DRAWN,
+      status: { connection: 'connected' },
+    });
+    expect(document.byId('signed-in').hidden).toBe(false);
+    expect(document.byId('account').textContent).toBe(
+      'Connecté à Atelier en tant que ada@example.com',
+    );
+    expect(document.byId('signed-out').hidden).toBe(true);
+    expect(document.byId('token').value).toBe('');
+    await document.click('show-token');
+    expect(document.byId('token').type).toBe('text');
+    expect(document.byId('token').value).toBe('');
+  });
+
+  it('jeton collé : le champ le montre, « Se connecter » est proposé', async () => {
+    const { document } = await openOptions({ settings: { token: PASTED } });
+    expect(document.byId('token').value).toBe(PASTED);
+    expect(document.byId('signed-out').hidden).toBe(false);
+    expect(document.byId('signed-in').hidden).toBe(true);
+  });
+
+  it('jeton tiré refusé : « Se connecter » et « Se déconnecter » à l’écran, et le champ vide enregistré cite les deux', async () => {
+    const { document, store } = await openOptions({
+      settings: WITH_DRAWN,
+      status: { connection: 'unauthorized' },
+    });
+    expect(document.byId('signed-out').hidden).toBe(false);
+    expect(document.byId('signed-in').hidden).toBe(false);
+    expect(document.byId('account').hidden).toBe(true);
+    await document.submit();
+    expect(document.byId('token-message').textContent).toBe(
+      'Le champ est vide : rien n’a changé. Leon refuse la connexion de « Se connecter » : cliquez sur « Se connecter » pour reconnecter l’extension, ou sur « Se déconnecter » pour la retirer.',
+    );
+    expect((await loadSettings(store)).token).toBe(DRAWN);
+  });
+
+  it('connexion réussie : annoncée, et le focus va à « Se déconnecter », resté seul à l’écran', async () => {
+    const { document, store, calls } = await openOptions();
+    await document.click('sign-in');
+    expect(calls.opened).toHaveLength(1);
+    expect(document.byId('sign-in-message').textContent).toBe('Extension connectée.');
+    expect(document.byId('signed-out').hidden).toBe(true);
+    expect(document.page.focused).toBe('sign-out');
+    expect(document.byId('token').value).toBe('');
+    expect((await loadSettings(store)).signedIn).toBe(true);
+  });
+
+  it('« Se déconnecter » : le focus revient à « Se connecter »', async () => {
+    const { document, calls } = await openOptions({
+      settings: WITH_DRAWN,
+      status: { connection: 'connected' },
+    });
+    await document.click('sign-out');
+    expect(calls.revoked).toEqual([DRAWN]);
+    expect(document.byId('sign-in-message').textContent).toBe('Extension déconnectée.');
+    expect(document.byId('signed-in').hidden).toBe(true);
+    expect(document.page.focused).toBe('sign-in');
+  });
+
+  it('deux clics pendant la fenêtre n’en ouvrent qu’une ; chaque connexion tire un etat et une empreinte neufs', async () => {
+    const random = vi.spyOn(crypto, 'getRandomValues');
+    let answer: (url: string) => void = () => {};
+    const { document, calls } = await openOptions({
+      flow: (page) =>
+        new Promise((resolve) => {
+          answer = () => resolve(`${REDIRECT}?refus=1&etat=${page.searchParams.get('etat')}`);
+        }),
+    });
+    const first = document.click('sign-in');
+    await vi.waitFor(() => expect(calls.opened).toHaveLength(1));
+    await document.click('sign-in');
+    expect(calls.opened).toHaveLength(1);
+    answer('');
+    await first;
+    const second = document.click('sign-in');
+    await vi.waitFor(() => expect(calls.opened).toHaveLength(2));
+    answer('');
+    await second;
+    const [a, b] = calls.opened.map((url) => url.searchParams);
+    expect(a?.get('etat')).not.toBe(b?.get('etat'));
+    expect(a?.get('empreinte')).not.toBe(b?.get('empreinte'));
+    expect(random).toHaveBeenCalled();
+  });
+
+  it.each([
+    ['collé', { token: PASTED, signedIn: false }],
+    ['tiré', { token: DRAWN, signedIn: true }],
+  ])('« J’accepte » avec un jeton %s : l’accord, et aucune fenêtre', async (_, settings) => {
+    const { document, store, calls } = await openOptions({
+      settings: { ...settings, consentVersion: CONSENT_VERSION - 1 },
+    });
+    expect(document.byId('consent').hidden).toBe(false);
+    await document.click('accept');
+    expect(calls.opened).toEqual([]);
+    expect(hasConsent(await loadSettings(store))).toBe(true);
+    expect(document.byId('consent').hidden).toBe(true);
+  });
+
+  it('l’accès au serveur retiré : rien n’est envoyé, et le message dit où le rendre', async () => {
+    const { document } = await openOptions({ contains: false });
+    await document.click('sign-in');
+    expect(document.byId('sign-in-message').textContent).toContain(
+      'Leon n’a pas accès à localhost:3000 : rien n’a été envoyé.',
+    );
+  });
+
+  it('une erreur inattendue est dite, au lieu d’un silence', async () => {
+    const { document } = await openOptions({
+      getRedirectURL: () => {
+        throw new Error('panne');
+      },
+    });
+    await document.click('sign-in');
+    expect(document.byId('sign-in-message').textContent).toBe(
+      'Une erreur inattendue a interrompu l’opération. Rechargez cette page, puis réessayez.',
+    );
+  });
+
+  it('l’état ou les réglages changent ailleurs : la page suit, sans toucher au jeton en cours de frappe', async () => {
+    const { document, store, changed } = await openOptions({
+      settings: WITH_DRAWN,
+      status: { connection: 'connected' },
+    });
+    document.byId('token').value = 'leon_en-cours-de-frappe';
+    // « Déconnecter » dans les Réglages du site : l'arrière-plan note le refus.
+    await saveStatus(store, { connection: 'unauthorized' });
+    await changed(STATUS_KEY);
+    expect(document.byId('account').hidden).toBe(true);
+    expect(document.byId('signed-out').hidden).toBe(false);
+    expect(document.byId('token').value).toBe('leon_en-cours-de-frappe');
+    // Un autre onglet colle un jeton : le champ le montre.
+    await saveSettings(store, { token: PASTED, signedIn: false, account: null });
+    await changed('leon.settings');
+    expect(document.byId('token').value).toBe(PASTED);
+    expect(document.byId('signed-in').hidden).toBe(true);
+  });
+});
+
+describe('la page d’options, en anglais', () => {
+  it('signed in : shows the account, and an empty field keeps the “Sign in” connection', async () => {
+    const { document } = await openOptions({
+      language: 'en-US',
+      settings: WITH_DRAWN,
+      status: { connection: 'connected' },
+    });
+    expect(document.byId('account').textContent).toBe('Connected to Atelier as ada@example.com');
+    await document.submit();
+    expect(document.byId('token-message').textContent).toBe(
+      'The field is empty: the extension keeps its “Sign in” connection. To remove it, click “Sign out”.',
+    );
+  });
+
+  it('a successful sign-in is announced', async () => {
+    const { document } = await openOptions({ language: 'en-US' });
+    await document.click('sign-in');
+    expect(document.byId('sign-in-message').textContent).toBe('Extension connected.');
+  });
+});

@@ -117,44 +117,19 @@ describe('le manifeste porte les identifiants que le serveur accepte (X2, X8)', 
 });
 
 describe('les identifiants acceptés (X2)', () => {
-  const filled = {
-    chrome: { store: 'b'.repeat(32), dev: EXTENSION_IDS.chrome.dev },
-    firefox: { store: 'leon-magasin@exemple.test', dev: EXTENSION_IDS.firefox.dev },
-  };
-
   const chromeStore = { browser: 'chrome', id: CHROME_STORE_ID };
   const firefoxStore = { browser: 'firefox', id: 'leon@leonmemory.com' };
 
-  it('hors production : tous ceux qui sont remplis, ceux de développement compris', () => {
+  it('hors production : ceux des magasins et ceux de développement', () => {
     expect(acceptedExtensionIds({ production: false })).toEqual([
       chromeStore,
       { browser: 'chrome', id: EXTENSION_IDS.chrome.dev },
       firefoxStore,
       { browser: 'firefox', id: EXTENSION_IDS.firefox.dev },
     ]);
-    expect(acceptedExtensionIds({ production: false, ids: filled })).toHaveLength(4);
   });
 
   it('en production : ceux des deux magasins seulement', () => {
     expect(acceptedExtensionIds({ production: true })).toEqual([chromeStore, firefoxStore]);
-    expect(
-      acceptedExtensionIds({
-        production: true,
-        ids: {
-          chrome: { ...filled.chrome, store: null },
-          firefox: { ...filled.firefox, store: null },
-        },
-      }),
-    ).toEqual([]);
-    expect(acceptedExtensionIds({ production: true, ids: filled })).toEqual([
-      { browser: 'chrome', id: filled.chrome.store },
-      { browser: 'firefox', id: filled.firefox.store },
-    ]);
-    expect(
-      acceptedExtensionIds({
-        production: true,
-        ids: { ...filled, firefox: { ...filled.firefox, store: null } },
-      }),
-    ).toEqual([{ browser: 'chrome', id: filled.chrome.store }]);
   });
 });

@@ -49,7 +49,8 @@ async function openPopup(
   seed: (store: KeyValueStore) => Promise<void> = async () => {},
 ) {
   vi.resetModules();
-  vi.stubGlobal('navigator', { language });
+  // Les verrous servent aux écritures des réglages (settings.ts).
+  vi.stubGlobal('navigator', { language, locks: navigator.locks });
   const document = fakeDocument();
   vi.stubGlobal('document', document);
   const store = createMemoryStore();
@@ -87,6 +88,10 @@ afterEach(() => {
 });
 
 describe('la petite fenêtre, en français', () => {
+  it('n’a aucun style en ligne : la mise en forme vit dans leon.css', () => {
+    expect(HTML).not.toMatch(/\sstyle=/);
+  });
+
   it('connecté : montre le compte et l’espace, par textContent', async () => {
     const popup = await openPopup('fr-FR', async (store) => {
       await withSettings({ account: ACCOUNT })(store);
@@ -117,19 +122,28 @@ describe('la petite fenêtre, en français', () => {
     expect(popup.byId('account').hidden).toBe(true);
   });
 
-  it('non configuré : dit de se connecter ou de coller un jeton dans les options', async () => {
+  // Après « Se déconnecter », l'accord reste : seul le jeton manque.
+  it('non configuré, l’accord donné : dit de se connecter ou de coller un jeton dans les options', async () => {
     const popup = await openPopup('fr-FR', withSettings({ token: null }));
     expect(popup.byId('state').textContent).toBe('▲ Non configuré');
     expect(popup.byId('hint-text').textContent).toBe(
-      'Acceptez la divulgation, puis connectez-vous ou collez un jeton dans les options.',
+      'Connectez-vous ou collez un jeton dans les options.',
     );
     expect(popup.byId('account').hidden).toBe(true);
   });
 
-  it('un tampon vidé parce que le compte a changé le dit', async () => {
+  it.each([
+    [null, 'Acceptez l’écran de Leon, puis connectez-vous ou collez un jeton dans les options.'],
+    ['leon_jeton-invente', 'Acceptez l’écran de Leon dans les options.'],
+  ])('non configuré, sans l’accord (jeton %s) : dit ce qui manque', async (token, hint) => {
+    const popup = await openPopup('fr-FR', withSettings({ token, consentAt: null }));
+    expect(popup.byId('hint-text').textContent).toBe(hint);
+  });
+
+  it('un tampon vidé (déconnexion, autre compte, mise à jour) le dit', async () => {
     const popup = await openPopup('fr-FR', (store) => store.set(DROPPED_KEY, { token: 2 }));
     expect(popup.byId('dropped').textContent).toBe(
-      '2 échanges perdus : en attente quand le compte a changé (rien ne part vers un autre compte).',
+      '2 échanges perdus : en attente quand l’extension a été déconnectée, a changé de compte ou a été mise à jour (rien ne part vers un autre compte).',
     );
   });
 });
@@ -157,18 +171,23 @@ describe('la petite fenêtre, en anglais', () => {
     expect(popup.byId('account').hidden).toBe(true);
   });
 
-  it('not set up : says to sign in or paste a token in the options', async () => {
+  it('not set up, agreed : says to sign in or paste a token in the options', async () => {
     const popup = await openPopup('en-US', withSettings({ token: null }));
     expect(popup.byId('state').textContent).toBe('▲ Not set up');
+    expect(popup.byId('hint-text').textContent).toBe('Sign in or paste a token in the options.');
+  });
+
+  it('not set up, not agreed : says to accept the Leon screen first', async () => {
+    const popup = await openPopup('en-US', withSettings({ token: null, consentAt: null }));
     expect(popup.byId('hint-text').textContent).toBe(
-      'Accept the disclosure, then sign in or paste a token in the options.',
+      'Accept the Leon screen, then sign in or paste a token in the options.',
     );
   });
 
-  it('a buffer emptied because the account changed says so', async () => {
+  it('an emptied buffer (signed out, other account, update) says so', async () => {
     const popup = await openPopup('en-US', (store) => store.set(DROPPED_KEY, { token: 1 }));
     expect(popup.byId('dropped').textContent).toBe(
-      '1 exchange lost: waiting when the account changed (nothing is sent to another account).',
+      '1 exchange lost: waiting when the extension was signed out, changed accounts or was updated (nothing is sent to another account).',
     );
   });
 });

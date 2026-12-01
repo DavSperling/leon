@@ -3,7 +3,7 @@ import { API_TOKEN_PATTERN, ViewerProfileSchema } from '../../../src/capture/api
 import { deleteJeton, getMe, postOrdinateurs, SERVER_URL } from '../../lib/api';
 import { browserStore } from '../../lib/browser-store';
 import { t, translatePage } from '../../lib/i18n';
-import { hasConsent, loadSettings, loadStatus } from '../../lib/settings';
+import { hasConsent, loadSettings, loadStatus, SETTINGS_KEY, STATUS_KEY } from '../../lib/settings';
 import {
   acceptConsent,
   accountToShow,
@@ -54,12 +54,13 @@ const NOTHING_SAVED = t('rien n’a été enregistré.', 'nothing was saved.');
 function signInText(outcome: SignInOutcome): { text: string; tone: Tone } {
   switch (outcome.kind) {
     case 'connected':
-      // Le bloc du compte dit « Connecté à … » : le message ne parle que de l'ancien jeton.
+      // Le bloc du compte dit « Connecté à … », mais il n'est pas annoncé : le message l'est, puis parle de l'ancien
+      // jeton.
       if (outcome.previous === 'pasted') {
         return {
           text: t(
-            'Le jeton collé ne sert plus à l’extension. S’il ne sert plus ailleurs, révoquez-le dans les Réglages de Leon.',
-            'The pasted token is no longer used by the extension. If nothing else uses it, revoke it in Leon’s Settings.',
+            'Extension connectée. Le jeton collé ne sert plus à l’extension. S’il ne sert plus ailleurs, révoquez-le dans les Réglages de Leon.',
+            'Extension connected. The pasted token is no longer used by the extension. If nothing else uses it, revoke it in Leon’s Settings.',
           ),
           tone: 'muted',
         };
@@ -67,13 +68,13 @@ function signInText(outcome: SignInOutcome): { text: string; tone: Tone } {
       if (outcome.previous === 'revoke_failed') {
         return {
           text: t(
-            'L’ancienne connexion de l’extension n’a pas pu être coupée (le serveur n’a pas répondu) : déconnectez-la dans les Réglages de Leon, « Extension navigateur ».',
-            'The extension’s previous connection could not be cut (the server did not answer): disconnect it in Leon’s Settings, “Browser extension”.',
+            'Extension connectée. L’ancienne connexion de l’extension n’a pas pu être coupée (le serveur ne l’a pas confirmé) : dans les Réglages de Leon, déconnectez l’ancienne carte « Extension navigateur », pas celle connectée à l’instant.',
+            'Extension connected. The extension’s previous connection could not be cut (the server did not confirm it): in Leon’s Settings, disconnect the older “Browser extension” card, not the one connected just now.',
           ),
           tone: 'error',
         };
       }
-      return { text: '', tone: 'ok' };
+      return { text: t('Extension connectée.', 'Extension connected.'), tone: 'ok' };
     case 'closed':
       return {
         text: t(
@@ -158,12 +159,25 @@ const PASTE_TEXTS: Record<PasteOutcome, { text: string; tone: Tone }> = {
   },
   saved_revoke_failed: {
     text: t(
-      'Jeton enregistré. La connexion de « Se connecter » n’a pas pu être coupée (le serveur n’a pas répondu) : déconnectez-la dans les Réglages de Leon, « Extension navigateur ».',
-      'Token saved. The “Sign in” connection could not be cut (the server did not answer): disconnect it in Leon’s Settings, “Browser extension”.',
+      'Jeton enregistré. La connexion de « Se connecter » n’a pas pu être coupée (le serveur ne l’a pas confirmé) : déconnectez-la dans les Réglages de Leon, « Extension navigateur ».',
+      'Token saved. The “Sign in” connection could not be cut (the server did not confirm it): disconnect it in Leon’s Settings, “Browser extension”.',
     ),
     tone: 'error',
   },
 };
+
+// Champ vide avec un jeton tiré que Leon refuse : « Se connecter » est revenu à côté de « Se déconnecter ».
+const KEPT_REFUSED = {
+  text: t(
+    'Le champ est vide : rien n’a changé. Leon refuse la connexion de « Se connecter » : cliquez sur « Se connecter » pour reconnecter l’extension, ou sur « Se déconnecter » pour la retirer.',
+    'The field is empty: nothing changed. Leon refuses the “Sign in” connection: click “Sign in” to connect the extension again, or “Sign out” to remove it.',
+  ),
+  tone: 'muted',
+} as const;
+
+// Le jeton enregistré pour lequel le champ a été rempli : un nouveau dessin ne touche pas ce que la personne tape tant
+// que ce jeton ne change pas.
+let filledFor: string | null | undefined;
 
 async function render(): Promise<void> {
   const settings = await loadSettings(browserStore);
@@ -174,7 +188,10 @@ async function render(): Promise<void> {
   byId('settings').hidden = !consented;
   // Le compte vient du serveur : textContent seulement.
   const account = accountToShow(settings, await loadStatus(browserStore));
-  byId('signed-in').hidden = account === null;
+  // Un jeton tiré que Leon refuse garde « Se déconnecter », à côté de « Se connecter » revenu.
+  byId('signed-in').hidden = !settings.signedIn;
+  byId('account').hidden = account === null;
+  byId('switch-account').hidden = account === null;
   byId('signed-out').hidden = account !== null;
   byId('account').textContent = account
     ? t(
@@ -183,25 +200,42 @@ async function render(): Promise<void> {
       )
     : '';
   byId('server-url').textContent = SERVER_URL;
-  tokenInput.value = pastedTokenField(settings);
+  if (settings.token !== filledFor) {
+    filledFor = settings.token;
+    tokenInput.value = pastedTokenField(settings);
+  }
   showSiteSwitches(document, settings);
 }
 
-// Une connexion à la fois : un second clic pendant la fenêtre en ouvrirait une autre.
-let busy = false;
-async function oneAtATime(action: () => Promise<void>): Promise<void> {
-  if (busy) return;
-  busy = true;
-  try {
-    await action();
-  } finally {
-    busy = false;
-  }
+// Une action à la fois, même entre deux onglets d'options : un second clic pendant la fenêtre n'en ouvre pas une autre,
+// et deux connexions ne se croisent pas (la première laisserait un jeton vivant sur le serveur). Une erreur inattendue
+// se dit au lieu d'un silence.
+function oneAtATime(action: () => Promise<void>): Promise<void> {
+  return navigator.locks.request('leon.sign-in', { ifAvailable: true }, async (lock) => {
+    if (lock === null) return;
+    try {
+      await action();
+    } catch {
+      say(
+        t(
+          'Une erreur inattendue a interrompu l’opération. Rechargez cette page, puis réessayez.',
+          'An unexpected error interrupted the operation. Reload this page, then try again.',
+        ),
+        'error',
+        signInMessage,
+      );
+    }
+  });
 }
 
 function showSignIn(outcome: SignInOutcome): void {
   const { text, tone } = signInText(outcome);
   say(text, tone, signInMessage);
+}
+
+// Le bouton cliqué peut disparaître avec son bloc : le focus va à celui qui reste à l'écran.
+function focusAccountButton(): void {
+  byId(byId('signed-out').hidden ? 'sign-out' : 'sign-in').focus();
 }
 
 async function describeConnection(token: string): Promise<{ text: string; ok: boolean }> {
@@ -243,9 +277,11 @@ async function describeConnection(token: string): Promise<{ text: string; ok: bo
 byId('accept').addEventListener('click', () =>
   oneAtATime(async () => {
     const outcome = await acceptConsent(deps, render);
-    if (outcome === null) return;
-    await render();
-    showSignIn(outcome);
+    if (outcome !== null) {
+      await render();
+      showSignIn(outcome);
+    }
+    focusAccountButton();
   }),
 );
 
@@ -255,6 +291,7 @@ byId('sign-in').addEventListener('click', () =>
     const outcome = await signIn(deps);
     await render();
     showSignIn(outcome);
+    focusAccountButton();
   }),
 );
 
@@ -263,18 +300,17 @@ byId('sign-out').addEventListener('click', () =>
     say('', 'muted', signInMessage);
     const revoked = await signOut(deps);
     await render();
-    if (revoked) {
-      say(t('Extension déconnectée.', 'Extension disconnected.'), 'ok', signInMessage);
-      return;
-    }
     say(
-      t(
-        'Extension déconnectée ici, mais le serveur n’a pas répondu : déconnectez-la aussi dans les Réglages de Leon, « Extension navigateur ».',
-        'Extension disconnected here, but the server did not answer: also disconnect it in Leon’s Settings, “Browser extension”.',
-      ),
-      'error',
+      revoked
+        ? t('Extension déconnectée.', 'Extension disconnected.')
+        : t(
+            'Extension déconnectée ici, mais le serveur ne l’a pas confirmé : déconnectez-la aussi dans les Réglages de Leon, « Extension navigateur ».',
+            'Extension disconnected here, but the server did not confirm it: also disconnect it in Leon’s Settings, “Browser extension”.',
+          ),
+      revoked ? 'ok' : 'error',
       signInMessage,
     );
+    focusAccountButton();
   }),
 );
 
@@ -310,8 +346,11 @@ byId('token-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   const token = tokenFromField();
   if (token === null) return;
-  const { text, tone } = PASTE_TEXTS[await savePastedToken(deps, token === '' ? null : token)];
+  const outcome = await savePastedToken(deps, token === '' ? null : token);
   await render();
+  const refused = (await loadStatus(browserStore)).connection === 'unauthorized';
+  const { text, tone } =
+    outcome === 'kept_signed_in' && refused ? KEPT_REFUSED : PASTE_TEXTS[outcome];
   say(text, tone);
 });
 
@@ -338,4 +377,9 @@ byId('switch-account').textContent = t(
   `To switch accounts: click “Sign out”, switch accounts on ${SERVER_HOST}, then click “Sign in”.`,
 );
 bindSiteSwitches(document, () => {});
+// L'arrière-plan note le compte et l'état (un refus après « Déconnecter » dans les Réglages du site), la petite fenêtre
+// ou un autre onglet changent les réglages : la page ouverte suit.
+browser.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && (SETTINGS_KEY in changes || STATUS_KEY in changes)) void render();
+});
 void render();

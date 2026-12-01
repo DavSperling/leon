@@ -158,6 +158,19 @@ describe('liens entre pages', () => {
     expect(paths.filter(({ path }) => !matchesRoute(path as string))).toEqual([]);
   });
 
+  // « Se connecter » de l'extension ouvre la page d'autorisation sur l'adresse du serveur (new URL('/…', serverUrl)) : une
+  // extension déjà installée garde ce chemin, la page ne peut pas en changer sans une redirection.
+  it('mène chaque page de Leon que l’extension ouvre à une page', () => {
+    const paths = productionSources('extension/lib/*.ts').flatMap(({ path, text }) =>
+      [...text.matchAll(/new URL\('(\/[a-z/-]+)'/g)].map((match) => ({
+        file: path,
+        path: match[1],
+      })),
+    );
+    expect(paths.map(({ path }) => path)).toEqual(['/computer/authorize']);
+    expect(paths.filter(({ path }) => !matchesRoute(path as string))).toEqual([]);
+  });
+
   // L'adresse d'autorisation que les métadonnées OAuth annoncent aux assistants (authorization_endpoint) passe par
   // une constante : le balayage des liens ci-dessus ne la voit pas.
   // Une redirection passe avant la page : une ancienne adresse qui serait aussi une route la cacherait.

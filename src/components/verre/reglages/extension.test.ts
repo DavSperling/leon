@@ -23,20 +23,19 @@ const steps = (locale: 'en' | 'fr') =>
     }),
   ).replace(/<[^>]+>/g, '');
 
-// W15 : « Se connecter » dans l'extension, le jeton collé à côté (P3 : rien ne disparaît).
+// W15 : « Se connecter » dans les options de l'extension (la petite fenêtre n'a ni ce bouton ni le champ), le jeton
+// collé à côté (P3 : rien ne disparaît).
 describe('le panneau de la tuile « Extension navigateur »', () => {
   it('en anglais, dit de cliquer “Sign in” ou de coller un jeton personnel', () => {
     const text = steps('en');
-    expect(text).toContain('In the extension, click “Sign in”, or paste a personal token.');
-    expect(text).not.toContain('extension options');
+    expect(text).toContain('In the extension options, click “Sign in”, or paste a personal token.');
   });
 
   it('en français, dit de cliquer « Se connecter » ou de coller un jeton personnel', () => {
     const text = steps('fr');
     expect(text).toContain(
-      `Dans l’extension, cliquez sur «${NNBSP}Se connecter${NNBSP}», ou collez un jeton personnel.`,
+      `Dans les options de l’extension, cliquez sur «${NNBSP}Se connecter${NNBSP}», ou collez un jeton personnel.`,
     );
-    expect(text).not.toContain('Dans les options de l’extension');
   });
 
   it('garde les étapes 1 et 2 et l’adresse du serveur', () => {

@@ -1,4 +1,4 @@
-import { ComputerResponseSchema } from '../../src/capture/api-contract';
+import { ComputerResponseSchema, EXTENSION_TOKEN_NAME } from '../../src/capture/api-contract';
 import { checkAccess } from './access';
 import { sha256Hex } from './outbox';
 import {
@@ -40,9 +40,6 @@ export type SignInOutcome =
   | { kind: 'unexpected'; status: number }
   | { kind: 'not_extension'; revoked: boolean };
 
-// X5 : le nom que le serveur donne à tout jeton d'extension.
-const EXTENSION_NAME = 'Extension';
-
 const base64url = (bytes: Uint8Array): string =>
   btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, '-')
@@ -78,11 +75,16 @@ export async function signIn(deps: SignInDeps): Promise<SignInOutcome> {
     return { kind: 'closed' };
   }
   if (returned === undefined) return { kind: 'closed' };
-  const answer = URL.parse(returned);
+  // new URL, pas URL.parse : celui-ci n'existe que depuis Chrome 126.
+  let answer: URL;
+  try {
+    answer = new URL(returned);
+  } catch {
+    return { kind: 'mismatch' };
+  }
   // L'origine que le navigateur réserve à cette extension (X3) et l'etat qu'on vient de tirer : sinon, ce n'est pas la
   // réponse à cette demande.
   if (
-    answer === null ||
     answer.origin !== new URL(deps.getRedirectURL()).origin ||
     answer.searchParams.get('etat') !== etat
   ) {
@@ -99,6 +101,9 @@ export async function signIn(deps: SignInDeps): Promise<SignInOutcome> {
   try {
     response = await deps.exchange(token, code);
   } catch {
+    // La réponse a pu se perdre après l'enregistrement sur le serveur (délai dépassé, connexion coupée) : ce jeton, que
+    // plus rien ne garde, y laisserait une carte « Extension navigateur ». Révoqué au mieux, sans faire attendre.
+    void revokeToken(deps.revoke, token);
     return { kind: 'unreachable' };
   }
   if (response.status === 401) return { kind: 'rejected' };
@@ -106,17 +111,16 @@ export async function signIn(deps: SignInDeps): Promise<SignInOutcome> {
   const body = ComputerResponseSchema.safeParse(await response.json().catch(() => null));
   // Le serveur a enregistré ce jeton, mais pas comme un jeton d'extension (X5), ou on ne sait pas comme quoi : on ne le
   // garde pas, et on ne le laisse pas vivre sur le serveur.
-  if (!body.success || body.data.ordinateur !== EXTENSION_NAME) {
+  if (!body.success || body.data.ordinateur !== EXTENSION_TOKEN_NAME) {
     return { kind: 'not_extension', revoked: await revokeToken(deps.revoke, token) };
   }
 
   const previous = await loadSettings(deps.store);
   const account = { space: body.data.espace, email: body.data.compte };
-  // Le refus noté par l'arrière-plan valait pour l'ancien jeton : effacé avant d'écrire le nouveau, il le réécrit
-  // après pour celui-ci. shortcut: un envoi déjà en cours avec l'ancien jeton peut encore noter « refusé » entre les
-  // deux, et la page montre « Se connecter » jusqu'à sa réouverture ; à revoir si l'essai réel le montre.
-  await saveStatus(deps.store, { connection: 'unknown' });
+  // Le refus noté par l'arrière-plan valait pour l'ancien jeton : effacé une fois le nouveau écrit. Un envoi en cours
+  // avec l'ancien jeton n'écrit plus son état dès que le jeton a changé (flush.ts).
   await saveSettings(deps.store, { token, account, signedIn: true });
+  await saveStatus(deps.store, { connection: 'unknown' });
   if (previous.token === null) return { kind: 'connected', account, previous: 'none' };
   // Un jeton collé peut servir ailleurs : l'extension ne révoque que ceux qu'elle a tirés (X7).
   if (!previous.signedIn) return { kind: 'connected', account, previous: 'pasted' };

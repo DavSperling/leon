@@ -91,12 +91,12 @@ export function authorizePath(params: AuthorizeParams) {
 export type ExtensionBrowser = 'chrome' | 'firefox';
 export type ExtensionTarget = { browser: ExtensionBrowser; id: string };
 
-// X2 : les extensions que la page sait autoriser. `store` : sous Chrome, l'identifiant de l'article du Store, null
-// tant qu'il n'existe pas (geste 9) ; sous Firefox, le gecko.id des magasins, accepté par Mozilla le 27/11. `dev` :
+// X2 : les extensions que la page sait autoriser. `store` : sous Chrome, l'identifiant de l'article du Store, relevé
+// dans sa console le 29/11 ; sous Firefox, le gecko.id des magasins, accepté par Mozilla le 27/11. `dev` :
 // sous Chrome, l'identifiant que donne la clé publique de extension/lib/extension-keys.ts ; sous Firefox, un gecko.id
 // choisi. src/test/contracts/extension-id.test.ts relie chacun à sa clé, au manifeste et à son retour.
 export const EXTENSION_IDS: Record<ExtensionBrowser, { store: string | null; dev: string }> = {
-  chrome: { store: null, dev: 'paafilgmaeadhbpfibjpiffhgkjpjani' },
+  chrome: { store: 'ocmgidmbcbmpkadaopchmagepadlmoeo', dev: 'paafilgmaeadhbpfibjpiffhgkjpjani' },
   firefox: { store: 'leon@leonmemory.com', dev: 'leon-dev@leonmemory.com' },
 };
 

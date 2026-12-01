@@ -25,6 +25,9 @@ const FIREFOX_DEV_RETURN =
 const FIREFOX_STORE_RETURN =
   'https://165e4084843cc3bf5db09b156f399d566a24827e.extensions.allizom.org/';
 
+// L'« Item ID » de l'article Leon, lu dans la console du Chrome Web Store le 29/11.
+const CHROME_STORE_ID = 'ocmgidmbcbmpkadaopchmagepadlmoeo';
+
 const STORE_SERVER = 'https://leonmemory.com';
 const LOCAL_SERVER = 'http://localhost:3000';
 
@@ -84,13 +87,9 @@ describe('les identifiants des magasins (X2, W13)', () => {
     expect(base({ browser: 'firefox', id: 'leon@leonmemory.com' })).toBe(FIREFOX_STORE_RETURN);
   });
 
-  // Vides jusqu'à l'article du Store (geste 9) : on les remplit ensemble, sans toucher aux tests.
-  it('Chrome : la clé et l’identifiant du Store sont vides ensemble ou remplis ensemble', () => {
-    expect(STORE_PUBLIC_KEY === null).toBe(EXTENSION_IDS.chrome.store === null);
-  });
-
-  it('Chrome : remplis, la clé du Store donne son identifiant', () => {
-    expect(STORE_PUBLIC_KEY && chromeIdOf(STORE_PUBLIC_KEY)).toBe(EXTENSION_IDS.chrome.store);
+  it('Chrome : l’identifiant de l’article du Store, relevé dans sa console le 29/11, et la clé publique qui le donne', () => {
+    expect(EXTENSION_IDS.chrome.store).toBe(CHROME_STORE_ID);
+    expect(chromeIdOf(STORE_PUBLIC_KEY)).toBe(CHROME_STORE_ID);
   });
 });
 
@@ -112,8 +111,8 @@ describe('le manifeste porte les identifiants que le serveur accepte (X2, X8)', 
     expect(chromeIdOf(manifest(LOCAL_SERVER, 'chrome').key ?? '')).toBe(EXTENSION_IDS.chrome.dev);
   });
 
-  it('Chrome : pour leonmemory.com, la clé du Store, ou aucune tant qu’elle n’est pas connue', () => {
-    expect(manifest(STORE_SERVER, 'chrome').key ?? null).toBe(STORE_PUBLIC_KEY);
+  it('Chrome : pour leonmemory.com, la clé donne l’identifiant du Store', () => {
+    expect(chromeIdOf(manifest(STORE_SERVER, 'chrome').key ?? '')).toBe(EXTENSION_IDS.chrome.store);
   });
 });
 
@@ -123,15 +122,12 @@ describe('les identifiants acceptés (X2)', () => {
     firefox: { store: 'leon-magasin@exemple.test', dev: EXTENSION_IDS.firefox.dev },
   };
 
-  // Celui du Store Chrome une fois rempli (geste 9), rien d'ici là.
-  const chromeStore = EXTENSION_IDS.chrome.store
-    ? [{ browser: 'chrome', id: EXTENSION_IDS.chrome.store }]
-    : [];
+  const chromeStore = { browser: 'chrome', id: CHROME_STORE_ID };
   const firefoxStore = { browser: 'firefox', id: 'leon@leonmemory.com' };
 
   it('hors production : tous ceux qui sont remplis, ceux de développement compris', () => {
     expect(acceptedExtensionIds({ production: false })).toEqual([
-      ...chromeStore,
+      chromeStore,
       { browser: 'chrome', id: EXTENSION_IDS.chrome.dev },
       firefoxStore,
       { browser: 'firefox', id: EXTENSION_IDS.firefox.dev },
@@ -139,8 +135,8 @@ describe('les identifiants acceptés (X2)', () => {
     expect(acceptedExtensionIds({ production: false, ids: filled })).toHaveLength(4);
   });
 
-  it('en production : ceux des magasins seulement, aujourd’hui le gecko.id de Firefox', () => {
-    expect(acceptedExtensionIds({ production: true })).toEqual([...chromeStore, firefoxStore]);
+  it('en production : ceux des deux magasins seulement', () => {
+    expect(acceptedExtensionIds({ production: true })).toEqual([chromeStore, firefoxStore]);
     expect(
       acceptedExtensionIds({
         production: true,

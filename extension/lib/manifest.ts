@@ -37,12 +37,10 @@ export function manifestFor({
     incognito: 'not_allowed',
   };
   if (browser !== 'firefox') {
-    // La clé fixe l'identifiant d'une extension non empaquetée, donc son retour chromiumapp.org (X3).
-    // shortcut: tant que la clé du Store n'est pas connue, une construction pour leonmemory.com n'a pas de clé et
-    // « Se connecter » y échoue (le jeton collé reste) ; remplir STORE_PUBLIC_KEY et EXTENSION_IDS.chrome.store dès
-    // que l'article du Store existe (geste 9).
-    const key = store ? null : forStoreServer ? STORE_PUBLIC_KEY : DEV_PUBLIC_KEY;
-    return key === null ? manifest : { ...manifest, key };
+    // La clé fixe l'identifiant d'une extension non empaquetée, donc son retour chromiumapp.org (X3). Jamais dans un
+    // paquet de magasin : le Store y pose la sienne.
+    if (store) return manifest;
+    return { ...manifest, key: forStoreServer ? STORE_PUBLIC_KEY : DEV_PUBLIC_KEY };
   }
   return {
     ...manifest,

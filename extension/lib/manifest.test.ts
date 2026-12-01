@@ -84,10 +84,10 @@ describe('manifestFor', () => {
     );
   });
 
-  it('Chrome hors magasin, pour leonmemory.com : la clé du Store une fois connue, aucune clé d’ici là (aujourd’hui)', () => {
-    const manifest = manifestFor({ serverUrl: SERVER_URL, browser: 'chrome', store: false });
-    expect(Object.hasOwn(manifest, 'key')).toBe(STORE_PUBLIC_KEY !== null);
-    expect(manifest.key ?? null).toBe(STORE_PUBLIC_KEY);
+  it('Chrome hors magasin, pour leonmemory.com : la clé du Store', () => {
+    expect(manifestFor({ serverUrl: SERVER_URL, browser: 'chrome', store: false }).key).toBe(
+      STORE_PUBLIC_KEY,
+    );
   });
 
   it('Firefox : le gecko.id des magasins pour leonmemory.com, celui de développement ailleurs, jamais de clé', () => {

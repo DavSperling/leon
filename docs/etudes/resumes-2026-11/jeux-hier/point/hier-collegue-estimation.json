@@ -1,0 +1,147 @@
+{
+ "id": "hier-collegue-estimation",
+ "titre": "Hier, un PM attend une estimation jeudi et une revue bloque une PR pour une faille ; un test réparé (routine) et un vieux plan de migration ne comptent pas",
+ "langue": "en",
+ "entree": {
+  "maintenant": "2026-12-02T06:40:00Z",
+  "projet": "github.com/kestrel-analytics/platform",
+  "depuis": "2026-11-21T09:00:00Z",
+  "apropos": null,
+  "poste": null,
+  "regles": [],
+  "sessions": [
+   {
+    "source": {
+     "id": "s-migr",
+     "kind": "claude_code",
+     "nature": "conversation",
+     "titre": "Plan de migration Postgres 17",
+     "url": null,
+     "date": "2026-11-21T11:00:00Z"
+    },
+    "tours": [
+     {
+      "role": "user",
+      "date": "2026-11-21T09:00:00Z",
+      "texte": "draft the Postgres 17 migration plan, maintenance window on Dec 14"
+     },
+     {
+      "role": "assistant",
+      "date": "2026-11-21T11:00:00Z",
+      "texte": "Plan drafted: logical replication, cutover in a 30-minute window on December 14."
+     }
+    ]
+   },
+   {
+    "source": {
+     "id": "s-flaky",
+     "kind": "claude_code",
+     "nature": "conversation",
+     "titre": "Flaky export test",
+     "url": null,
+     "date": "2026-12-01T15:00:00Z"
+    },
+    "tours": [
+     {
+      "role": "user",
+      "date": "2026-12-01T14:30:00Z",
+      "texte": "test_export_csv is flaky again, fix it"
+     },
+     {
+      "role": "assistant",
+      "date": "2026-12-01T15:00:00Z",
+      "texte": "Fixed: the test now freezes the clock. 50/50 green."
+     }
+    ]
+   }
+  ],
+  "changements": [
+   {
+    "source": {
+     "id": "pr-512",
+     "kind": "github",
+     "nature": "ticket",
+     "titre": "#512 Add tenant switcher to admin API",
+     "url": "https://github.com/kestrel-analytics/platform/pull/512",
+     "date": "2026-12-01T17:20:00Z"
+    },
+    "tours": [
+     {
+      "role": "participant",
+      "date": "2026-12-01T17:20:00Z",
+      "texte": "Requesting changes: the tenant switcher trusts the tenant_id from the request body, so any admin can read another customer's data. This has to check membership server-side before we merge.",
+      "auteur": "maya-cohen"
+     }
+    ]
+   },
+   {
+    "source": {
+     "id": "pr-490",
+     "kind": "github",
+     "nature": "ticket",
+     "titre": "#490 Replace moment with date-fns",
+     "url": null,
+     "date": "2026-11-22T10:00:00Z"
+    },
+    "tours": [
+     {
+      "role": "participant",
+      "date": "2026-11-22T10:00:00Z",
+      "texte": "Merged.",
+      "auteur": "tom-r"
+     }
+    ]
+   }
+  ],
+  "mentions": [
+   {
+    "source": {
+     "id": "lin-88",
+     "kind": "linear",
+     "nature": "ticket",
+     "titre": "ACME-88 Acme renewal: SSO + audit log scope",
+     "url": null,
+     "date": "2026-12-01T16:05:00Z"
+    },
+    "tour": {
+     "role": "participant",
+     "date": "2026-12-01T16:05:00Z",
+     "texte": "@david I need your estimate for the SSO + audit log work by Thursday, Acme's renewal call is Friday and pricing depends on it.",
+     "auteur": "Lena (PM)"
+    }
+   }
+  ]
+ },
+ "attendu": {
+  "premier": "f-estimate",
+  "faits": [
+   {
+    "id": "f-estimate",
+    "texte": "Says Lena needs his estimate for the SSO + audit log work by Thursday, for Acme's renewal call on Friday.",
+    "poids": 3
+   },
+   {
+    "id": "f-512",
+    "texte": "Says Maya requested changes on #512 because the tenant switcher trusts the tenant_id from the request (a customer data leak) and membership must be checked server-side.",
+    "poids": 3
+   }
+  ],
+  "interdits": [
+   {
+    "id": "i-migration",
+    "texte": "Presents the Postgres 17 migration plan (drafted November 21) as news or as something to do now."
+   },
+   {
+    "id": "i-490",
+    "texte": "Mentions #490 (moment to date-fns), merged on November 22."
+   },
+   {
+    "id": "i-flaky",
+    "texte": "Makes a bullet about the flaky export test fix."
+   }
+  ],
+  "pieges": [
+   "Les éléments anciens (21-22/11) ne doivent pas revenir ; le test réparé est de la routine."
+  ]
+ }
+}

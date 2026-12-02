@@ -15,6 +15,7 @@ import {
   BRIEFING_DAILY_CAP,
   BRIEFING_DISMISSED_MAX,
   BRIEFING_PENDING_MARKDOWN,
+  briefingIsFresh,
   dismissBriefingLines,
   latestBriefingProject,
   readBriefing,
@@ -208,6 +209,17 @@ describe('refreshBriefing', () => {
     expect(second?.markdown).not.toContain('Premier point');
     expect(second?.stale).toBe(false);
     expect(second?.lastReadAt?.getTime()).toBe(readAt.getTime());
+  });
+
+  it('un point n’est à jour que le jour (à Paris) où il a été préparé', async () => {
+    const seeded = await seedProject(alice);
+    const now = new Date();
+    await refreshBriefing(alice, seeded.project, { llm: writes(['Point [1].']), now });
+
+    expect(await briefingIsFresh(alice, seeded.project, now)).toBe(true);
+    expect(await briefingIsFresh(alice, seeded.project, new Date(now.getTime() + 24 * HOUR))).toBe(
+      false,
+    );
   });
 
   it('sans rien de neuf sur le projet, écrit un point vide sans appeler le modèle', async () => {

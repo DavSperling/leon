@@ -30,8 +30,6 @@ let alice: TenantContext;
 let bob: TenantContext;
 let zoe: TenantContext;
 let aliceEmail: string;
-// Le début de la dernière session d'Alice sur le projet.
-let lastSessionStart: Date;
 
 async function session(
   owner: TenantContext,
@@ -93,20 +91,20 @@ beforeAll(async () => {
   [zoe] = other.members as [TenantContext];
   aliceEmail = await emailOf(alice);
 
-  // Les sessions d'Alice : quatre récentes sur le projet (seules les trois dernières comptent), une trop ancienne,
-  // une sur un autre projet.
-  await session(alice, { title: 'Session 6 jours', startedAgo: 6 * DAY });
-  await session(alice, { title: 'Session 5 jours', startedAgo: 5 * DAY });
+  // Les sessions d'Alice : quatre de moins de 24 h sur le projet, donc d'hier ou d'aujourd'hui à toute heure (seules
+  // les trois dernières comptent), deux trop anciennes, une sur un autre projet.
+  await session(alice, { title: 'Session 23 heures', startedAgo: 23 * HOUR });
+  await session(alice, { title: 'Session 22 heures', startedAgo: 22 * HOUR });
+  await session(alice, { title: 'Session 21 heures', startedAgo: 21 * HOUR });
   await session(alice, { title: 'Session 3 jours', startedAgo: 3 * DAY });
   await session(alice, {
     title: 'Session de la veille',
-    startedAgo: DAY + 2 * HOUR,
+    startedAgo: 20 * HOUR,
     texts: [
       'Corrige le jeton de rafraîchissement.',
       'Fait : le jeton est renouvelé avant expiration.',
     ],
   });
-  lastSessionStart = ago(DAY + 2 * HOUR);
   await session(alice, { title: 'Session ancienne', startedAgo: (BRIEFING_DAYS + 3) * DAY });
   await session(alice, {
     title: 'Session autre projet',
@@ -193,15 +191,15 @@ beforeAll(async () => {
 afterAll(() => dropTeams(tenantIds));
 
 describe('gatherBriefingMaterial', () => {
-  it('rend les trois dernières sessions de l’utilisateur sur ce projet, de 14 jours au plus, la plus récente d’abord', async () => {
+  it('rend les trois dernières sessions de l’utilisateur sur ce projet, d’hier ou d’aujourd’hui, la plus récente d’abord', async () => {
     const material = await gatherBriefingMaterial(alice, PROJECT, new Date());
 
     expect(BRIEFING_SESSIONS).toBe(3);
     expect(material.project).toBe(PROJECT);
     expect(material.sessions.map((entry) => entry.source.title)).toEqual([
       'Session de la veille',
-      'Session 3 jours',
-      'Session 5 jours',
+      'Session 21 heures',
+      'Session 22 heures',
     ]);
     const [latest] = material.sessions;
     expect(latest?.source.kind).toBe('claude_code');
@@ -211,10 +209,12 @@ describe('gatherBriefingMaterial', () => {
     ]);
   });
 
-  it('compte ce qui a bougé depuis le début de la dernière session', async () => {
-    const material = await gatherBriefingMaterial(alice, PROJECT, new Date());
+  it('lit BRIEFING_DAYS jours en arrière, puis ne garde que les tours d’hier ou d’aujourd’hui', async () => {
+    const now = new Date();
+    const material = await gatherBriefingMaterial(alice, PROJECT, now);
 
-    expect(Math.abs(material.since.getTime() - lastSessionStart.getTime())).toBeLessThan(5000);
+    expect(now.getTime() - material.since.getTime()).toBe(BRIEFING_DAYS * DAY);
+    expect(JSON.stringify(material)).not.toContain('Session 3 jours');
   });
 
   it('rend les sources GitHub du dépôt qui ont bougé depuis, quelle que soit la casse du dépôt', async () => {
@@ -278,7 +278,7 @@ describe('gatherBriefingMaterial', () => {
     ]);
   });
 
-  it('sans session sur le projet, compte depuis 14 jours ; un projet de dossier n’a pas de dépôt', async () => {
+  it('sans session sur le projet, rend quand même les mentions ; un projet de dossier n’a pas de dépôt', async () => {
     const now = new Date();
     const material = await gatherBriefingMaterial(alice, 'dossier:0123456789abcdef', now);
 
@@ -400,7 +400,6 @@ describe('gatherBriefingMaterial : bornes', () => {
     expect(material.sessions.map((entry) => entry.turns.map((turn) => turn.text))).toEqual([
       ['Le message de Hugo.', 'La réponse.'],
     ]);
-    expect(material.since).toEqual(start);
     expect(material.mentions.map((entry) => entry.excerpt.text)).toEqual([`Voir avec ${email}.`]);
   });
 

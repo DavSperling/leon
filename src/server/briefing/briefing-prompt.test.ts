@@ -531,7 +531,7 @@ describe('les dates du point, à l’heure de Paris', () => {
       'Prepared by Leon on 2026-10-20',
     );
     expect(content).toContain("Aujourd'hui : 2026-10-20");
-    expect(content).toContain('a commencé le 2026-10-19');
+    expect(content).toContain('Le point couvre hier (2026-10-19)');
     expect(content).not.toContain('2026-10-18 :');
   });
 });

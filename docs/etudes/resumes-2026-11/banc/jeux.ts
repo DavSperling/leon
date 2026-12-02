@@ -8,7 +8,7 @@ import { join, sep } from 'node:path';
 import { buildAgendaPrompt, parseAgendaAnswer } from '@/server/agenda/agenda-prompt';
 import { buildAnswerPrompt } from '@/server/answer/answer-prompt';
 import { buildBriefingPrompt } from '@/server/briefing/briefing-prompt';
-import type { BriefingExcerpt, BriefingMaterial } from '@/server/briefing/gather';
+import { type BriefingExcerpt, type BriefingMaterial, sinceYesterday } from '@/server/briefing/gather';
 import type { ChatMessage } from '@/server/llm/llm';
 import { createReferenceFilter, referencedNumbers } from '@/server/llm/references';
 import { type CondenseFacts, condenseSession } from '@/server/sessions/condense';
@@ -107,7 +107,7 @@ const RIEN_POINT = /^(nothing to report|rien à signaler|rien de neuf)\W*$/i;
 
 function preparerPoint(cas: CasPoint): Prepare {
   const e = cas.entree;
-  const material: BriefingMaterial = {
+  const brut: BriefingMaterial = {
     project: e.projet,
     since: new Date(e.depuis),
     sessions: e.sessions.map(({ source, tours }) => ({
@@ -124,6 +124,8 @@ function preparerPoint(cas: CasPoint): Prepare {
       excerpt: extrait(tour),
     })),
   };
+  // POINT_HIER=1 : la matière filtrée comme Leon le fait depuis le 02/12 (hier et aujourd'hui seulement).
+  const material = process.env.POINT_HIER === '1' ? sinceYesterday(brut, new Date(e.maintenant)) : brut;
   const prompt = buildBriefingPrompt(
     material,
     new Date(e.maintenant),

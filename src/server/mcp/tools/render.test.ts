@@ -197,6 +197,28 @@ describe('searchStructured', () => {
     expect(results[0]?.title).toBe('GitHub');
   });
 
+  it('une ligne ouverte par un coéquipier dit qui l’a ouverte, après le titre ; une autre ne dit rien', () => {
+    const ouverte = { ...SOURCE, ouvertPar: 'Paul' };
+
+    expect(renderSearch(page([hit({ ouvertPar: 'Paul' })]), 1)).toContain(
+      'titre="Ticket 12 : relance ACME" ouvert_par="Paul" date="2026-10-18"',
+    );
+    expect(renderFetched({ source: ouverte, turns: TURNS, truncated: false })).toMatch(
+      /<source[^>]* titre="Ticket 12 : relance ACME" ouvert_par="Paul" date=/,
+    );
+    expect(renderSearch(page([hit()]), 1)).not.toContain('ouvert_par');
+    expect(searchStructured(page([hit({ ouvertPar: 'Paul' })]), 1).hits[0]?.ouvertPar).toBe('Paul');
+    expect(searchStructured(page([hit()]), 1).hits[0]).not.toHaveProperty('ouvertPar');
+    expect(
+      fetchStructured({ source: ouverte, turns: TURNS, truncated: false }).source,
+    ).toMatchObject({
+      ouvertPar: 'Paul',
+    });
+    expect(
+      SearchOutputSchema.safeParse(searchStructured(page([hit({ ouvertPar: 'Paul' })]), 1)).success,
+    ).toBe(true);
+  });
+
   it('rend un objet qui respecte le schéma de sortie annoncé', () => {
     const structured = searchStructured(page([hit(), hit({ title: null, url: null })]), 1);
 

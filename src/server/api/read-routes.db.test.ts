@@ -346,7 +346,9 @@ describe('POST /api/v1/chercher', () => {
 
     expect(await chercher()).not.toContain('Session de Paul');
     await ouvrir(paul, 'code', PROJECT, marie.userId);
-    expect(await chercher()).toContain('titre="Session de Paul"');
+    const trouve = await chercher();
+    expect(trouve).toContain('titre="Session de Paul"');
+    expect(trouve).toMatch(/<source[^>]* ouvert_par="Paul"/);
     expect((await readsBy(marie)).map((row) => row.sourceId)).toEqual([sourceId]);
     await refermer(paul, marie.userId);
     expect(await chercher()).not.toContain('Session de Paul');

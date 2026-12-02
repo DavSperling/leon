@@ -14,7 +14,7 @@ import { env } from '@/server/env';
 import { type Llm, LlmError } from '@/server/llm/llm';
 import { modelForStep } from '@/server/llm/models';
 import { logError, safeErrorSummary } from '@/server/log';
-import { oneLine } from '@/server/memory/labels';
+import { auteurDe } from '@/server/memory/labels';
 import { lockTarget, readLatest, writeVersion } from '@/server/memory/versions';
 import { wakeQueueAfter } from '@/server/pipeline/queue';
 import {
@@ -90,16 +90,6 @@ const SESSION_TAIL_CHARS = 8000;
 const SOURCE_TURNS_MAX = 20;
 const SOURCE_TEXT_CHARS = 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-// Le nom de l'auteur d'un fil ouvert : choisi par la personne, il va au modèle, dans le texte gardé comme dans la sortie
-// structurée du MCP ; sur une ligne, borné. Sans rien de visible (vide, contrôle ou format seulement), un nom de
-// repli : un fil ouvert porte toujours un auteur, qui le distingue des miens.
-const AUTEUR_MAX = 80;
-const AUTEUR_REPLI = 'un coéquipier';
-const auteurDe = (name: string) => {
-  const nom = oneLine(name).slice(0, AUTEUR_MAX).toWellFormed();
-  // Décidé sans les \p{Cf}, les contrôles ni les blancs : « \u200b \u200b » n'est pas un nom.
-  return oneLine(nom.replace(/\p{Cf}/gu, '')) === '' ? AUTEUR_REPLI : nom;
-};
 // L'usage `resume`, sur une session envoyée par une CLI qui dit ses retraits au serveur : seule celle-là marque les
 // tours (`turns.injecte` non null, PR 3b du lot 12).
 const USAGE_RESUME = sql`(coalesce(s.metadata->'usages' @> '["resume"]'::jsonb, false)

@@ -1982,6 +1982,49 @@ describe('lectures des fils', () => {
       ).toEqual([{ sourceId: session.sourceId, tool: 'fetch', parPartage: true }]);
     });
 
+    it('search et fetch du destinataire nomment qui a ouvert la ligne ; ni sa ligne, ni une source d’équipe', async () => {
+      const { tenantId, paul, marie } = await setupTeam();
+      const ouverte = await seedIndexed(paul, {
+        kind: 'claude_code',
+        title: 'Session ocelot',
+        metadata: { project: PROJECT },
+        turns: [{ text: 'ocelot dans la session' }],
+      });
+      await seedIndexed(marie, {
+        kind: 'claude_code',
+        title: 'Session de Marie',
+        turns: [{ text: 'ocelot chez Marie' }],
+      });
+      const equipe = await seedIndexed(paul, {
+        kind: 'github',
+        acl: [tenantId],
+        title: 'Ticket ocelot',
+        metadata: { project: PROJECT },
+        turns: [{ text: 'ocelot dans le ticket' }],
+      });
+      await ouvrir(paul, 'code', PROJECT, marie.userId);
+      const asMarie = await connect(marie);
+
+      const searched = await call(asMarie, 'search', { query: 'ocelot' });
+      const hits = found(searched).hits;
+      const fetched = await call(asMarie, 'fetch', { sourceId: ouverte.sourceId });
+      const fetchedTeam = await call(asMarie, 'fetch', { sourceId: equipe.sourceId });
+
+      expect(hits.map((hit) => [hit.title, hit.ouvertPar]).sort()).toEqual([
+        ['Session de Marie', undefined],
+        ['Session ocelot', 'Paul Martin'],
+        ['Ticket ocelot', undefined],
+      ]);
+      expect(searched.text).toMatch(/<source[^>]* titre="Session ocelot" ouvert_par="Paul Martin"/);
+      expect(searched.text.match(/ouvert_par=/g)).toHaveLength(1);
+      expect(fetched.text).toMatch(/<source[^>]* ouvert_par="Paul Martin"/);
+      expect((fetched.structuredContent as FetchStructured).source.ouvertPar).toBe('Paul Martin');
+      expect(fetchedTeam.text).not.toContain('ouvert_par');
+      expect((fetchedTeam.structuredContent as FetchStructured).source).not.toHaveProperty(
+        'ouvertPar',
+      );
+    });
+
     it('threads et thread du destinataire : le fil ouvert avec son auteur, rien avant ni après', async () => {
       const { paul, marie } = await setupTeam();
       const one = await codeSession(paul);

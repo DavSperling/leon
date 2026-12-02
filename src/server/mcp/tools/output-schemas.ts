@@ -18,6 +18,9 @@ const SourceSchema = z.object({
   url: z.string().nullable(),
   origin: z.record(z.string(), z.string()),
   lastTs: z.string(),
+  // Une ligne qu'un coéquipier a ouverte au lecteur (0109) : le nom de son auteur, sur une ligne, 80 caractères au
+  // plus. Absent pour une ligne à soi, d'équipe ou d'un de ses groupes.
+  ouvertPar: z.string().optional(),
 });
 
 // Une PR, par ses clés (D25) : jamais son titre.

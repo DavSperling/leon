@@ -48,6 +48,7 @@ export function sourceAttributes(source: SourceInfo, n?: number): string {
     ['outil', SOURCE_KIND_LABELS[source.kind]],
     ['nature', source.nature],
     ['titre', source.title],
+    ['ouvert_par', source.ouvertPar ?? null],
     ['date', isoDate(source.lastTs)],
     ['origine', originText(source.origin)],
     ['url', source.url],
@@ -118,6 +119,7 @@ function structuredSource(source: SourceInfo) {
     url: source.url,
     origin: source.origin,
     lastTs: iso(source.lastTs),
+    ...(source.ouvertPar !== undefined ? { ouvertPar: source.ouvertPar } : {}),
   };
 }
 

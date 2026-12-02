@@ -120,8 +120,9 @@ describe('previewPassageAction', () => {
     await previewPassageAction(PASSAGE);
 
     expect(recordReads).toHaveBeenCalledOnce();
+    // Sans `equipe` : une ligne « par partage » n'en a que faire, et il recalculerait les gens sous la personne.
     expect(recordReads).toHaveBeenCalledWith(
-      { ...CTX, equipe: true, partages: true },
+      { ...CTX, partages: true },
       {
         tool: 'fetch',
         client: 'interface',
@@ -157,6 +158,27 @@ describe('previewPassageAction', () => {
     expect(result).toEqual({ ok: false, reason: 'erreur' });
     expect(JSON.stringify(result)).not.toContain('secret');
     expect(logError).toHaveBeenCalledWith('search.preview_failed', expect.any(Error));
+  });
+
+  it('répond « erreur » quand la note au journal échoue, sans rendre l’aperçu ni citer le passage dans le journal', async () => {
+    vi.mocked(fetchPassageContext).mockResolvedValue(context);
+    vi.mocked(recordReads).mockRejectedValue(new Error('read_log indisponible'));
+
+    const result = await previewPassageAction(PASSAGE);
+
+    expect(result).toEqual({ ok: false, reason: 'erreur' });
+    expect(logError).toHaveBeenCalledOnce();
+    expect(logError).toHaveBeenCalledWith('search.preview_failed', expect.any(Error));
+    // Ni le texte du passage ni son titre ne sortent, vers le client comme vers le journal d'erreurs.
+    const sorti = JSON.stringify([
+      result,
+      vi
+        .mocked(logError)
+        .mock.calls.map(([event, error, ...reste]) => [event, String(error), reste]),
+    ]);
+    expect(sorti).not.toContain('Bonjour');
+    expect(sorti).not.toContain('Call ACME');
+    expect(vi.mocked(logError).mock.calls[0]).toHaveLength(2);
   });
 
   it('ne lit rien sans session valide', async () => {

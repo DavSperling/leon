@@ -43,10 +43,11 @@ export async function previewPassageAction(passageId: string): Promise<PreviewRe
   const ctx = await requireUserContext();
   if (!z.uuid().safeParse(passageId).success) return { ok: false, reason: 'introuvable' };
   try {
-    const lecteur = { ...ctx, equipe: true, partages: true };
-    const context = await fetchPassageContext(lecteur, passageId);
+    const ouvert = { ...ctx, partages: true };
+    const context = await fetchPassageContext({ ...ouvert, equipe: true }, passageId);
     if (!context) return { ok: false, reason: 'introuvable' };
-    await recordReads(lecteur, {
+    // Sans `equipe` : une ligne « par partage » n'en a pas besoin, et il recalculerait les gens sous la personne.
+    await recordReads(ouvert, {
       tool: 'fetch',
       client: 'interface',
       reads: [{ sourceId: context.source.sourceId, passageId }],

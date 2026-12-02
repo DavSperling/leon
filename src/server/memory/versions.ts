@@ -129,10 +129,12 @@ const toVersion = (row: Row): Version => ({
   duModele: row.du_modele,
 });
 
+// La dernière, lisible ou non : une version d'un fil ouvert cachée par la RLS ne fait jamais rendre une plus ancienne
+// (D33, 0108).
 async function latest(tx: Tx, ctx: TenantContext, cible: Cible) {
   const { rows } = await tx.execute<Row & { lisible: boolean }>(sql`
     select ${COLUMNS}, ${LISIBLE} as lisible
-    ${FROM(ctx, cible)}
+    ${FROM(ctx, cible)} ${typeof cible === 'string' ? sql`and v.n = derniere_version(${cible})` : sql``}
     order by v.n desc limit 1`);
   return rows[0];
 }

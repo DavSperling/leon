@@ -83,6 +83,8 @@ export const ThreadsOutputSchema = z.object({
     z.object({
       id: z.string(),
       titre: z.string(),
+      // L'auteur d'un fil qu'on a ouvert au lecteur ; absent pour un fil à soi.
+      auteur: z.string().optional(),
       date: z.string().nullable(),
       prs: z.array(PrKeySchema),
     }),
@@ -94,6 +96,8 @@ export const ThreadsOutputSchema = z.object({
 export const ThreadOutputSchema = z.object({
   id: z.string(),
   titre: z.string(),
+  // Comme pour threads.
+  auteur: z.string().optional(),
   // La version rendue, quand l'état est elle.
   version: z.object({ n: z.number().int(), date: z.string() }).nullable(),
   sessions: z.array(z.object({ id: z.string(), date: z.string() })),

@@ -136,7 +136,14 @@ export async function reminderText(ctx: TenantContext, input: RappelRequest): Pr
       returning fil_id`);
     if (rows.length === 0) return [];
     const ids = rows.map((row) => row.fil_id);
-    return (await readFilKeys(tx, ctx, { projet: input.projet, branche, ids }, CITES_MAX)).fils;
+    return (
+      await readFilKeys(
+        tx,
+        ctx,
+        { projet: input.projet, branche, ids },
+        { miens: CITES_MAX, ouverts: CITES_MAX },
+      )
+    ).fils;
   });
   if (fils.length === 0) {
     count('vide', input.outil);

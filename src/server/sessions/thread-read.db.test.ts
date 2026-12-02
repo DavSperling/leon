@@ -7,7 +7,7 @@ import { withTenant } from '@/server/db/with-tenant';
 import * as readLogModule from '@/server/memory/read-log';
 import { type WriteInput, writeVersion } from '@/server/memory/versions';
 import { adminDb } from '@/test/db';
-import { seedSource, seedThread } from '@/test/fixtures';
+import { ouvrir, refermer, seedSource, seedThread } from '@/test/fixtures';
 import { dropTeams, newTeam } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
 import {
@@ -15,9 +15,11 @@ import {
   etatCourt,
   filBranch,
   filTitle,
+  sessionThreads,
   readThread as threadOf,
   readVersions as versionsOf,
 } from './thread-read';
+import { findFils, has } from './threads';
 import { enqueueFilMaj } from './threads-queue';
 
 // La lecture commune des fils (T44, T54 ; C9, C12, D24, D27, D33, D35 du plan de la mémoire à disposition), sur la
@@ -603,6 +605,141 @@ describe('readVersions', () => {
       id: absorbed,
       versions: [{ n: 1, texte: 'Avant la fusion.' }],
     });
+  });
+});
+
+// Le partage (0108) : Paul ouvre le code du dépôt à Marie. Avec le drapeau `partages` (une lecture faite pour elle),
+// Marie lit ses fils, puis ceux de Paul, avec son nom ; sans lui (rangement, liaison, état), rien de Paul.
+describe('un fil ouvert', () => {
+  const lecture = (ctx: TenantContext): TenantContext => ({ ...ctx, partages: true });
+
+  // Un fil de Paul ouvert à Marie : v1 de sa seule session, v2 qui cite aussi un mail de Paul, que Marie ne voit pas.
+  async function deuxVersions(paul: TenantContext, marie: TenantContext) {
+    const one = await session(paul);
+    const { sourceId: mail } = await seedRun(paul, { kind: 'gmail', status: 'done' });
+    const id = await fil(paul, { sessions: [one], liees: [mail] });
+    await write(paul, {
+      sourceId: id,
+      attendue: 0,
+      texte: modelState(one),
+      entrees: [one],
+      ecritPar: 'modele',
+    });
+    await write(paul, {
+      sourceId: id,
+      attendue: 1,
+      texte: 'État du mail.',
+      entrees: [one, mail],
+      ecritPar: 'modele',
+    });
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+    return { one, id };
+  }
+
+  it('se lit comme le sien, avec son auteur : ses sessions, pas un mail privé relié', async () => {
+    const [paul, marie] = await team();
+    const one = await session(paul);
+    const { sourceId: mail } = await seedRun(paul, { kind: 'gmail', status: 'done' });
+    const id = await fil(paul, { sessions: [one], liees: [mail] });
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+
+    expect(await readThread(lecture(marie), { projet: PROJECT, id })).toMatchObject({
+      id,
+      auteur: 'Paul',
+      sessions: { total: 1 },
+      liees: { items: [], total: 0 },
+    });
+    // Sans le drapeau, rien ; Paul, lui, voit son mail relié, et son fil n'a pas d'auteur.
+    expect(await readThread(marie, { projet: PROJECT, id })).toBeNull();
+    const sien = await readThread(paul, { projet: PROJECT, id });
+    expect(sien?.liees.total).toBe(1);
+    expect(sien).not.toHaveProperty('auteur');
+  });
+
+  it('sans id : mon fil de la branche avant celui qu’on m’a ouvert', async () => {
+    const [paul, marie] = await team();
+    const sien = await fil(paul, { branches: ['paul/fil'] });
+    const mien = await fil(marie, { branches: ['paul/fil'] });
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+
+    expect((await readThread(lecture(marie), { projet: PROJECT, branche: 'paul/fil' }))?.id).toBe(
+      mien,
+    );
+    await adminDb.delete(sources).where(eq(sources.id, mien));
+    expect((await readThread(lecture(marie), { projet: PROJECT, branche: 'paul/fil' }))?.id).toBe(
+      sien,
+    );
+  });
+
+  it('un fil ouvert dont la dernière version cite un mail : l’état simple', async () => {
+    const [paul, marie] = await team();
+    const { one, id } = await deuxVersions(paul, marie);
+
+    expect((await readThread(paul, { projet: PROJECT, id }))?.version?.n).toBe(2);
+    const read = await readThread(lecture(marie), { projet: PROJECT, id });
+    // Ni le texte de v2, ni v1 à sa place (D33).
+    expect(read).toMatchObject({ etat: `- session [[${one}]]`, version: null, entrees: [] });
+    expect(read?.etat).not.toContain("Le worker de l'état est branché");
+    expect(read?.etat).not.toContain('État du mail.');
+  });
+
+  it('le dossier : mes fils, puis ceux qu’on m’a ouverts, avec leur auteur', async () => {
+    const [paul, marie] = await team();
+    const mien = await fil(marie, { branches: ['marie/fil'] });
+    const sien = await fil(paul);
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+
+    expect(
+      (await readDossier(lecture(marie), { projet: PROJECT })).fils.map((one) => [
+        one.id,
+        one.auteur ?? null,
+      ]),
+    ).toEqual([
+      [mien, null],
+      [sien, 'Paul'],
+    ]);
+    expect((await readDossier(marie, { projet: PROJECT })).fils.map((one) => one.id)).toEqual([
+      mien,
+    ]);
+  });
+
+  it('ses versions lisibles se lisent, et une session trouvée cite son fil', async () => {
+    const [paul, marie] = await team();
+    const { one, id } = await deuxVersions(paul, marie);
+
+    expect(
+      (await readVersions(lecture(marie), { projet: PROJECT, id }))?.versions.map((one) => one.n),
+    ).toEqual([1]);
+    expect((await sessionThreads(lecture(marie), [one])).get(one)).toEqual({ thread: id });
+    expect(await readVersions(marie, { projet: PROJECT, id })).toBeNull();
+    expect((await sessionThreads(marie, [one])).size).toBe(0);
+  });
+
+  it('refermé, il n’est plus lu à la requête suivante', async () => {
+    const [paul, marie] = await team();
+    const id = await fil(paul);
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+    expect((await readThread(lecture(marie), { projet: PROJECT, id }))?.id).toBe(id);
+
+    await refermer(paul, marie.userId);
+
+    expect(await readThread(lecture(marie), { projet: PROJECT, id })).toBeNull();
+    expect((await readDossier(lecture(marie), { projet: PROJECT })).fils).toEqual([]);
+  });
+
+  // Le rangement, la liaison (findFils) et l'état (readFil) n'ont jamais le drapeau.
+  it('sans le drapeau, findFils ne rend que mes fils, dans l’ordre des ids (D34) ; avec, ceux qu’on m’a ouverts après', async () => {
+    const [paul, marie] = await team();
+    const miens = [await fil(marie), await fil(marie)].sort();
+    const sien = await fil(paul);
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+    const found = (ctx: TenantContext) =>
+      withTenant(ctx, async (tx) =>
+        (await findFils(tx, ctx, PROJECT, [has('branches', 'paul/fil')])).map((one) => one.id),
+      );
+
+    expect(await found(marie)).toEqual(miens);
+    expect(await found(lecture(marie))).toEqual([...miens, sien]);
   });
 });
 

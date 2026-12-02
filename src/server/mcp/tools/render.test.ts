@@ -423,6 +423,12 @@ describe('renderDossier', () => {
     expect(renderDossier(dossier({}, 34))).toContain('1 thread of 34.');
   });
 
+  it('un fil ouvert par un coéquipier porte son auteur, après le titre', () => {
+    expect(renderDossier(dossier({ auteur: 'Paul' }))).toContain(
+      `<fil id="${FIL_ID}" titre="paul/fil" auteur="Paul" outils=`,
+    );
+  });
+
   it('un dossier vide donne un texte fixe, sans ligne de garde', () => {
     expect(renderDossier({ fils: [], total: 0 })).toBe('No threads on this project yet.');
   });
@@ -469,6 +475,12 @@ describe('renderFil', () => {
 
     expect(text).toContain(`<fil id="${FIL_ID}" titre="paul/fil">`);
     expect(text).toContain('<pr depot="acme/leon" numero="12"/>');
+  });
+
+  it('un fil ouvert par un coéquipier porte son auteur, après le titre', () => {
+    expect(renderFil(thread({ auteur: 'Paul' }))).toContain(
+      `<fil id="${FIL_ID}" titre="paul/fil" auteur="Paul" version="2"`,
+    );
   });
 
   it('un titre, un état et une source liée piégés restent échappés', () => {
@@ -642,6 +654,17 @@ describe('structuredContent des lectures des fils', () => {
     expect(
       ThreadOutputSchema.parse(threadStructured(thread({ version: null }))).version,
     ).toBeNull();
+  });
+
+  it('un fil ouvert par un coéquipier : son auteur dans threads et thread, absent pour un fil à soi', () => {
+    expect(ThreadOutputSchema.parse(threadStructured(thread({ auteur: 'Paul' }))).auteur).toBe(
+      'Paul',
+    );
+    expect(
+      ThreadsOutputSchema.parse(threadsStructured(dossier({ auteur: 'Paul' }))).threads[0]?.auteur,
+    ).toBe('Paul');
+    expect(threadStructured(thread())).not.toHaveProperty('auteur');
+    expect(threadsStructured(dossier()).threads[0]).not.toHaveProperty('auteur');
   });
 
   it('versions : le numéro, la date et qui a écrit chaque version', () => {

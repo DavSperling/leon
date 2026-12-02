@@ -29,6 +29,7 @@ import type { FilKeys } from './thread-read';
 export const SESSIONS_BYTES_MAX = 3500;
 export const TEAM_LINES_MAX = 10;
 export const SOMMAIRE_FILS_MAX = 8;
+export const SOMMAIRE_OUVERTS_MAX = 4;
 const TEAM_BYTES_MAX = 700;
 const TEAM_HEADING = "## L'équipe sur ce dépôt";
 const CONTEXT_BLOCK_OPEN = '<contexte-leon>';

@@ -34,7 +34,7 @@ import {
   type FilSource,
   filterFilState,
 } from './thread-state';
-import { FIL, type Fil, keyOf, listOf } from './threads';
+import { FIL, type Fil, keyOf, listOf, mienOuOuvert } from './threads';
 import {
   FIL_MAJ_QUEUE,
   getThreadsBoss,
@@ -129,6 +129,8 @@ type TailRow = {
 type EtatSession = Record<string, string>;
 export type Read = {
   fil: Fil;
+  // Le nom de l'auteur d'un fil qu'on a ouvert au lecteur (0108) ; absent pour un fil à soi.
+  auteur?: string;
   list: Parameters<typeof deterministicState>[0];
   // Ce que la lecture commune rend de chaque élément de `list` (thread-read.ts) : l'outil et la date d'une session,
   // l'outil et le titre d'une source liée.
@@ -184,7 +186,9 @@ async function readTail(
 
 // Le fil de l'auteur, hors absorbé, ses sessions de code et ses sources liées qu'il voit ; avec `withModel`, et un
 // résumé nouveau, de quoi faire le condensé. Les textes (résumés, sources liées) ne se lisent que pour lui : l'état
-// déterministe n'a besoin que des ids. La lecture commune (thread-read.ts) la reprend sans le modèle.
+// déterministe n'a besoin que des ids. La lecture commune (thread-read.ts) la reprend sans le modèle, et lit aussi,
+// avec le drapeau `partages`, un fil qu'on a ouvert au lecteur : les sessions et les conversations de son auteur, que
+// la sécurité par ligne filtre, et son nom. Le worker n'a jamais le drapeau : seulement les fils de l'auteur.
 export async function readFil(
   tx: Tx,
   ctx: TenantContext,
@@ -193,12 +197,20 @@ export async function readFil(
 ): Promise<Read | null> {
   const {
     rows: [row],
-  } = await tx.execute<{ metadata: Record<string, unknown> }>(sql`
-    select s.metadata from sources s
-    where s.tenant_id = ${ctx.tenantId} and s.id = ${filId} and s.owner_user_id = ${ctx.userId}
+  } = await tx.execute<{
+    metadata: Record<string, unknown>;
+    owner: string;
+    auteur: string | null;
+  }>(sql`
+    select s.metadata, s.owner_user_id as owner,
+      case when s.owner_user_id <> ${ctx.userId}
+        then (select u.name from "user" u where u.id = s.owner_user_id) end as auteur
+    from sources s
+    where s.tenant_id = ${ctx.tenantId} and s.id = ${filId} and ${mienOuOuvert('s', ctx)}
       and s.kind = ${FIL} and s.metadata->>'absorbe_par' is null`);
   if (!row) return null;
   const fil: Fil = { id: filId, metadata: row.metadata };
+  const auteur = row.auteur === null ? {} : { auteur: row.auteur };
   const pris = (row.metadata.etat_session as { tours?: unknown } | undefined)?.tours ?? {};
   const { rows: sessions } = await tx.execute<SessionRow>(sql`
     select s.id, s.kind, s.metadata->'faits' as faits, ${USAGE_RESUME} as resume,
@@ -209,11 +221,11 @@ export async function readFil(
     from sources s
     left join turns r on r.tenant_id = s.tenant_id and r.source_id = s.id
       and r.external_id = ${RESUME_EXTERNAL_PREFIX} || (s.metadata->'resume'->>'tour')
-    where s.tenant_id = ${ctx.tenantId} and s.owner_user_id = ${ctx.userId}
+    where s.tenant_id = ${ctx.tenantId} and s.owner_user_id = ${row.owner}
       and s.kind = any(${textArray(CODE_SESSION_KINDS)})
       and s.id = any(${textArray(ids(fil, 'sessions'))}::uuid[])
     order by ${LAST_TS_SQL} desc, s.id`);
-  // Une note ou une conversation captée : seulement celle de l'auteur, comme la liaison (thread-links.ts).
+  // Une note ou une conversation captée : seulement celle de l'auteur du fil, comme la liaison (thread-links.ts).
   const { rows: linked } = await tx.execute<{
     id: string;
     kind: SourceKind;
@@ -222,7 +234,7 @@ export async function readFil(
     select s.id, s.kind, s.title from sources s
     where s.tenant_id = ${ctx.tenantId} and s.id = any(${textArray(ids(fil, 'liees'))}::uuid[])
       and s.kind = any(${textArray([...LINKED_KINDS])})
-      and (s.kind <> all(${textArray(CAPTURE_KINDS)}) or s.owner_user_id = ${ctx.userId})
+      and (s.kind <> all(${textArray(CAPTURE_KINDS)}) or s.owner_user_id = ${row.owner})
     order by ${LAST_TS_SQL} desc, s.id`);
   const prs = listOf(fil, 'prs').flatMap((pr) => {
     const { repo, numero } = (pr ?? {}) as Record<string, unknown>;
@@ -247,7 +259,7 @@ export async function readFil(
     return one.resume && faits.success ? [{ ...one, faits: faits.data }] : [];
   });
   if (!withModel || !withResume.some((one) => one.nouveau))
-    return { fil, list, shown, model: null };
+    return { fil, ...auteur, list, shown, model: null };
   const tours: EtatSession = Object.fromEntries(
     withResume.flatMap((one) => (one.resume_tour === null ? [] : [[one.id, one.resume_tour]])),
   );
@@ -324,6 +336,7 @@ export async function readFil(
   );
   return {
     fil,
+    ...auteur,
     list,
     shown,
     model: {

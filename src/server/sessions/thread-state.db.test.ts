@@ -10,9 +10,10 @@ import { withTenant } from '@/server/db/with-tenant';
 import { withdrawUsages } from '@/server/ingest/record-facts';
 import { createFakeLlm } from '@/server/llm/fake-llm';
 import { type Llm, LlmError } from '@/server/llm/llm';
+import { recordReads } from '@/server/memory/read-log';
 import { readLatest } from '@/server/memory/versions';
 import { adminDb } from '@/test/db';
-import { seedThread } from '@/test/fixtures';
+import { ouvrir, seedThread } from '@/test/fixtures';
 import { interbloquer, ligne } from '@/test/interblocage';
 import { dropTeams, newTeam } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
@@ -32,6 +33,7 @@ vi.mock('./threads-queue', async (importOriginal) => ({
 }));
 
 const { ENTREES_MAX, startFilStateWorker, updateFilState } = await import('./thread-state-worker');
+const { readThread } = await import('./thread-read');
 
 const PROJECT = 'github.com/acme/leon';
 const tenantIds: string[] = [];
@@ -984,6 +986,39 @@ describe('updateFilState : les sources lues pendant les sessions', () => {
 
     expect(promptOf(llm)).toContain(`<tour id="${typed}" de="utilisateur" preuve="oui"`);
     expect(promptOf(llm)).toContain(`<tour id="${agent}" de="agent"`);
+  });
+
+  // Le partage (0108) : Paul ouvre le code du dépôt à Marie, qui lit son fil pendant une session. Ce fil n'entre pas aux
+  // entrées de l'état de Marie, qui reste lisible d'elle ; et son worker, sans le drapeau, ne voit jamais le fil de Paul.
+  it('une lecture par partage n’entre pas dans les entrées de l’état du lecteur, et son état reste lisible', async () => {
+    const { paul, marie } = await team();
+    const one = await codeSession(paul);
+    const filDePaul = await fil(paul, [one.id]);
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+    const s = await codeSession(marie);
+    // Les tours de sa session, maintenant : les lectures qui suivent tombent dans sa fenêtre.
+    await adminDb.update(turns).set({ ts: new Date() }).where(eq(turns.sourceId, s.id));
+    const f = await fil(marie, [s.id]);
+    const e = await linked(paul);
+
+    const lu = await readThread(
+      { ...marie, partages: true },
+      { projet: PROJECT, id: filDePaul },
+      { tool: 'thread', client: 'cli' },
+    );
+    expect(lu?.auteur).toBe('Paul');
+    await recordReads(marie, { tool: 'search', client: 'cli', reads: [{ sourceId: e }] });
+
+    const { rows } = await withTenant(marie, (tx) =>
+      tx.execute<{ id: string }>(sql`select sources_lues_pendant(array[${s.id}]::uuid[]) as id`),
+    );
+    expect(rows.map((row) => row.id)).toEqual([e]);
+    expect(await updateFilState(job(marie, f), { llm: answer(etat(s.id)) })).toBe('modele');
+    expect((await readLatest(marie, f)).version?.entrees.sort()).toEqual([s.id, e].sort());
+    expect(await updateFilState(job(marie, filDePaul), { llm: answer(etat(one.id)) })).toBe(
+      'sans-objet',
+    );
+    expect(await versions(filDePaul)).toEqual([]);
   });
 });
 

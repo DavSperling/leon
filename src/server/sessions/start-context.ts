@@ -6,7 +6,7 @@ import type { TenantContext } from '@/server/auth/tenant-context';
 import { type Tx, withTenant } from '@/server/db/with-tenant';
 import { type Lesson, lessonsOfProject } from '@/server/memory/lessons';
 import { epochToDate, LAST_TS_SQL, textArray } from '@/server/search/filters-sql';
-import { SOMMAIRE_FILS_MAX, TEAM_LINES_MAX } from './render-context';
+import { SOMMAIRE_FILS_MAX, SOMMAIRE_OUVERTS_MAX, TEAM_LINES_MAX } from './render-context';
 import { type FilKeys, readFilKeys } from './thread-read';
 import { RANGEMENT_IDLE_SECONDS } from './threads-queue';
 
@@ -296,7 +296,12 @@ export async function readStartContext(
 }> {
   return withTenant(ctx, async (tx) => {
     const fils = input.lecture
-      ? (await readFilKeys(tx, ctx, input, SOMMAIRE_FILS_MAX)).fils.map(({ keys }) => keys)
+      ? (
+          await readFilKeys(tx, ctx, input, {
+            miens: SOMMAIRE_FILS_MAX,
+            ouverts: SOMMAIRE_OUVERTS_MAX,
+          })
+        ).fils.map(({ keys }) => keys)
       : [];
     // shortcut: toutes les leçons du dépôt sont lues, pour compter « N autres leçons » ; une borne et un count(*) si
     // elles deviennent des milliers (la mesure de T56 en lit 200).

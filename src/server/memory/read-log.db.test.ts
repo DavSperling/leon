@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
-import { describe, expect, it } from 'vitest';
+import { eq, sql } from 'drizzle-orm';
+import { afterAll, describe, expect, it } from 'vitest';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { readLog, sources } from '@/server/db/schema/memory';
+import { withTenant } from '@/server/db/with-tenant';
 import { adminDb } from '@/test/db';
-import { createTestTenant, seedSource } from '@/test/fixtures';
-import { recordReads } from './read-log';
+import { createTestTenant, ouvrir, seedSource } from '@/test/fixtures';
+import { dropTeams, newTeam } from '@/test/seed-indexed';
+import { seedRun } from '@/test/seed-search';
+import { LECTURES_MAX, lecturesChezMoi, recordReads } from './read-log';
 
 async function seedRead(
   ctx: TenantContext,
@@ -191,5 +194,188 @@ describe('recordReads', () => {
 
     expect(written.size).toBe(0);
     expect(await readsOf(s.teamSourceId)).toHaveLength(before);
+  });
+});
+
+// Lire chez l'auteur (0108) : une ligne ouverte se note au lecteur et à l'auteur, par partage, et l'auteur la voit.
+describe('lectures par partage', () => {
+  const PROJET = 'github.com/acme/leon';
+  const created: string[] = [];
+  afterAll(() => dropTeams(created));
+  const lecteur = (ctx: TenantContext): TenantContext => ({ ...ctx, partages: true });
+  const lecturesDe = (ctx: TenantContext) =>
+    adminDb
+      .select({ sourceId: readLog.sourceId, acl: readLog.acl, parPartage: readLog.parPartage })
+      .from(readLog)
+      .where(eq(readLog.userId, ctx.userId));
+
+  // Amos, David et Bob d'une organisation. Amos ouvre le code de PROJET à David ; `equipe` : une source d'Amos lisible
+  // de toute l'équipe.
+  const partage = async () => {
+    const { tenantId, members } = await newTeam(['Amos', 'David', 'Bob'], created);
+    const [amos, david, bob] = members as [TenantContext, TenantContext, TenantContext];
+    const { sourceId } = await seedRun(amos, {
+      kind: 'claude_code',
+      title: 'Session du paiement',
+      metadata: { project: PROJET },
+      status: 'done',
+    });
+    const equipe = (await seedRun(amos, { kind: 'github', acl: [tenantId], status: 'done' }))
+      .sourceId;
+    await ouvrir(amos, 'code', PROJET, david.userId);
+    return { tenantId, amos, david, bob, sourceId, equipe };
+  };
+
+  it('une ligne ouverte lue par le destinataire : [lecteur, auteur], par partage, et l’auteur la voit', async () => {
+    const { amos, david, bob, sourceId } = await partage();
+
+    const noted = await recordReads(lecteur(david), {
+      tool: 'thread',
+      client: 'cli',
+      reads: [{ sourceId }],
+    });
+    // L'auteur qui relit sa ligne : rien ne change.
+    await recordReads(lecteur(amos), { tool: 'fetch', client: 'cli', reads: [{ sourceId }] });
+
+    expect([...noted]).toEqual([sourceId]);
+    expect(await lecturesDe(david)).toEqual([
+      { sourceId, acl: [david.userId, amos.userId], parPartage: true },
+    ]);
+    expect(await lecturesDe(amos)).toEqual([{ sourceId, acl: [amos.userId], parPartage: false }]);
+    expect(await lecturesChezMoi(amos, [david.userId, amos.userId])).toEqual([
+      {
+        lecteur: david.userId,
+        at: expect.any(Date),
+        titre: 'Session du paiement',
+        kind: 'claude_code',
+      },
+    ]);
+    // Ni le lecteur, ni un tiers, qui ne voit pas non plus la ligne du journal.
+    expect(await lecturesChezMoi(david, [david.userId])).toEqual([]);
+    expect(await lecturesChezMoi(bob, [david.userId])).toEqual([]);
+    expect(
+      await withTenant(bob, (tx) =>
+        tx.select().from(readLog).where(eq(readLog.userId, david.userId)),
+      ),
+    ).toEqual([]);
+    expect(await lecturesChezMoi(amos, [])).toEqual([]);
+  });
+
+  it('ouvertesSeules : une ligne d’équipe ne se note pas, même ouverte ; une ligne ouverte oui', async () => {
+    const { tenantId, amos, david, sourceId, equipe } = await partage();
+    await ouvrir(amos, 'dev', null, david.userId);
+
+    const noted = await recordReads(lecteur(david), {
+      tool: 'fetch',
+      client: 'interface',
+      reads: [{ sourceId: equipe }, { sourceId }],
+      ouvertesSeules: true,
+    });
+    expect([...noted]).toEqual([sourceId]);
+    // Sans ouvertesSeules, la ligne d'équipe se note avec son accès : David la voit par l'équipe, pas par le partage.
+    await recordReads(lecteur(david), {
+      tool: 'fetch',
+      client: 'interface',
+      reads: [{ sourceId: equipe }],
+    });
+
+    expect(await lecturesDe(david)).toEqual(
+      expect.arrayContaining([
+        { sourceId, acl: [david.userId, amos.userId], parPartage: true },
+        { sourceId: equipe, acl: [tenantId], parPartage: false },
+      ]),
+    );
+    expect(await lecturesDe(david)).toHaveLength(2);
+  });
+
+  it('lecturesChezMoi : les 20 dernières lectures par partage des lecteurs donnés, les plus récentes d’abord', async () => {
+    const { tenantId, amos, david, bob, sourceId, equipe } = await partage();
+    const t0 = Date.now();
+    const lecture = (ctx: TenantContext, source: string, parPartage: boolean, minutes: number) => ({
+      tenantId,
+      userId: ctx.userId,
+      client: 'cli',
+      tool: 'fetch' as const,
+      sourceId: source,
+      acl: parPartage ? [ctx.userId, amos.userId] : [tenantId],
+      parPartage,
+      at: new Date(t0 - minutes * 60_000),
+    });
+    await adminDb.insert(readLog).values([
+      ...Array.from({ length: 25 }, (_, i) => lecture(david, sourceId, true, i + 1)),
+      // La plus récente, une lecture d'équipe : jamais. Celle de Bob : seulement s'il est demandé.
+      lecture(david, equipe, false, 0),
+      lecture(bob, sourceId, true, 0.5),
+    ]);
+
+    const lues = await lecturesChezMoi(amos, [david.userId]);
+
+    expect(lues.map((lue) => lue.at.getTime())).toEqual(
+      Array.from({ length: LECTURES_MAX }, (_, i) => t0 - (i + 1) * 60_000),
+    );
+    expect(new Set(lues.map((lue) => lue.lecteur))).toEqual(new Set([david.userId]));
+    const deux = await lecturesChezMoi(amos, [david.userId, bob.userId]);
+    expect(deux).toHaveLength(LECTURES_MAX);
+    expect(deux[0]?.lecteur).toBe(bob.userId);
+  });
+
+  it('recopier l’accès d’une source ne réécrit pas une lecture par partage', async () => {
+    const { tenantId, amos, david } = await partage();
+    const document = (await seedRun(amos, { kind: 'document', status: 'done' })).sourceId;
+    await ouvrir(amos, 'documents', null, david.userId);
+    await recordReads(lecteur(david), {
+      tool: 'fetch',
+      client: 'cli',
+      reads: [{ sourceId: document }],
+    });
+
+    const { rows } = await withTenant(amos, (tx) =>
+      tx.execute<{ ok: boolean }>(
+        sql`select partager_document(${document}, array[${tenantId}]::uuid[]) as ok`,
+      ),
+    );
+
+    expect(rows).toEqual([{ ok: true }]);
+    expect(await lecturesDe(david)).toEqual([
+      { sourceId: document, acl: [david.userId, amos.userId], parPartage: true },
+    ]);
+  });
+
+  it('une lecture se note au nom du lecteur seulement', async () => {
+    const { tenantId, amos, david, sourceId } = await partage();
+
+    await expect(
+      withTenant(david, (tx) =>
+        tx.insert(readLog).values({
+          tenantId,
+          userId: amos.userId,
+          client: 'cli',
+          tool: 'fetch',
+          sourceId,
+          acl: [tenantId],
+        }),
+      ),
+    ).rejects.toMatchObject({ cause: { code: '42501' } });
+  });
+
+  it('une lecture par partage n’entre jamais dans l’état d’un fil du lecteur', async () => {
+    const { david, sourceId } = await partage();
+    const sienne = (await seedRun(david, { kind: 'slack', status: 'done' })).sourceId;
+    const externalId = randomUUID();
+    const session = (await seedRun(david, { kind: 'claude_code', externalId, status: 'done' }))
+      .sourceId;
+    // Lues pendant la session, par sa date et par son identifiant.
+    await recordReads(lecteur(david), {
+      tool: 'thread',
+      client: 'claude_code',
+      session: externalId,
+      reads: [{ sourceId }, { sourceId: sienne }],
+    });
+
+    const { rows } = await withTenant(david, (tx) =>
+      tx.execute<{ id: string }>(sql`select sources_lues_pendant(array[${session}]::uuid[]) as id`),
+    );
+
+    expect(rows).toEqual([{ id: sienne }]);
   });
 });

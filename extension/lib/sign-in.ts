@@ -1,5 +1,6 @@
 import { ComputerResponseSchema, EXTENSION_TOKEN_NAME } from '../../src/capture/api-contract';
 import { checkAccess } from './access';
+import { t } from './i18n';
 import { sha256Hex } from './outbox';
 import {
   type Account,
@@ -187,8 +188,15 @@ export function pastedTokenField(settings: Settings): string {
   return settings.signedIn ? '' : (settings.token ?? '');
 }
 
-// Le compte du bloc « Connecté à … », null pour « Se connecter ». Un jeton tiré que le serveur refuse (« Déconnecter »
-// dans Réglages) ne branche plus rien : « Se connecter » revient, et révoquera ce jeton.
+// Le compte que la page d'options et la petite fenêtre montrent, tiré ou collé, même en pause ou sans réponse du
+// serveur. Un jeton que le serveur refuse (« Déconnecter » dans Réglages) ne branche plus rien : pas de compte.
 export function accountToShow(settings: Settings, status: CaptureStatus): Account | null {
-  return settings.signedIn && status.connection !== 'unauthorized' ? settings.account : null;
+  return settings.token !== null && status.connection !== 'unauthorized' ? settings.account : null;
+}
+
+export function accountText(account: Account): string {
+  return t(
+    `Connecté à ${account.space} en tant que ${account.email}`,
+    `Connected to ${account.space} as ${account.email}`,
+  );
 }

@@ -104,6 +104,21 @@ describe('la petite fenêtre, en français', () => {
     );
   });
 
+  it.each([
+    ['en pause', { paused: true }, { connection: 'connected' }, '❚❚ En pause'],
+    ['serveur injoignable', {}, { connection: 'unreachable' }, '■ Serveur injoignable'],
+  ] as const)('%s : montre toujours le compte', async (_name, settings, status, badge) => {
+    const popup = await openPopup('fr-FR', async (store) => {
+      await withSettings({ ...settings, account: ACCOUNT })(store);
+      await withStatus(status)(store);
+    });
+    expect(popup.byId('state').textContent).toBe(badge);
+    expect(popup.byId('account').hidden).toBe(false);
+    expect(popup.byId('account').textContent).toBe(
+      'Connecté à Atelier en tant que ada@example.com',
+    );
+  });
+
   it('connecté sans compte encore connu : rien à montrer', async () => {
     const popup = await openPopup('fr-FR', withStatus({ connection: 'connected' }));
     expect(popup.byId('account').hidden).toBe(true);
@@ -140,10 +155,10 @@ describe('la petite fenêtre, en français', () => {
     expect(popup.byId('hint-text').textContent).toBe(hint);
   });
 
-  it('un tampon vidé (déconnexion, autre compte, mise à jour) le dit', async () => {
+  it('un tampon vidé (déconnexion, autre compte) le dit', async () => {
     const popup = await openPopup('fr-FR', (store) => store.set(DROPPED_KEY, { token: 2 }));
     expect(popup.byId('dropped').textContent).toBe(
-      '2 échanges perdus : en attente quand l’extension a été déconnectée, a changé de compte ou a été mise à jour (rien ne part vers un autre compte).',
+      '2 échanges perdus : en attente quand l’extension a été déconnectée ou a changé de compte (rien ne part vers un autre compte).',
     );
   });
 });
@@ -184,10 +199,19 @@ describe('la petite fenêtre, en anglais', () => {
     );
   });
 
-  it('an emptied buffer (signed out, other account, update) says so', async () => {
+  it('paused : still shows the account', async () => {
+    const popup = await openPopup('en-US', async (store) => {
+      await withSettings({ account: ACCOUNT, paused: true })(store);
+      await withStatus({ connection: 'unreachable' })(store);
+    });
+    expect(popup.byId('state').textContent).toBe('❚❚ Paused');
+    expect(popup.byId('account').textContent).toBe('Connected to Atelier as ada@example.com');
+  });
+
+  it('an emptied buffer (signed out, other account) says so', async () => {
     const popup = await openPopup('en-US', (store) => store.set(DROPPED_KEY, { token: 1 }));
     expect(popup.byId('dropped').textContent).toBe(
-      '1 exchange lost: waiting when the extension was signed out, changed accounts or was updated (nothing is sent to another account).',
+      '1 exchange lost: waiting when the extension was signed out or changed accounts (nothing is sent to another account).',
     );
   });
 });

@@ -477,21 +477,47 @@ describe('accountToShow', () => {
     connection,
   });
 
-  it.each(['connected', 'unknown', 'unreachable'] as const)(
-    'jeton tiré, connexion %s : le compte',
+  const TOKENS = [
+    ['tiré', WITH_DRAWN],
+    ['collé', { ...WITH_PASTED, account: ACCOUNT }],
+  ] as const;
+
+  it.each(
+    TOKENS.flatMap(([kind, settings]) =>
+      (['connected', 'unknown', 'unreachable'] as const).map(
+        (connection) => [kind, connection, settings] as const,
+      ),
+    ),
+  )('jeton %s, connexion %s : le compte', async (_kind, connection, settings) => {
+    const { before } = await setup({ settings });
+    expect(accountToShow(before, await withConnection(connection))).toEqual(ACCOUNT);
+  });
+
+  it.each(['connected', 'unreachable'] as const)(
+    'jeton collé, en pause, connexion %s : le compte',
     async (connection) => {
-      const { before } = await setup({ settings: WITH_DRAWN });
+      const { before } = await setup({
+        settings: { ...WITH_PASTED, account: ACCOUNT, paused: true },
+      });
       expect(accountToShow(before, await withConnection(connection))).toEqual(ACCOUNT);
     },
   );
 
-  it('jeton tiré refusé par le serveur (401) : pas connecté, « Se connecter » revient', async () => {
-    const { before } = await setup({ settings: WITH_DRAWN });
-    expect(accountToShow(before, await withConnection('unauthorized'))).toBeNull();
+  it.each(TOKENS)(
+    'jeton %s refusé par le serveur (401) : pas de compte, « Se connecter » revient',
+    async (_kind, settings) => {
+      const { before } = await setup({ settings });
+      expect(accountToShow(before, await withConnection('unauthorized'))).toBeNull();
+    },
+  );
+
+  it('aucun jeton : pas de compte, même s’il en reste un noté', async () => {
+    const { before } = await setup({ settings: { ...CONSENTED, account: ACCOUNT } });
+    expect(accountToShow(before, await withConnection('connected'))).toBeNull();
   });
 
-  it('jeton collé, même avec un compte noté : pas connecté par « Se connecter »', async () => {
-    const { before } = await setup({ settings: { ...WITH_PASTED, account: ACCOUNT } });
+  it('jeton collé dont le compte n’est pas encore connu : pas de compte', async () => {
+    const { before } = await setup({ settings: WITH_PASTED });
     expect(accountToShow(before, await withConnection('connected'))).toBeNull();
   });
 });

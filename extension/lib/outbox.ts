@@ -14,7 +14,8 @@ export const OUTBOX_MAX_BYTES = 4 * 1024 * 1024;
 export const DROPPED_KEY = 'leon.dropped';
 export const DROPPED_SEEN_KEY = 'leon.dropped-seen';
 // full : tampon plein ; refused : charge refusée pour toujours par le serveur (400, 413) ;
-// token : en attente quand le jeton a été retiré ou a changé de compte, ou captés par une version d'avant la marque.
+// token : en attente quand le jeton a été retiré ou a changé de compte, ou captés par une version d'avant la marque et
+// non adoptés (forgetOutboxOnTokenChange).
 export type DropReason = 'full' | 'refused' | 'token';
 export type DroppedCounts = Partial<Record<DropReason, number>>;
 
@@ -29,7 +30,8 @@ const OutboxItemSchema = z.object({
   payload: IngestPayloadSchema,
   createdAt: z.string(),
   // L'empreinte du jeton qui l'a capté, jamais le jeton (pas de copie de plus du secret) : l'élément ne part qu'avec ce
-  // jeton. Un élément d'une version d'avant la marque n'en a pas : il n'est à personne et ne part jamais.
+  // jeton. Un élément d'une version d'avant la marque n'en a pas : il ne part qu'une fois adopté par
+  // forgetOutboxOnTokenChange.
   owner: z.string().nullable().default(null),
 });
 export type OutboxItem = z.infer<typeof OutboxItemSchema>;
@@ -127,9 +129,10 @@ export async function noteAccount(
 // (autre jeton, ou jeton retiré), ceux de l'ancien jeton passent au nouveau s'il est du même compte (`accountOf` le
 // demande au serveur ; null si inconnu ou jeton refusé) : après un 401, le même compte reconnecté envoie les siens.
 // Sinon ils sont vidés et comptés comme perte, pour ne partir vers aucun autre compte, même du même espace. Ceux du
-// jeton actuel restent. Ceux de tout autre jeton (un compte passé par là pendant une panne, inconnu) et ceux d'avant
-// la marque (une version d'avant a pu y mêler deux comptes du même espace) sont vidés et comptés, même avec le jeton
-// qui les a captés.
+// jeton actuel restent. Ceux de tout autre jeton (un compte passé par là pendant une panne, inconnu) sont vidés et
+// comptés. Ceux d'avant la marque sont adoptés par le jeton actuel quand cette version l'avait noté (en clair) comme
+// celui du dernier envoi : on refait ce qu'elle aurait envoyé, même si elle a pu y mêler deux comptes du même espace.
+// Cela n'arrive qu'une fois, la note devenant l'empreinte ; dans tous les autres cas, ils sont vidés et comptés.
 // Sur une panne passagère (`accountOf` rend undefined), rien n'est tranché : le tampon reste, l'ancien jeton reste
 // noté et la fonction rend false ; l'appelant n'envoie rien et réessaie plus tard. Rien ne fuit entre-temps :
 // flushOutbox n'envoie un élément qu'avec son propre jeton.
@@ -161,12 +164,14 @@ export async function forgetOutboxOnTokenChange(
       adopted = before.owner;
     }
   }
+  const legacy = token !== null && storedOwner === token;
   const items = await loadOutbox(store);
   const kept = items.flatMap((item) => {
     if (owner !== null && item.owner === owner) return [item];
+    if (legacy && item.owner === null) return [{ ...item, owner }];
     return adopted !== null && item.owner === adopted ? [{ ...item, owner }] : [];
   });
-  if (adopted !== null || kept.length < items.length) {
+  if (legacy || adopted !== null || kept.length < items.length) {
     await addDropped(store, 'token', items.length - kept.length);
     await store.set(OUTBOX_KEY, kept);
   }

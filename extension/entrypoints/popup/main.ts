@@ -14,6 +14,7 @@ import { browserStore } from '../../lib/browser-store';
 import { dateLocale, t, translatePage } from '../../lib/i18n';
 import { type DroppedCounts, type DropReason, takeDropped } from '../../lib/outbox';
 import { hasConsent, loadSettings, loadStatus, saveSettings } from '../../lib/settings';
+import { accountText, accountToShow } from '../../lib/sign-in';
 import { bindSiteSwitches, showSiteSwitches, siteOf } from '../../lib/site-switches';
 
 type Display = { label: string; tone: 'success' | 'warning' | 'danger' | 'info'; hint?: string };
@@ -114,8 +115,8 @@ const DROP_CAUSES: Record<DropCause, string> = {
     'the server refused it (exchange too large or unreadable)',
   ),
   token: t(
-    'en attente quand l’extension a été déconnectée, a changé de compte ou a été mise à jour (rien ne part vers un autre compte)',
-    'waiting when the extension was signed out, changed accounts or was updated (nothing is sent to another account)',
+    'en attente quand l’extension a été déconnectée ou a changé de compte (rien ne part vers un autre compte)',
+    'waiting when the extension was signed out or changed accounts (nothing is sent to another account)',
   ),
 };
 
@@ -167,15 +168,10 @@ async function render(): Promise<void> {
   const state = byId('state');
   state.textContent = display.label;
   state.className = `badge ${display.tone}`;
-  // Le compte vient du serveur (/me) : textContent seulement, et seulement quand le jeton est accepté.
-  const account = display === CONNECTION_DISPLAYS.connected ? settings.account : null;
+  // Le compte vient du serveur (/me) : textContent seulement.
+  const account = accountToShow(settings, status);
   byId('account').hidden = account === null;
-  byId('account').textContent = account
-    ? t(
-        `Connecté à ${account.space} en tant que ${account.email}`,
-        `Connected to ${account.space} as ${account.email}`,
-      )
-    : '';
+  byId('account').textContent = account ? accountText(account) : '';
   const hint =
     display === CONNECTION_DISPLAYS.not_configured && !hasConsent(settings)
       ? NO_CONSENT_HINTS[settings.token === null ? 'none' : 'token']

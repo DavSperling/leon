@@ -277,21 +277,69 @@ describe('forgetOutboxOnTokenChange', () => {
     expect(await countPending(store)).toBe(1);
   });
 
-  // Des éléments sans owner viennent d'une version d'avant la marque, qui a pu y mêler deux comptes du même espace.
+  // Le format d'une version d'avant la marque (1.0.0 sous Chrome, 0.9.0 sous Zen) : le jeton du dernier envoi noté en
+  // clair, l'organisation sans userId, des éléments sans owner.
+  async function legacyStore(store: KeyValueStore, noted: unknown): Promise<void> {
+    if (noted !== undefined) await store.set('leon.outbox-token', noted);
+    await store.set('leon.outbox-org', { token: X, tenantId: ORG_A });
+    await store.set('leon.outbox', legacyOutbox('a', 'b'));
+  }
+
+  it('adopte, une seule fois, un tampon d’avant la marque noté avec le jeton actuel : il part avec lui', async () => {
+    const store = createMemoryStore();
+    await legacyStore(store, X);
+    const asked = async () => {
+      throw new Error('le même jeton : rien à demander au serveur');
+    };
+    expect(await forgetOutboxOnTokenChange(store, X, asked)).toBe(true);
+    expect(await countPending(store)).toBe(2);
+    expect(await takeDropped(store)).toEqual({});
+    expect(await store.get('leon.outbox-token')).toBe(sha256(X));
+    // La note est devenue l'empreinte : des éléments sans owner arrivés après ne sont plus adoptés.
+    await store.set('leon.outbox', [
+      ...((await store.get('leon.outbox')) as unknown[]),
+      ...legacyOutbox('c'),
+    ]);
+    expect(await forgetOutboxOnTokenChange(store, X, asked)).toBe(true);
+    expect(await countPending(store)).toBe(2);
+    expect(await takeDropped(store)).toEqual({ token: 1 });
+    const sent: string[] = [];
+    const post = async (token: string, body: IngestPayload) => {
+      sent.push(`${body.source.external_id}:${token}`);
+      return new Response(null, { status: 202 });
+    };
+    expect(await flushOutbox(store, X, post, always)).toBe('connected');
+    expect(sent).toEqual([`a:${X}`, `b:${X}`]);
+  });
+
+  // Tout autre tampon d'avant la marque est vidé : cette version a pu y mêler deux comptes du même espace, et rien ne
+  // dit qu'il a été capté avec le jeton actuel.
   it.each([
-    ['sans jeton noté', null, X],
-    ['avec le même jeton', X, X],
-    ['avec un jeton du même compte', X, Y],
+    ['sans note', undefined, X],
+    ['noté avec un autre jeton en clair, même du même compte', X, Y],
+    ['noté avec le jeton actuel, jeton retiré depuis', X, null],
+    ['avec une note d’une autre forme', { token: X }, X],
+    ['avec l’empreinte du jeton actuel', sha256(X), X],
   ])('vide et compte un tampon d’avant la marque (%s)', async (_name, noted, next) => {
     const store = createMemoryStore();
-    if (noted !== null) {
-      await forgetOutboxOnTokenChange(store, noted, unknown);
-      await noteAccount(store, noted, A);
-    }
-    await store.set('leon.outbox', legacyOutbox('a', 'b'));
+    await legacyStore(store, noted);
     expect(await forgetOutboxOnTokenChange(store, next, async () => A)).toBe(true);
     expect(await countPending(store)).toBe(0);
     expect(await takeDropped(store)).toEqual({ token: 2 });
+  });
+
+  it('vide et compte les éléments sans owner même quand l’ancien jeton passe ses éléments au nouveau', async () => {
+    const store = createMemoryStore();
+    await forgetOutboxOnTokenChange(store, X, unknown);
+    await noteAccount(store, X, A);
+    await enqueuePayload(store, X, payload('marque'));
+    await store.set('leon.outbox', [
+      ...((await store.get('leon.outbox')) as unknown[]),
+      ...legacyOutbox('a'),
+    ]);
+    expect(await forgetOutboxOnTokenChange(store, Y, async () => A)).toBe(true);
+    expect(await countPending(store)).toBe(1);
+    expect(await takeDropped(store)).toEqual({ token: 1 });
   });
 
   it('garde le tampon quand le nouveau jeton est du même compte', async () => {
@@ -352,23 +400,8 @@ describe('forgetOutboxOnTokenChange', () => {
     expect(await countPending(store)).toBe(0);
   });
 
-  // Le format d'avant le compte : le jeton noté seul, en chaîne, l'organisation sans userId, et des éléments sans
-  // owner. Un tel tampon a pu mêler deux comptes du même espace : il ne part avec aucun jeton, même celui qui l'a capté.
-  it.each([
-    ['le même jeton', X],
-    ['un jeton du même compte', Y],
-  ])('vide un tampon enregistré avant le compte, avec %s', async (_name, next) => {
-    const store = createMemoryStore();
-    await store.set('leon.outbox-token', X);
-    await store.set('leon.outbox-org', { token: X, tenantId: ORG_A });
-    await store.set('leon.outbox', legacyOutbox('a'));
-    await forgetOutboxOnTokenChange(store, next, async () => A);
-    expect(await countPending(store)).toBe(0);
-    expect(await takeDropped(store)).toEqual({ token: 1 });
-  });
-
   // Le jeton ne vit que dans les réglages : les notes du tampon n'en gardent que l'empreinte, et celles d'une version
-  // d'avant, qui gardaient le jeton lui-même, sont écrasées dès le premier passage.
+  // d'avant, qui gardaient le jeton lui-même, sont écrasées dès le premier passage, tampon adopté ou non.
   describe('aucune copie du jeton', () => {
     // Un magasin dont on peut relire toutes les valeurs.
     function openStore(): KeyValueStore & { dump: () => string } {
@@ -397,8 +430,7 @@ describe('forgetOutboxOnTokenChange', () => {
       ['un autre jeton', Y],
     ])('les notes d’une version d’avant sont écrasées, avec %s', async (_name, next) => {
       const store = openStore();
-      await store.set('leon.outbox-token', X);
-      await store.set('leon.outbox-org', { token: X, tenantId: ORG_A });
+      await legacyStore(store, X);
       expect(await forgetOutboxOnTokenChange(store, next, async () => A)).toBe(true);
       expect(store.dump()).not.toContain(X.slice(5));
     });

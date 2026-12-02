@@ -177,9 +177,11 @@ describe('la page d’options, en français', () => {
       status: { connection: 'connected' },
     });
     expect(document.byId('signed-in').hidden).toBe(false);
+    expect(document.byId('account').hidden).toBe(false);
     expect(document.byId('account').textContent).toBe(
       'Connecté à Atelier en tant que ada@example.com',
     );
+    expect(document.byId('switch-account').hidden).toBe(false);
     expect(document.byId('signed-out').hidden).toBe(true);
     expect(document.byId('token').value).toBe('');
     await document.click('show-token');
@@ -187,10 +189,39 @@ describe('la page d’options, en français', () => {
     expect(document.byId('token').value).toBe('');
   });
 
-  it('jeton collé : le champ le montre, « Se connecter » est proposé', async () => {
+  it('jeton collé dont le compte n’est pas encore connu : le champ le montre, « Se connecter » et « Pas de compte ? »', async () => {
     const { document } = await openOptions({ settings: { token: PASTED } });
     expect(document.byId('token').value).toBe(PASTED);
+    expect(document.byId('account').hidden).toBe(true);
     expect(document.byId('signed-out').hidden).toBe(false);
+    expect(document.byId('no-account').hidden).toBe(false);
+    expect(document.byId('signed-in').hidden).toBe(true);
+  });
+
+  // #signed-in porte « Se déconnecter » et la ligne pour changer de compte : un jeton collé se retire par son champ.
+  it('jeton collé accepté : le compte par textContent, puis « Se connecter », sans « Pas de compte ? » ni « Se déconnecter »', async () => {
+    const { document } = await openOptions({
+      settings: { token: PASTED, account: ACCOUNT },
+      status: { connection: 'connected' },
+    });
+    expect(document.byId('account').hidden).toBe(false);
+    expect(document.byId('account').textContent).toBe(
+      'Connecté à Atelier en tant que ada@example.com',
+    );
+    expect(document.byId('signed-out').hidden).toBe(false);
+    expect(document.byId('no-account').hidden).toBe(true);
+    expect(document.byId('signed-in').hidden).toBe(true);
+    expect(document.byId('token').value).toBe(PASTED);
+  });
+
+  it('jeton collé refusé : pas de compte, « Se connecter » et « Pas de compte ? »', async () => {
+    const { document } = await openOptions({
+      settings: { token: PASTED, account: ACCOUNT },
+      status: { connection: 'unauthorized' },
+    });
+    expect(document.byId('account').hidden).toBe(true);
+    expect(document.byId('signed-out').hidden).toBe(false);
+    expect(document.byId('no-account').hidden).toBe(false);
     expect(document.byId('signed-in').hidden).toBe(true);
   });
 
@@ -344,10 +375,23 @@ describe('la page d’options, en anglais', () => {
       status: { connection: 'connected' },
     });
     expect(document.byId('account').textContent).toBe('Connected to Atelier as ada@example.com');
+    expect(document.byId('signed-out').hidden).toBe(true);
     await document.submit();
     expect(document.byId('token-message').textContent).toBe(
       'The field is empty: the extension keeps its “Sign in” connection. To remove it, click “Sign out”.',
     );
+  });
+
+  it('pasted token accepted : shows the account, then “Sign in”', async () => {
+    const { document } = await openOptions({
+      language: 'en-US',
+      settings: { token: PASTED, account: ACCOUNT },
+      status: { connection: 'unreachable' },
+    });
+    expect(document.byId('account').textContent).toBe('Connected to Atelier as ada@example.com');
+    expect(document.byId('signed-out').hidden).toBe(false);
+    expect(document.byId('no-account').hidden).toBe(true);
+    expect(document.byId('signed-in').hidden).toBe(true);
   });
 
   it('a successful sign-in is announced', async () => {

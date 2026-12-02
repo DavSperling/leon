@@ -6,6 +6,7 @@ import { t, translatePage } from '../../lib/i18n';
 import { hasConsent, loadSettings, loadStatus, SETTINGS_KEY, STATUS_KEY } from '../../lib/settings';
 import {
   acceptConsent,
+  accountText,
   accountToShow,
   type PasteOutcome,
   pastedTokenField,
@@ -188,17 +189,14 @@ async function render(): Promise<void> {
   byId('settings').hidden = !consented;
   // Le compte vient du serveur : textContent seulement.
   const account = accountToShow(settings, await loadStatus(browserStore));
-  // Un jeton tiré que Leon refuse garde « Se déconnecter », à côté de « Se connecter » revenu.
-  byId('signed-in').hidden = !settings.signedIn;
   byId('account').hidden = account === null;
+  byId('account').textContent = account ? accountText(account) : '';
+  // « Se déconnecter » ne vaut que pour un jeton tiré, gardé même refusé, à côté de « Se connecter » revenu. Un jeton
+  // collé se retire par son champ : « Se connecter » reste, pour passer à la connexion par le bouton.
+  byId('signed-in').hidden = !settings.signedIn;
   byId('switch-account').hidden = account === null;
-  byId('signed-out').hidden = account !== null;
-  byId('account').textContent = account
-    ? t(
-        `Connecté à ${account.space} en tant que ${account.email}`,
-        `Connected to ${account.space} as ${account.email}`,
-      )
-    : '';
+  byId('signed-out').hidden = settings.signedIn && account !== null;
+  byId('no-account').hidden = account !== null;
   byId('server-url').textContent = SERVER_URL;
   if (settings.token !== filledFor) {
     filledFor = settings.token;

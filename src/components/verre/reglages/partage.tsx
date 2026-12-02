@@ -234,7 +234,7 @@ function Reads({
           {reads.map((read, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: une liste figée du journal, dans son ordre
             <li key={i} className="[overflow-wrap:anywhere]">
-              <time dateTime={read.at.toISOString()} className="text-muted tabular-nums">
+              <time dateTime={read.at.toISOString()} className="text-muted">
                 {formatDateTime(read.at, locale)}
               </time>
               {' · '}

@@ -103,6 +103,28 @@ describe('SharingSection', () => {
     );
   });
 
+  // Les chiffres tabulaires de la police élargissent la ponctuation et les chiffres (« 2 déc . 2026 , 22 : 03 ») : la date
+  // d'une lecture s'écrit comme celle de l'aperçu d'une source, sans eux.
+  it('écrit la date d’une lecture avec les chiffres de la police, pas les chiffres tabulaires', () => {
+    const html = render({
+      data: {
+        partages: [CODE],
+        lectures: {
+          [DAVID.userId]: [
+            { lecteur: DAVID.userId, at: DAY, titre: 'Session', kind: 'claude_code' },
+          ],
+        },
+        repos: [PROJET],
+      },
+      members: [AMOS, DAVID],
+      groups: [],
+    });
+    const time = html.match(/<time[^>]*>/)?.[0];
+
+    expect(time).toBeDefined();
+    expect(time).not.toContain('tabular-nums');
+  });
+
   it('un groupe : son nom, et les lectures de ses membres, tous partages confondus, avec leur nom', () => {
     const html = text(
       render({

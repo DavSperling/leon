@@ -172,6 +172,47 @@ describe('buildBriefingPrompt', () => {
     expect(prompt.references.map((reference) => reference.n)).toEqual([1, 2, 3]);
   });
 
+  it('marque recent="oui" ce qui date d’hier ou d’aujourd’hui, pas le début ancien d’une session reprise', () => {
+    const prompt = buildBriefingPrompt(
+      material({
+        sessions: [
+          {
+            source: source('s-1', { title: 'Campagne reprise' }),
+            turns: [
+              {
+                role: 'user',
+                authorName: null,
+                ts: at('2026-10-12T19:57:00.000Z'),
+                text: 'Lance la campagne.',
+              },
+              {
+                role: 'user',
+                authorName: null,
+                ts: at('2026-10-18T21:59:00.000Z'),
+                text: 'Avant-hier soir, heure de Paris.',
+              },
+              {
+                role: 'user',
+                authorName: null,
+                ts: at('2026-10-18T22:30:00.000Z'),
+                text: 'Hier, heure de Paris.',
+              },
+            ],
+          },
+        ],
+      }),
+      NOW,
+    );
+    const content = userContent(prompt);
+
+    expect(content).toContain('date="2026-10-12T19:57:00.000Z">Lance la campagne.');
+    expect(content).toContain('date="2026-10-18T21:59:00.000Z">Avant-hier soir');
+    expect(content).toContain('date="2026-10-18T22:30:00.000Z" recent="oui">Hier, heure de Paris.');
+    expect(content).toMatch(/<mention [^>]*recent="oui">/);
+    expect(content).toContain('Hier : 2026-10-19');
+    expect(prompt.system).toContain('passe en premier');
+  });
+
   it('donne un seul numéro à une source qui revient', () => {
     const repeated = material();
     const mention = repeated.mentions[0];

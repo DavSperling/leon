@@ -285,15 +285,17 @@ describe('forgetOutboxOnTokenChange', () => {
     await store.set('leon.outbox', legacyOutbox('a', 'b'));
   }
 
-  it('adopte, une seule fois, un tampon d’avant la marque noté avec le jeton actuel : il part avec lui', async () => {
+  it('adopte, une seule fois, les éléments sans marque d’un tampon noté avec le jeton actuel : ils partent avec lui', async () => {
     const store = createMemoryStore();
     await legacyStore(store, X);
+    // Marqué par un autre jeton : jamais adopté, il ne part pas avec X.
+    await enqueuePayload(store, Y, payload('y'));
     const asked = async () => {
       throw new Error('le même jeton : rien à demander au serveur');
     };
     expect(await forgetOutboxOnTokenChange(store, X, asked)).toBe(true);
     expect(await countPending(store)).toBe(2);
-    expect(await takeDropped(store)).toEqual({});
+    expect(await takeDropped(store)).toEqual({ token: 1 });
     expect(await store.get('leon.outbox-token')).toBe(sha256(X));
     // La note est devenue l'empreinte : des éléments sans owner arrivés après ne sont plus adoptés.
     await store.set('leon.outbox', [
@@ -318,6 +320,7 @@ describe('forgetOutboxOnTokenChange', () => {
     ['sans note', undefined, X],
     ['noté avec un autre jeton en clair, même du même compte', X, Y],
     ['noté avec le jeton actuel, jeton retiré depuis', X, null],
+    ['noté sans jeton, toujours sans jeton', null, null],
     ['avec une note d’une autre forme', { token: X }, X],
     ['avec l’empreinte du jeton actuel', sha256(X), X],
   ])('vide et compte un tampon d’avant la marque (%s)', async (_name, noted, next) => {

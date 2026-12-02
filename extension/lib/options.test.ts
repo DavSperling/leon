@@ -212,6 +212,12 @@ describe('la page d’options, en français', () => {
     expect(document.byId('no-account').hidden).toBe(true);
     expect(document.byId('signed-in').hidden).toBe(true);
     expect(document.byId('token').value).toBe(PASTED);
+    // Le document simulé est plat : dans la vraie page, le compte ne se voit que hors de #signed-in, caché ici, qui
+    // cache avec lui « Se déconnecter » et la ligne pour changer de compte.
+    const signedIn = HTML.slice(HTML.indexOf('id="signed-in"'), HTML.indexOf('id="signed-out"'));
+    expect(signedIn).not.toContain('id="account"');
+    expect(signedIn).toContain('id="switch-account"');
+    expect(signedIn).toContain('id="sign-out"');
   });
 
   it('jeton collé refusé : pas de compte, « Se connecter » et « Pas de compte ? »', async () => {

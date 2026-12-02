@@ -1,5 +1,6 @@
 'use client';
 
+import { Globe } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import type { ProviderId } from '@/capture/turn';
@@ -21,7 +22,23 @@ export type AboutPreviewProps = {
   seniority: number | null;
   /** Les outils que l'étape suivante propose : un outil conseillé qui n'y est pas encore ne s'annonce pas. */
   readyTools: readonly ProviderId[];
+  /** Ce qui est saisi dans « Site de l'entreprise » ; absent pour qui ne le donne pas (un membre invité). */
+  website?: string;
 };
+
+/** L'hôte d'un site en cours de saisie (`exemple.fr`, `https://exemple.fr/…`), ou null tant que ce n'en est pas un.
+ *  Pour le dessin seulement : la vraie vérification est celle du serveur (website/address.ts). */
+export const typedHost = (value: string): string | null =>
+  /^(?:https?:\/\/)?((?:[a-z0-9-]+\.)+[a-z]{2,})(?:[/:?#]|$)/i
+    .exec(value.trim())?.[1]
+    ?.toLowerCase() ?? null;
+
+/** Le site de l'entreprise dans le dessin : une pastille comme celle d'un outil, son trait à l'encre une fois saisi. */
+export const siteItem = (on: boolean) => ({
+  id: 'site',
+  on,
+  icon: <Globe aria-hidden="true" className="size-5 text-fg" strokeWidth={1.8} />,
+});
 
 // Avant tout choix, sur un serveur qui ne branche rien en un clic : trois outils que tout le monde a.
 const EVERYONE: readonly ProviderId[] = ['gmail', 'slack', 'drive'];
@@ -96,8 +113,10 @@ export function AboutPreview({
   job,
   seniority,
   readyTools,
+  website,
 }: AboutPreviewProps) {
   const t = useTranslations('onboarding');
+  const host = website === undefined ? null : typedHost(website);
   const level = seniorityId(seniority);
   // Les outils et les exemples n'existent que pour un service de la liste.
   const listed = isDepartment(department) ? department : null;
@@ -132,14 +151,18 @@ export function AboutPreview({
           <p
             className={cn(
               'min-h-5 justify-self-start text-label text-muted transition-opacity duration-150',
-              suggested.length === 0 && 'opacity-0',
+              host === null && suggested.length === 0 && 'opacity-0',
             )}
           >
-            {t('preview.connect')}
+            {host === null ? t('preview.connect') : t('preview.reads', { host })}
           </p>
+          {/* Le site d'abord : dès qu'il est saisi, son trait passe à l'encre et rejoint le point de Leon. */}
           <Converge
             className="ob-conv--offer"
-            items={tools.map((tool) => ({ id: tool, on: false }))}
+            items={[
+              ...(website === undefined ? [] : [siteItem(host !== null)]),
+              ...tools.map((tool) => ({ id: tool, on: false })),
+            ]}
           />
           {suggested.length > 0 && (
             <ul className="sr-only">

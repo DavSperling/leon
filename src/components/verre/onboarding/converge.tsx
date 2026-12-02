@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { ToolLogo } from '@/components/verre/ui/chips';
 import { cn } from '@/lib/verre/cn';
 import './onboarding.css';
@@ -6,7 +6,8 @@ import './onboarding.css';
 /** Le dessin de l'onboarding : chaque outil, un trait jusqu'au point de Leon (le geste du logo, et celui de Connexions). */
 export const CONVERGE = { w: 360, h: 176, chip: 36, max: 8 } as const;
 
-export type ConvergeItem = { id: string; on: boolean };
+/** `icon` : ce qui n'est pas un outil du catalogue (le site de l'entreprise) apporte son dessin. */
+export type ConvergeItem = { id: string; on: boolean; icon?: ReactNode };
 
 const round = (v: number) => Math.round(v * 10) / 10;
 
@@ -82,7 +83,7 @@ export function Converge({
             top: `${((lines[i]?.cy ?? 0) / h) * 100}%`,
           }}
         >
-          <ToolLogo kind={item.id} size={20} />
+          {item.icon ?? <ToolLogo kind={item.id} size={20} />}
         </span>
       ))}
     </div>

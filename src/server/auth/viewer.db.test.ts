@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { ViewerProfileSchema } from '@/capture/api-contract';
-import { createUserWithOrganization } from './sign-up';
+import { createUserWithOrganization } from '@/test/sign-up';
 import { resolveTenantContext } from './tenant-context';
 import { getViewerProfile } from './viewer';
 
@@ -14,7 +14,6 @@ describe('getViewerProfile', () => {
       password: 'motdepasse-solide',
       organizationName: "Rénov'Ouest",
     });
-    if (!result.ok) throw new Error(`inscription refusée : ${result.error}`);
     const ctx = await resolveTenantContext(result.userId, null);
     if (!ctx) throw new Error('contexte introuvable');
 

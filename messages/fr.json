@@ -12,7 +12,6 @@
     "password": "Mot de passe",
     "name": "Nom",
     "confirmPassword": "Confirmer le mot de passe",
-    "companyName": "Nom de l’entreprise",
     "passwordHint": "8 caractères minimum.",
     "inviteEmailHint": "Une adresse qui n’a pas encore de compte Leon.",
     "showPassword": "Voir le mot de passe",
@@ -47,7 +46,6 @@
     "passwordRequired": "Saisissez votre mot de passe.",
     "nameRequired": "Indiquez votre nom.",
     "passwordLength": "Le mot de passe doit contenir entre 8 et 128 caractères.",
-    "companyInvalid": "Indiquez le nom de votre entreprise (2 à 100 caractères).",
     "emailTaken": "Cette adresse e-mail est déjà utilisée.",
     "signUpFailed": "Impossible de créer le compte. Réessayez.",
     "signedUpNotIn": "Compte créé, mais la connexion a échoué. Connectez-vous.",
@@ -2223,10 +2221,11 @@
     "memberTitle": "Bienvenue chez {organization}",
     "language": "Langue",
     "company": "Nom de l’entreprise",
+    "website": "Site de l’entreprise",
+    "websiteHelp": "Facultatif. Leon en lit quelques pages pour répondre aux questions sur votre entreprise.",
     "department": "Service",
     "job": "Poste",
     "seniorityLabel": "Niveau",
-    "size": "Taille de l’entreprise",
     "goalsLabel": "Sur quoi Leon doit-il vous aider ?",
     "goalsHint": "Plusieurs choix possibles",
     "choose": "Choisir…",
@@ -2241,6 +2240,7 @@
       "admin": "Administrateur",
       "member": "Membre",
       "connect": "Leon vous proposera de brancher",
+      "reads": "Leon lira {host}",
       "ask": "Ce que vous pourrez demander dans le Chat",
       "settingUp": "Votre espace se prépare"
     },
@@ -2392,11 +2392,8 @@
       }
     },
     "errors": {
-      "department": "Choisissez votre service.",
-      "job": "Choisissez votre poste.",
-      "seniority": "Choisissez votre niveau.",
-      "size": "Choisissez la taille de l’entreprise.",
       "company": "Saisissez le nom de l’entreprise (2 à 100 caractères).",
+      "website": "Saisissez l’adresse d’un site public, par exemple exemple.fr.",
       "form": "Un problème est survenu. Réessayez."
     },
     "inviteErrors": {
@@ -2464,7 +2461,7 @@
     },
     "steps": {
       "label": "Progression de l’accueil",
-      "about": "Vous",
+      "about": "Bienvenue",
       "tools": "Vos outils",
       "teammates": "Collaborateurs",
       "completed": "Terminée"
@@ -2473,6 +2470,7 @@
       "title": "C’est prêt",
       "lead": "Leon lit vos premières sources. Posez votre première question dans le Chat.",
       "leadEmpty": "Rien n’est encore branché. Branchez un outil depuis Connexions quand vous voulez.",
+      "website": "Leon lit {site}. Demandez dans le Chat ce que votre site dit de votre entreprise.",
       "connect": "Brancher un outil",
       "openChat": "Ouvrir le Chat",
       "sources": "Les sources que Leon lit"

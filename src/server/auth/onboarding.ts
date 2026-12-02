@@ -2,23 +2,19 @@ import { and, count, eq, isNull, sql } from 'drizzle-orm';
 import { cache } from 'react';
 import { z } from 'zod';
 import {
-  type CompanySize,
   DEPARTMENT_IDS,
-  type Department,
   type Goal,
   isDepartment,
   isJobOf,
   SENIORITY_LEVELS,
 } from '@/lib/onboarding';
-import { markBriefingsStale } from '@/server/briefing/about';
 import { db } from '@/server/db/client';
 import { members, organizations, users } from '@/server/db/schema/auth';
-import { logError } from '@/server/log';
 import type { TenantContext } from './tenant-context';
 
-// L'étape 1 de l'onboarding (docs/specs/2026-10-28-onboarding.md) : ce que la personne dit de son poste et de ses
-// attentes. Seul le propriétaire fixe service, poste, niveau et taille ; un membre ne fait que choisir ses attentes
-// (le reste vient d'un administrateur). Une étape validée ("onboardedAt" posé) ne se réécrit plus.
+// L'étape 1 de l'onboarding (docs/specs/2026-10-28-onboarding.md). Le propriétaire n'y donne que le site de
+// l'entreprise, facultatif (son poste se règle plus tard depuis Mon équipe) ; un membre choisit ses attentes (son poste
+// vient d'un administrateur). Une étape validée ("onboardedAt" posé) ne se réécrit plus.
 
 export type Placement = { department: string | null; job: string | null; seniority: number | null };
 export type OnboardingMember = Placement & {
@@ -42,13 +38,8 @@ export const PlacementSchema = z
   });
 export type ValidPlacement = z.infer<typeof PlacementSchema>;
 
-export type OwnerStep = {
-  department: Department;
-  job: string;
-  seniority: number;
-  size: CompanySize;
-  goals: Goal[];
-};
+// `website` : déjà normalisé (website/address.ts), ou null.
+export type OwnerStep = { website: string | null };
 
 // Better Auth peut ranger plusieurs rôles séparés par des virgules (comme isAdminRole, members.ts).
 export function spaceRole(role: string): 'owner' | 'admin' | 'member' {
@@ -85,36 +76,20 @@ const pending = (ctx: TenantContext) =>
   );
 
 export async function completeOwnerStep(ctx: TenantContext, step: OwnerStep): Promise<boolean> {
-  const written = await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const done = await tx
       .update(members)
-      .set({
-        department: step.department,
-        job: step.job,
-        seniority: step.seniority,
-        goals: step.goals,
-        onboardedAt: sql`now()`,
-      })
+      .set({ onboardedAt: sql`now()` })
       .where(and(pending(ctx), sql`string_to_array(${members.role}, ',') && array['owner']`))
       .returning({ id: members.id });
     if (done.length === 0) return false;
-    // La taille se pose une fois : un autre propriétaire qui passe l'étape ensuite ne réécrit pas celle de l'entreprise.
-    await tx
-      .update(organizations)
-      .set({ size: step.size })
-      .where(and(eq(organizations.id, ctx.tenantId), isNull(organizations.size)));
+    if (step.website !== null)
+      await tx
+        .update(organizations)
+        .set({ website: step.website })
+        .where(eq(organizations.id, ctx.tenantId));
     return true;
   });
-  if (written) {
-    // Le poste change ce que le point du matin retient : ses points se refont. Il est déjà enregistré : un échec
-    // ne remonte pas.
-    try {
-      await markBriefingsStale(ctx);
-    } catch (error) {
-      logError('briefing.mark_stale_failed', error, { tenantId: ctx.tenantId, userId: ctx.userId });
-    }
-  }
-  return written;
 }
 
 export async function completeMemberStep(ctx: TenantContext, goals: Goal[]): Promise<boolean> {
@@ -134,4 +109,13 @@ export async function isSoleMember(ctx: TenantContext): Promise<boolean> {
     .innerJoin(users, eq(users.id, members.userId))
     .where(and(eq(members.organizationId, ctx.tenantId), isNull(users.deletedAt)));
   return row?.n === 1;
+}
+
+// Le site donné à l'étape 1, pour l'écran de fin ; null s'il n'y en a pas.
+export async function organizationWebsite(ctx: TenantContext): Promise<string | null> {
+  const [row] = await db
+    .select({ website: organizations.website })
+    .from(organizations)
+    .where(eq(organizations.id, ctx.tenantId));
+  return row?.website ?? null;
 }

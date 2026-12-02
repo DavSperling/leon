@@ -11,7 +11,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: t('createWorkspace') };
 }
 
-// Un compte créé par Google, Microsoft ou le SSO n'a pas encore d'espace : l'onboarding le lui fait créer.
+// Un compte créé ici (nom, e-mail, mot de passe), par Google, Microsoft ou le SSO n'a pas encore d'espace :
+// l'onboarding le lui fait créer.
 export default async function SignUpPage() {
   await connection(); // les boutons suivent la configuration du serveur, pas celle du build
   return (

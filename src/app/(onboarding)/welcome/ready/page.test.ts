@@ -3,12 +3,20 @@ import { getTranslations } from 'next-intl/server';
 import type { ReactElement } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DoneStep } from '@/components/verre/onboarding/done-step';
-import { type OnboardingMember, readOnboardingMember } from '@/server/auth/onboarding';
+import {
+  type OnboardingMember,
+  organizationWebsite,
+  readOnboardingMember,
+} from '@/server/auth/onboarding';
 import { getSession, getUserContext } from '@/server/auth/session';
 import DonePage, { generateMetadata } from './page';
 
 vi.mock('@/server/auth/session', () => ({ getSession: vi.fn(), getUserContext: vi.fn() }));
-vi.mock('@/server/auth/onboarding', () => ({ readOnboardingMember: vi.fn() }));
+vi.mock('@/server/auth/onboarding', async (importOriginal) => ({
+  spaceRole: (await importOriginal<typeof import('@/server/auth/onboarding')>()).spaceRole,
+  readOnboardingMember: vi.fn(),
+  organizationWebsite: vi.fn(),
+}));
 vi.mock('@/components/verre/onboarding/done-step', () => ({ DoneStep: vi.fn() }));
 vi.mock('@/server/connectors/catalog', () => ({
   listCatalog: vi.fn(() => [
@@ -75,6 +83,7 @@ beforeEach(() => {
   vi.mocked(getSession).mockResolvedValue({ user: { id: 'u1' } } as never);
   vi.mocked(getUserContext).mockResolvedValue(CTX);
   vi.mocked(readOnboardingMember).mockResolvedValue(member());
+  vi.mocked(organizationWebsite).mockResolvedValue(null);
 });
 
 describe('page de fin de l’onboarding', () => {
@@ -114,8 +123,21 @@ describe('page de fin de l’onboarding', () => {
       expect(redirect).not.toHaveBeenCalled();
       expect(element.type).toBe(DoneStep);
       // Ce que Leon lit pour cette personne : ni l'outil privé d'un collègue, ni sa connexion en erreur, ni le non branché.
-      expect(element.props).toEqual({ reading: [{ id: 'github', label: 'GitHub' }] });
+      expect(element.props).toEqual({
+        reading: [{ id: 'github', label: 'GitHub' }],
+        website: null,
+      });
     }
+  });
+
+  it('le site donné par le propriétaire se dit par son nom ; pas à un membre', async () => {
+    vi.mocked(organizationWebsite).mockResolvedValue('https://exemple.fr/a-propos');
+
+    expect(((await DonePage()) as ReactElement<{ website: string }>).props.website).toBe(
+      'exemple.fr',
+    );
+    vi.mocked(readOnboardingMember).mockResolvedValue(member({ role: 'member' }));
+    expect(((await DonePage()) as ReactElement<{ website: string }>).props.website).toBeNull();
   });
 
   it('le titre de l’onglet vient de onboarding.done', async () => {

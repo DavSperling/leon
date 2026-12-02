@@ -11,6 +11,8 @@ import {
 import { getSession, getUserContext } from '@/server/auth/session';
 import { createOrganizationForUser } from '@/server/auth/sign-up';
 import { resolveTenantContext } from '@/server/auth/tenant-context';
+import { logError } from '@/server/log';
+import { enqueueWebsiteRead } from '@/server/website/queue';
 import { chooseToolsAction, completeAboutStepAction } from './actions';
 
 // sign-up.ts importe auth.ts, qui ouvrirait Better Auth sur la base : inutile ici.
@@ -29,6 +31,8 @@ vi.mock('@/server/auth/onboarding', async (importOriginal) => ({
   isSoleMember: vi.fn(),
 }));
 vi.mock('@/server/auth/tenant-context', () => ({ resolveTenantContext: vi.fn() }));
+vi.mock('@/server/website/queue', () => ({ enqueueWebsiteRead: vi.fn() }));
+vi.mock('@/server/log', () => ({ logError: vi.fn() }));
 vi.mock('next/headers', () => ({ cookies: vi.fn() }));
 vi.mock('next/navigation', () => ({
   redirect: vi.fn((path: string) => {
@@ -59,13 +63,7 @@ const form = (fields: Record<string, string | string[]>) => {
   return data;
 };
 
-const validOwner = {
-  department: 'engineering',
-  job: 'backend',
-  seniority: '5',
-  size: '11-50',
-  goals: ['find', 'briefing'],
-};
+const validOwner = { website: 'exemple.fr' };
 const run = (fields: Record<string, string | string[]>) =>
   completeAboutStepAction({}, form(fields));
 
@@ -83,6 +81,7 @@ beforeEach(() => {
   vi.mocked(completeOwnerStep).mockResolvedValue(true);
   vi.mocked(completeMemberStep).mockResolvedValue(true);
   vi.mocked(isSoleMember).mockResolvedValue(false);
+  vi.mocked(enqueueWebsiteRead).mockResolvedValue();
 });
 
 describe('completeAboutStepAction', () => {
@@ -98,16 +97,56 @@ describe('completeAboutStepAction', () => {
   });
 
   describe('propriétaire', () => {
-    it("enregistre service, poste, niveau, taille et attentes, puis ouvre l'appli", async () => {
+    it("enregistre le site normalisé, le met en lecture, puis ouvre l'appli", async () => {
       await redirectsTo(run(validOwner), '/');
 
-      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, {
-        department: 'engineering',
-        job: 'backend',
-        seniority: 5,
-        size: '11-50',
-        goals: ['find', 'briefing'],
+      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: 'https://exemple.fr' });
+      expect(enqueueWebsiteRead).toHaveBeenCalledWith({
+        tenantId: TENANT_ID,
+        userId: USER_ID,
+        url: 'https://exemple.fr',
       });
+    });
+
+    it('sans site, valide l’étape sans rien mettre en lecture', async () => {
+      await redirectsTo(run({ website: '  ' }), '/');
+
+      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: null });
+      expect(enqueueWebsiteRead).not.toHaveBeenCalled();
+    });
+
+    it('ne demande plus ni service, ni poste, ni niveau, ni taille, ni attentes', async () => {
+      await redirectsTo(run({}), '/');
+
+      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: null });
+    });
+
+    it.each(['http://localhost:3000', 'ftp://exemple.fr', '10.0.0.1', 'intranet', 'a b.fr'])(
+      'refuse un site qui n’est pas un site public (%j)',
+      async (website) => {
+        const state = await run({ website });
+
+        expect(state.errors).toEqual({ website: 'website' });
+        expect(completeOwnerStep).not.toHaveBeenCalled();
+      },
+    );
+
+    it('une mise en file en panne ne retient pas l’onboarding', async () => {
+      vi.mocked(enqueueWebsiteRead).mockRejectedValue(new Error('pg-boss'));
+
+      await redirectsTo(run(validOwner), '/');
+
+      expect(logError).toHaveBeenCalledWith('site.enqueue_failed', expect.any(Error), {
+        tenantId: TENANT_ID,
+      });
+    });
+
+    it("l'étape déjà validée par l'autre clic ne remet pas le site en lecture", async () => {
+      vi.mocked(completeOwnerStep).mockResolvedValue(false);
+
+      await redirectsTo(run(validOwner), '/');
+
+      expect(enqueueWebsiteRead).not.toHaveBeenCalled();
     });
 
     it("seul dans l'espace : l'étape Vos outils suit", async () => {
@@ -117,86 +156,6 @@ describe('completeAboutStepAction', () => {
 
       expect(isSoleMember).toHaveBeenCalledWith(ctx);
       expect(completeOwnerStep).toHaveBeenCalled();
-    });
-
-    it("avec une équipe déjà là : l'appli", async () => {
-      vi.mocked(isSoleMember).mockResolvedValue(false);
-
-      await redirectsTo(run(validOwner), '/');
-
-      expect(isSoleMember).toHaveBeenCalledWith(ctx);
-    });
-
-    it('accepte un poste « other » et aucune attente', async () => {
-      await redirectsTo(run({ ...validOwner, job: 'other', goals: [] }), '/');
-
-      expect(completeOwnerStep).toHaveBeenCalledWith(
-        ctx,
-        expect.objectContaining({ job: 'other', goals: [] }),
-      );
-    });
-
-    it('ne garde qu’une fois une attente répétée', async () => {
-      await redirectsTo(run({ ...validOwner, goals: ['find', 'find', 'team'] }), '/');
-
-      expect(completeOwnerStep).toHaveBeenCalledWith(
-        ctx,
-        expect.objectContaining({ goals: ['find', 'team'] }),
-      );
-    });
-
-    it("refuse un poste qui n'appartient pas au service", async () => {
-      const state = await run({ ...validOwner, department: 'sales', job: 'backend' });
-
-      expect(state.errors).toEqual({ job: 'job' });
-      expect(completeOwnerStep).not.toHaveBeenCalled();
-    });
-
-    it.each(['0', '9', '5.5', 'abc', ''])(
-      'refuse un niveau hors de 1 à 8 (%j)',
-      async (seniority) => {
-        const state = await run({ ...validOwner, seniority });
-
-        expect(state.errors).toEqual({ seniority: 'seniority' });
-        expect(completeOwnerStep).not.toHaveBeenCalled();
-      },
-    );
-
-    it.each(['toString', '__proto__', 'Engineering', ''])(
-      'refuse un service inconnu (%j)',
-      async (department) => {
-        const state = await run({ ...validOwner, department });
-
-        expect(state.errors?.department).toBe('department');
-        expect(completeOwnerStep).not.toHaveBeenCalled();
-      },
-    );
-
-    it('refuse une taille inconnue', async () => {
-      const state = await run({ ...validOwner, size: '12-49' });
-
-      expect(state.errors).toEqual({ size: 'size' });
-      expect(completeOwnerStep).not.toHaveBeenCalled();
-    });
-
-    it('refuse une attente inconnue, sans champ à signaler', async () => {
-      const state = await run({ ...validOwner, goals: ['find', 'world-domination'] });
-
-      expect(state.errors).toEqual({ form: 'form' });
-      expect(completeOwnerStep).not.toHaveBeenCalled();
-    });
-
-    it('signale chaque champ faux à la fois', async () => {
-      const state = await run({
-        department: 'sales',
-        job: 'backend',
-        seniority: '9',
-        size: '3',
-        goals: ['find'],
-      });
-
-      expect(state.errors).toEqual({ job: 'job', seniority: 'seniority', size: 'size' });
-      expect(completeOwnerStep).not.toHaveBeenCalled();
     });
 
     it("avec une équipe, l'étape validée entre-temps ailleurs mène quand même à l'appli", async () => {
@@ -216,34 +175,23 @@ describe('completeAboutStepAction', () => {
 
   describe('autres rôles', () => {
     it.each(['member', 'admin'])(
-      "%s : n'enregistre que les attentes, même si le formulaire envoie un poste, puis l'étape Vos outils",
+      "%s : n'enregistre que les attentes, même si le formulaire envoie un site, puis l'étape Vos outils",
       async (role) => {
         vi.mocked(readOnboardingMember).mockResolvedValue(member({ role }));
 
-        await redirectsTo(
-          run({
-            ...validOwner,
-            department: 'sales',
-            job: 'sdr',
-            seniority: '8',
-            goals: ['meetings'],
-          }),
-          '/welcome/tools',
-        );
+        await redirectsTo(run({ website: 'exemple.fr', goals: ['meetings'] }), '/welcome/tools');
 
         expect(completeMemberStep).toHaveBeenCalledWith(ctx, ['meetings']);
         expect(completeOwnerStep).not.toHaveBeenCalled();
+        expect(enqueueWebsiteRead).not.toHaveBeenCalled();
         expect(isSoleMember).not.toHaveBeenCalled();
       },
     );
 
-    it("ne lit pas les champs du propriétaire : un service inconnu n'empêche pas un membre", async () => {
+    it("ne lit pas le site : un site invalide n'empêche pas un membre", async () => {
       vi.mocked(readOnboardingMember).mockResolvedValue(member({ role: 'member' }));
 
-      await redirectsTo(
-        run({ department: 'toString', job: 'x', seniority: '99', goals: ['team'] }),
-        '/welcome/tools',
-      );
+      await redirectsTo(run({ website: 'localhost', goals: ['team'] }), '/welcome/tools');
 
       expect(completeMemberStep).toHaveBeenCalledWith(ctx, ['team']);
     });
@@ -251,7 +199,7 @@ describe('completeAboutStepAction', () => {
     it('accepte des rôles multiples sans propriétaire (« member,admin »)', async () => {
       vi.mocked(readOnboardingMember).mockResolvedValue(member({ role: 'member,admin' }));
 
-      await redirectsTo(run({ ...validOwner, goals: ['find'] }), '/welcome/tools');
+      await redirectsTo(run({ goals: ['find'] }), '/welcome/tools');
 
       expect(completeMemberStep).toHaveBeenCalledWith(ctx, ['find']);
       expect(completeOwnerStep).not.toHaveBeenCalled();
@@ -316,13 +264,10 @@ describe('completeAboutStepAction', () => {
       expect(createOrganizationForUser).toHaveBeenCalledWith(USER_ID, 'Acme');
       expect(resolveTenantContext).toHaveBeenCalledWith(USER_ID, TENANT_ID);
       expect(readOnboardingMember).toHaveBeenCalledWith(ctx);
-      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, {
-        department: 'engineering',
-        job: 'backend',
-        seniority: 5,
-        size: '11-50',
-        goals: ['find', 'briefing'],
-      });
+      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: 'https://exemple.fr' });
+      expect(enqueueWebsiteRead).toHaveBeenCalledWith(
+        expect.objectContaining({ tenantId: TENANT_ID, url: 'https://exemple.fr' }),
+      );
     });
 
     it("l'espace créé, l'étape Vos outils suit", async () => {
@@ -342,10 +287,7 @@ describe('completeAboutStepAction', () => {
       await redirectsTo(run(newcomer), '/');
 
       expect(resolveTenantContext).not.toHaveBeenCalled();
-      expect(completeOwnerStep).toHaveBeenCalledWith(
-        ctx,
-        expect.objectContaining({ job: 'backend' }),
-      );
+      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: 'https://exemple.fr' });
     });
 
     it('« déjà membre » sans espace retrouvé rend une erreur, sans rien écrire', async () => {
@@ -385,18 +327,27 @@ describe('completeAboutStepAction', () => {
       expect(completeOwnerStep).not.toHaveBeenCalled();
     });
 
-    it('un formulaire du propriétaire invalide ne crée rien non plus', async () => {
-      const state = await run({ ...newcomer, department: 'sales' });
+    it('un site invalide ne crée rien non plus', async () => {
+      const state = await run({ ...newcomer, website: 'http://192.168.1.1' });
 
-      expect(state.errors).toEqual({ job: 'job' });
+      expect(state.errors).toEqual({ website: 'website' });
       expect(createOrganizationForUser).not.toHaveBeenCalled();
     });
 
-    it('signale ensemble le nom et les champs faux', async () => {
-      const state = await run({ ...newcomer, organizationName: ' ', size: 'x' });
+    it('signale ensemble le nom et le site faux', async () => {
+      const state = await run({ ...newcomer, organizationName: ' ', website: 'localhost' });
 
-      expect(state.errors).toEqual({ organizationName: 'company', size: 'size' });
+      expect(state.errors).toEqual({ organizationName: 'company', website: 'website' });
       expect(createOrganizationForUser).not.toHaveBeenCalled();
+    });
+
+    it('le nom seul suffit : le site est facultatif', async () => {
+      vi.mocked(createOrganizationForUser).mockResolvedValue({ ok: true, tenantId: TENANT_ID });
+      vi.mocked(resolveTenantContext).mockResolvedValue(ctx);
+
+      await redirectsTo(run({ organizationName: 'Acme' }), '/');
+
+      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: null });
     });
   });
 });

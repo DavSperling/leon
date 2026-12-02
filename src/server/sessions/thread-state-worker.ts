@@ -8,6 +8,7 @@ import {
   type TurnRole,
 } from '@/capture/turn';
 import { resolveTenantContext, type TenantContext } from '@/server/auth/tenant-context';
+import { enReprise } from '@/server/db/retry';
 import { type Tx, withTenant } from '@/server/db/with-tenant';
 import { env } from '@/server/env';
 import { type Llm, LlmError } from '@/server/llm/llm';
@@ -450,25 +451,28 @@ export async function updateFilState(
     if (condense.sessions.some((id) => nouveaux.includes(id))) {
       const kept = filterFilState(await askModel(llm, condense), condense);
       const { model } = read;
-      const written = await withTenant(ctx, (tx) =>
-        writeModelState(tx, ctx, job.sourceId, n, condense, kept, model),
+      // Seule l'écriture reprend après un interblocage (poser_cle_version, 0108) : jamais l'appel au modèle.
+      const written = await enReprise(['40P01'], () =>
+        withTenant(ctx, (tx) => writeModelState(tx, ctx, job.sourceId, n, condense, kept, model)),
       );
       if (written !== null) return written;
     }
   }
   const list = deterministicState(read.list);
   if (list.texte === '' || version?.texte === list.texte) return 'inchange';
-  const written = await withTenant(ctx, async (tx) =>
-    (await lockFil(tx, ctx, job.sourceId))
-      ? writeVersion(tx, ctx, {
-          sourceId: job.sourceId,
-          attendue: n,
-          texte: list.texte,
-          entrees: list.entrees,
-          ecritPar: 'serveur',
-          motif: 'rangement',
-        })
-      : 'introuvable',
+  const written = await enReprise(['40P01'], () =>
+    withTenant(ctx, async (tx) =>
+      (await lockFil(tx, ctx, job.sourceId))
+        ? writeVersion(tx, ctx, {
+            sourceId: job.sourceId,
+            attendue: n,
+            texte: list.texte,
+            entrees: list.entrees,
+            ecritPar: 'serveur',
+            motif: 'rangement',
+          })
+        : 'introuvable',
+    ),
   );
   if (typeof written === 'object') return 'serveur';
   if (written === 'gardee') return 'inchange';

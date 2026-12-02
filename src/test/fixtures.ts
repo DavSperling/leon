@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import { PROVIDER_IDS, type ProviderId, type ToolKind, type TurnCaptureMode } from '@/capture/turn';
 import { principalsFor, type TenantContext } from '@/server/auth/tenant-context';
 import type { ConnectionStatus } from '@/server/connectors/connections';
@@ -6,6 +7,9 @@ import { encryptSecret } from '@/server/connectors/crypto';
 import { members, organizations, users } from '@/server/db/schema/auth';
 import { connections } from '@/server/db/schema/connections';
 import { sources, turns } from '@/server/db/schema/memory';
+import { partages } from '@/server/db/schema/partage';
+import { withTenant } from '@/server/db/with-tenant';
+import { ouvrirPartage } from '@/server/memory/partages';
 import { adminDb } from './db';
 
 // Fixtures : préfixe « seed » = insertion par le rôle propriétaire, hors RLS.
@@ -106,6 +110,24 @@ export async function seedThread(ctx: TenantContext): Promise<string> {
     .returning({ id: sources.id });
   if (!thread) throw new Error('fil de test non créé');
   return thread.id;
+}
+
+// Ouvre une famille de l'auteur (un dépôt pour le code) à un membre ou à un groupe, comme le bouton « Ouvrir » (0108).
+export async function ouvrir(
+  owner: TenantContext,
+  famille: string,
+  projet: string | null,
+  destinataire: string,
+): Promise<void> {
+  const ouvert = await ouvrirPartage(owner, { famille, projet, destinataire });
+  if (ouvert !== 'ok') throw new Error(`partage de test non ouvert : ${ouvert}`);
+}
+
+// Referme tout ce que l'auteur a ouvert à ce destinataire.
+export async function refermer(owner: TenantContext, destinataire: string): Promise<void> {
+  await withTenant(owner, (tx) =>
+    tx.delete(partages).where(eq(partages.destinataire, destinataire)),
+  );
 }
 
 // Une connexion de test, secret chiffré comme en production (clé de TEST_ENV). Elle n'est pas due

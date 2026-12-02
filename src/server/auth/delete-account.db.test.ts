@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import type { PipedreamConfig } from '@/server/connectors/pipedream';
 import { members, organizations, users } from '@/server/db/schema/auth';
@@ -18,6 +18,7 @@ import { adminDb, adminPool } from '@/test/db';
 import {
   createTestTenant,
   createTestUser,
+  ouvrir,
   seedConnection,
   seedSource,
   seedThread,
@@ -629,6 +630,32 @@ describe('deleteAccount', () => {
         .from(versionsMemoire)
         .where(inArray(versionsMemoire.sourceId, [aliceNote, bobNote])),
     ).toEqual([{ owner: bob.userId }]);
+  });
+
+  // Ses partages (0108), faits et reçus : ses sessions restent, plus personne ne les lit par eux.
+  it('les partages partent avec le compte, qu’il les ait faits ou reçus', async () => {
+    const { people } = await team(['owner', 'member', 'member']);
+    const [carla, alice, bob] = people as [TenantContext, TenantContext, TenantContext];
+    const { sourceId: documentAlice } = await seedSource(alice, { kind: 'document' });
+    await ouvrir(alice, 'documents', null, bob.userId);
+    await ouvrir(carla, 'documents', null, alice.userId);
+    const partagesDAlice = async () =>
+      (
+        await adminPool.query('select 1 from partages where ouvert_par = $1 or destinataire = $1', [
+          alice.userId,
+        ])
+      ).rowCount;
+    const lu = () =>
+      withTenant({ ...bob, partages: true }, (tx) =>
+        tx.execute(sql`select id from sources where id = ${documentAlice}`),
+      );
+    expect(await partagesDAlice()).toBe(2);
+    expect(await lu()).toMatchObject({ rows: [{ id: documentAlice }] });
+
+    await deleteAccount(alice, null, false);
+
+    expect(await partagesDAlice()).toBe(0);
+    expect(await lu()).toMatchObject({ rows: [] });
   });
 
   it("ne laisse jamais l'organisation sans propriétaire", async () => {

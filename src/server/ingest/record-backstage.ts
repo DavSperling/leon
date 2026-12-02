@@ -4,8 +4,10 @@ import { factText, recheckCommand, reduceToolName } from '@/capture/session-fact
 import { stripLeonBlocks } from '@/capture/strip-leon-blocks';
 import { BACKSTAGE_ROLES } from '@/capture/turn';
 import type { TenantContext } from '@/server/auth/tenant-context';
+import { enReprise } from '@/server/db/retry';
 import { withTenant } from '@/server/db/with-tenant';
 import {
+  CAPTURE_REPRISES,
   createIngestRun,
   enqueueIndexing,
   insertNewTurns,
@@ -68,34 +70,36 @@ export async function recordBackstage(
   payload: CoulissesRequest,
   tokenId: string,
 ): Promise<'retire' | 'ecrit'> {
-  const result = await withTenant(ctx, async (tx) => {
-    if (await isWithdrawn(tx, ctx, tokenId, payload)) return 'retire' as const;
-    const sourceId = await upsertSource(
-      tx,
-      ctx,
-      { kind: payload.kind, external_id: payload.external_id },
-      undefined,
-    );
-    const rows = payload.blocs.flatMap((bloc): TurnRow[] => {
-      const text = blocText(bloc);
-      if (text === null) return [];
-      return [
-        {
-          tenantId: ctx.tenantId,
-          sourceId,
-          externalId: `coulisse:${bloc.id}`,
-          role: bloc.role,
-          text,
-          ts: new Date(bloc.ts),
-          captureMode: 'file',
-          injecte: null,
-          acl: [ctx.userId],
-        },
-      ];
-    });
-    const { ids } = await insertNewTurns(tx, rows);
-    return ids.length === 0 ? null : createIngestRun(tx, ctx, sourceId, ids, [ctx.userId]);
-  });
+  const result = await enReprise(CAPTURE_REPRISES, () =>
+    withTenant(ctx, async (tx) => {
+      if (await isWithdrawn(tx, ctx, tokenId, payload)) return 'retire' as const;
+      const sourceId = await upsertSource(
+        tx,
+        ctx,
+        { kind: payload.kind, external_id: payload.external_id },
+        undefined,
+      );
+      const rows = payload.blocs.flatMap((bloc): TurnRow[] => {
+        const text = blocText(bloc);
+        if (text === null) return [];
+        return [
+          {
+            tenantId: ctx.tenantId,
+            sourceId,
+            externalId: `coulisse:${bloc.id}`,
+            role: bloc.role,
+            text,
+            ts: new Date(bloc.ts),
+            captureMode: 'file',
+            injecte: null,
+            acl: [ctx.userId],
+          },
+        ];
+      });
+      const { ids } = await insertNewTurns(tx, rows);
+      return ids.length === 0 ? null : createIngestRun(tx, ctx, sourceId, ids, [ctx.userId]);
+    }),
+  );
   if (result === 'retire') return result;
   if (result !== null) await enqueueIndexing(ctx, result);
   countReceived(payload.blocs);

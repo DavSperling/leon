@@ -3,6 +3,7 @@ import { CAPTURE_KINDS, CODE_SESSION_KINDS, PROVIDER_IDS, repoOf } from '@/captu
 import { resolveTenantContext, type TenantContext } from '@/server/auth/tenant-context';
 import { projectOfSource } from '@/server/briefing/queue';
 import { db } from '@/server/db/client';
+import { enReprise } from '@/server/db/retry';
 import { members } from '@/server/db/schema/auth';
 import { sources, turns } from '@/server/db/schema/memory';
 import { type Tx, withTenant } from '@/server/db/with-tenant';
@@ -389,17 +390,22 @@ export async function linkSource(
   for (const userId of isFil || isSession ? [job.ownerUserId] : await memberIds(job.tenantId)) {
     const ctx = await resolveTenantContext(userId, job.tenantId);
     if (!ctx) continue;
-    const fils = await withTenant(ctx, async (tx) => {
-      const set = new Set<string>();
-      if (!(await lockAuthor(tx, ctx))) return set;
-      if (isFil) await linkFil(tx, ctx, job.sourceId, model, set);
-      else if (isSession) {
-        for (const fil of await findFils(tx, ctx, null, [has('sessions', { id: job.sourceId })])) {
-          await linkFil(tx, ctx, fil.id, model, set);
-        }
-      } else await linkOne(tx, ctx, job.sourceId, model, 1, set);
-      return set;
-    });
+    // Un interblocage (une version qui tient son fil, un tamponnage, 0108) refait la transaction de ce membre.
+    const fils = await enReprise(['40P01'], () =>
+      withTenant(ctx, async (tx) => {
+        const set = new Set<string>();
+        if (!(await lockAuthor(tx, ctx))) return set;
+        if (isFil) await linkFil(tx, ctx, job.sourceId, model, set);
+        else if (isSession) {
+          for (const fil of await findFils(tx, ctx, null, [
+            has('sessions', { id: job.sourceId }),
+          ])) {
+            await linkFil(tx, ctx, fil.id, model, set);
+          }
+        } else await linkOne(tx, ctx, job.sourceId, model, 1, set);
+        return set;
+      }),
+    );
     for (const fil of fils) {
       await queueFilMaj(ctx, fil);
       changed.push(fil);

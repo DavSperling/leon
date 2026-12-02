@@ -180,6 +180,17 @@ describe('ingestTurns', () => {
     expect(again).toMatchObject({ sourceId: fromPaul.sourceId, inserted: 1 });
   });
 
+  it('deux captures simultanées d’une même session réussissent', async () => {
+    const { paul, externalId } = await setup();
+    const results = await Promise.all([
+      ingestTurns(paul, payload(externalId, [newTurn(1)])),
+      ingestTurns(paul, payload(externalId, [newTurn(2)])),
+    ]);
+    expect(results.map((result) => result.inserted)).toEqual([1, 1]);
+    expect(results[0]?.sourceId).toBe(results[1]?.sourceId);
+    expect(await readTurns(paul, results[0]?.sourceId ?? '')).toHaveLength(2);
+  });
+
   it('fixe last_turn_at au plus grand ts, même si un lot arrive dans le désordre', async () => {
     const { paul, externalId } = await setup();
     const latest = newTurn(3, { ts: '2026-10-14T10:00:00+02:00' });

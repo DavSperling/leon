@@ -8,6 +8,7 @@ import { fetchSource } from '@/server/search/context';
 import { searchPassages } from '@/server/search/search';
 import { adminDb } from '@/test/db';
 import { seedSource, seedThread } from '@/test/fixtures';
+import { interbloquer } from '@/test/interblocage';
 import { dropTeams, newTeam, seedIndexed } from '@/test/seed-indexed';
 import {
   latestIn,
@@ -325,6 +326,28 @@ describe('restoreVersion', () => {
       { n: 5, texte: 'Un.', ecritPar: 'humain', motif: 'restauration' },
     ]);
     expect(rows.slice(3).map((row) => row.restaureDe)).toEqual([rows[0]?.id, rows[0]?.id]);
+  });
+
+  // poser_cle_version (0108) verrouille les entrées après le fil : un tamponnage qui tient une entrée et attend le fil
+  // s'interbloque avec la restauration, qui reprend toute sa transaction.
+  it('un interblocage pendant la restauration : elle reprend, une seule version, comptée une fois', async () => {
+    const [alice] = await pair();
+    const thread = await seedThread(alice);
+    const entree = await session(alice);
+    await write(alice, { sourceId: thread, attendue: 0, entrees: [entree] });
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
+
+    expect(
+      await interbloquer(entree, thread, () =>
+        restoreVersion(alice, { sourceId: thread, n: 1, depuis: 1 }),
+      ),
+    ).toEqual({ n: 2 });
+
+    expect((await stored(thread)).map((row) => [row.n, row.motif])).toEqual([
+      [1, 'rangement'],
+      [2, 'restauration'],
+    ]);
+    expect(info.mock.calls.filter((call) => call[1] === 'versions.restauree')).toHaveLength(1);
   });
 
   it('restaurer une version illisible, ou depuis une version dépassée : refus', async () => {

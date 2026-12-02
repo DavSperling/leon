@@ -4,6 +4,7 @@ import { members, organizations, users } from '@/server/db/schema/auth';
 import { connections } from '@/server/db/schema/connections';
 import { invitationLinks } from '@/server/db/schema/invitation-links';
 import { lecons, propositionsMemoire, versionsMemoire } from '@/server/db/schema/memory';
+import { partages } from '@/server/db/schema/partage';
 import { brouillons, lignesFiche, reponsesAgent } from '@/server/db/schema/portrait';
 import { aboutSuggestions, agendas } from '@/server/db/schema/search';
 import { type Tx, withTenant } from '@/server/db/with-tenant';
@@ -220,6 +221,10 @@ export async function deleteAccount(
     await tx.delete(brouillons).where(eq(brouillons.userId, ctx.userId));
     // Ses versions (C12) : ses sources restent, pas ce qui a été écrit d'après elles.
     await tx.delete(versionsMemoire).where(eq(versionsMemoire.ownerUserId, ctx.userId));
+    // Ses partages (0108), faits et reçus : ses sessions restent, plus personne ne les lit par eux. Seul l'auteur
+    // referme : ce qu'on lui a ouvert part par retirer_partages_recus (0108), bornée à lui dans cette organisation.
+    await tx.delete(partages).where(eq(partages.ouvertPar, ctx.userId));
+    await tx.execute(sql`select retirer_partages_recus()`);
     // Ses notes, écrites par ses agents (D38, A12), partent avec elle ; l'app ne supprime pas de source :
     // supprimer_notes_du_compte (0067) le fait, bornée à ses notes dans cette organisation.
     await tx.execute(sql`select supprimer_notes_du_compte()`);

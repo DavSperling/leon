@@ -10,11 +10,12 @@ import {
 } from '@/capture/session-facts';
 import type { CodeSessionKind } from '@/capture/turn';
 import type { TenantContext } from '@/server/auth/tenant-context';
+import { enReprise } from '@/server/db/retry';
 import { apiTokens } from '@/server/db/schema/api-tokens';
 import { organizations } from '@/server/db/schema/auth';
 import { sources } from '@/server/db/schema/memory';
 import { type Tx, withTenant } from '@/server/db/with-tenant';
-import { recordProject, upsertSource } from './ingest-turns';
+import { CAPTURE_REPRISES, recordProject, upsertSource } from './ingest-turns';
 
 // Un chemin absolu (Unix ou Windows) ou une URL (`schéma:`, qui couvre aussi la lettre de lecteur `C:`) sort du dépôt.
 // Un caractère de contrôle (saut de ligne compris) ou invisible est refusé partout : l'affichage l'efface (oneLine), et
@@ -116,35 +117,37 @@ export async function recordFacts(
   tokenId: string,
 ): Promise<{ sourceId: string; resume: boolean }> {
   const faits = cleanFacts(payload.faits);
-  return withTenant(ctx, async (tx) => {
-    const usages = (await isWithdrawn(tx, ctx, tokenId, payload)) ? [] : (payload.usages ?? []);
-    const sourceId = await upsertSource(
-      tx,
-      ctx,
-      { kind: payload.kind, external_id: payload.external_id },
-      undefined,
-    );
-    await recordProject(tx, sourceId, payload.project);
-    const externe = sql`(${faits.externe}::boolean or coalesce(${sources.metadata} #> '{faits,externe}' = 'true'::jsonb, false))`;
-    const fin = sql`(${payload.fin}::boolean or coalesce(${sources.metadata} -> 'fin' = 'true'::jsonb, false))`;
-    const finLe = payload.fin ? sql`jsonb_build_object('fin_le', now())` : sql`'{}'::jsonb`;
-    const [updated] = await tx
-      .update(sources)
-      .set({
-        metadata: sql`${sources.metadata} || jsonb_build_object(
-          'faits', ${JSON.stringify(faits)}::jsonb || jsonb_build_object('externe', ${externe}),
-          'branche', ${faits.branche}::text,
-          'accord', ${payload.accord}::int,
-          'usages', ${JSON.stringify(usages)}::jsonb,
-          'fin', ${fin},
-          'faits_le', now()) || ${finLe}`,
-      })
-      .where(eq(sources.id, sourceId))
-      .returning({
-        resume: sql<boolean>`coalesce(${sources.metadata} -> 'usages' @> '["resume"]'::jsonb, false)`,
-      });
-    return { sourceId, resume: updated?.resume === true };
-  });
+  return enReprise(CAPTURE_REPRISES, () =>
+    withTenant(ctx, async (tx) => {
+      const usages = (await isWithdrawn(tx, ctx, tokenId, payload)) ? [] : (payload.usages ?? []);
+      const sourceId = await upsertSource(
+        tx,
+        ctx,
+        { kind: payload.kind, external_id: payload.external_id },
+        undefined,
+      );
+      await recordProject(tx, sourceId, payload.project);
+      const externe = sql`(${faits.externe}::boolean or coalesce(${sources.metadata} #> '{faits,externe}' = 'true'::jsonb, false))`;
+      const fin = sql`(${payload.fin}::boolean or coalesce(${sources.metadata} -> 'fin' = 'true'::jsonb, false))`;
+      const finLe = payload.fin ? sql`jsonb_build_object('fin_le', now())` : sql`'{}'::jsonb`;
+      const [updated] = await tx
+        .update(sources)
+        .set({
+          metadata: sql`${sources.metadata} || jsonb_build_object(
+            'faits', ${JSON.stringify(faits)}::jsonb || jsonb_build_object('externe', ${externe}),
+            'branche', ${faits.branche}::text,
+            'accord', ${payload.accord}::int,
+            'usages', ${JSON.stringify(usages)}::jsonb,
+            'fin', ${fin},
+            'faits_le', now()) || ${finLe}`,
+        })
+        .where(eq(sources.id, sourceId))
+        .returning({
+          resume: sql<boolean>`coalesce(${sources.metadata} -> 'usages' @> '["resume"]'::jsonb, false)`,
+        });
+      return { sourceId, resume: updated?.resume === true };
+    }),
+  );
 }
 
 // Le retrait de l'accord d'un outil (T43, amendé le 06/11) : les usages de toutes les sessions de cet outil dont le
@@ -160,22 +163,24 @@ export async function withdrawUsages(
   tokenId: string,
   { outil, retire_le }: RetraitRequest,
 ): Promise<void> {
-  await withTenant(ctx, async (tx) => {
-    await tx
-      .update(apiTokens)
-      .set({
-        retraits: sql`${apiTokens.retraits} || jsonb_build_object(${outil}::text,
-          greatest(${retire_le}::timestamptz, (${apiTokens.retraits} ->> ${outil})::timestamptz))`,
-      })
-      .where(
-        and(
-          eq(apiTokens.id, tokenId),
-          eq(apiTokens.tenantId, ctx.tenantId),
-          eq(apiTokens.userId, ctx.userId),
-        ),
-      );
-    await tx.execute(sql`update sources s set metadata = s.metadata || '{"usages": []}'::jsonb
-      where s.tenant_id = ${ctx.tenantId} and s.owner_user_id = ${ctx.userId} and s.kind = ${outil}
-        and s.metadata->'usages' <> '[]'::jsonb`);
-  });
+  await enReprise(['40P01'], () =>
+    withTenant(ctx, async (tx) => {
+      await tx
+        .update(apiTokens)
+        .set({
+          retraits: sql`${apiTokens.retraits} || jsonb_build_object(${outil}::text,
+            greatest(${retire_le}::timestamptz, (${apiTokens.retraits} ->> ${outil})::timestamptz))`,
+        })
+        .where(
+          and(
+            eq(apiTokens.id, tokenId),
+            eq(apiTokens.tenantId, ctx.tenantId),
+            eq(apiTokens.userId, ctx.userId),
+          ),
+        );
+      await tx.execute(sql`update sources s set metadata = s.metadata || '{"usages": []}'::jsonb
+        where s.tenant_id = ${ctx.tenantId} and s.owner_user_id = ${ctx.userId} and s.kind = ${outil}
+          and s.metadata->'usages' <> '[]'::jsonb`);
+    }),
+  );
 }

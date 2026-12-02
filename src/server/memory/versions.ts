@@ -2,6 +2,7 @@ import { and, eq, inArray, sql } from 'drizzle-orm';
 import { factText } from '@/capture/session-facts';
 import { CODE_SESSION_KINDS } from '@/capture/turn';
 import type { TenantContext } from '@/server/auth/tenant-context';
+import { enReprise } from '@/server/db/retry';
 import { organizations, users } from '@/server/db/schema/auth';
 import { lecons, sources, versionsMemoire } from '@/server/db/schema/memory';
 import { type Tx, withTenant } from '@/server/db/with-tenant';
@@ -335,20 +336,23 @@ export async function restoreVersion(
 ): Promise<WriteResult | 'illisible'> {
   const cible = cibleOf(input);
   if (cible === null) return 'illisible';
-  return withTenant(ctx, async (tx) => {
-    const chosen = await readable(tx, ctx, cible, input.n);
-    if (!chosen) return 'illisible';
-    const written = await writeVersion(tx, ctx, {
-      sourceId: input.sourceId,
-      leconId: input.leconId,
-      attendue: input.depuis,
-      texte: chosen.texte,
-      entrees: chosen.entrees,
-      ecritPar: 'humain',
-      motif: 'restauration',
-      restaureDe: chosen.restaureDe ?? chosen.id,
-    });
-    if (typeof written === 'object') count('restauree');
-    return written;
-  });
+  // Un interblocage avec un tamponnage (poser_cle_version, 0108) refait toute la transaction.
+  const written = await enReprise(['40P01'], () =>
+    withTenant(ctx, async (tx) => {
+      const chosen = await readable(tx, ctx, cible, input.n);
+      if (!chosen) return 'illisible';
+      return writeVersion(tx, ctx, {
+        sourceId: input.sourceId,
+        leconId: input.leconId,
+        attendue: input.depuis,
+        texte: chosen.texte,
+        entrees: chosen.entrees,
+        ecritPar: 'humain',
+        motif: 'restauration',
+        restaureDe: chosen.restaureDe ?? chosen.id,
+      });
+    }),
+  );
+  if (typeof written === 'object') count('restauree');
+  return written;
 }

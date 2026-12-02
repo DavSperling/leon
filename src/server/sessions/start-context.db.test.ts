@@ -9,7 +9,7 @@ import { connections, depotsEquipe } from '@/server/db/schema/connections';
 import { lecons, readLog, sources, turns, versionsMemoire } from '@/server/db/schema/memory';
 import { retireLesson, writeLesson } from '@/server/memory/lessons';
 import { adminDb } from '@/test/db';
-import { createTestTenant, seedConnection, seedSource } from '@/test/fixtures';
+import { createTestTenant, ouvrir, seedConnection, seedSource } from '@/test/fixtures';
 import { renderContext } from './render-context';
 import { readStartContext } from './start-context';
 
@@ -916,5 +916,23 @@ describe('readStartContext : un fil clos (T61)', () => {
     const vide = await summary(paul, 'paul/autre');
     expect(vide.fils).toEqual([]);
     expect(vide.sessions).toHaveLength(1);
+  });
+
+  it('avec le drapeau partages : mes fils, puis ceux qu’on m’a ouverts ; sans fil à moi, mes sessions restent', async () => {
+    const { paul, marie } = await setup();
+    const sien = await fil(paul, 'paul/fil');
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+    await seedSession(marie);
+    const seule = await summary({ ...marie, partages: true }, 'marie/fil');
+    expect(seule.fils.map((f) => [f.id, f.auteur ?? null])).toEqual([[sien, 'Paul']]);
+    expect(seule.sessions).toHaveLength(1);
+    const mien = await fil(marie, 'marie/fil');
+    const deux = await summary({ ...marie, partages: true }, 'marie/fil');
+    expect(deux.fils.map((f) => [f.id, f.auteur ?? null])).toEqual([
+      [mien, null],
+      [sien, 'Paul'],
+    ]);
+    expect(deux.sessions).toEqual([]);
+    expect((await summary(marie, 'marie/fil')).fils.map((f) => f.id)).toEqual([mien]);
   });
 });

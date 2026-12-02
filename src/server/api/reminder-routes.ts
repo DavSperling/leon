@@ -24,7 +24,8 @@ export const reminderRoutes = new Hono<ApiEnv>().post(
   async (c) => {
     const parsed = RappelRequestSchema.safeParse(await c.req.json().catch(() => undefined));
     if (!parsed.success) return c.json({ error: 'Invalid request' }, 400);
-    const texte = await reminderText(c.var.ctx, parsed.data);
+    // Une lecture pour le porteur : les fils qu'on lui a ouverts comptent aussi (0108).
+    const texte = await reminderText({ ...c.var.ctx, partages: true }, parsed.data);
     return c.json({ texte } satisfies RappelResponse);
   },
 );

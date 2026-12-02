@@ -8,12 +8,13 @@ import { NORMALIZED, normalize } from '@/server/search/query-terms';
 import { filLine } from './render-context';
 import { DEFAULT_BRANCHES } from './start-context';
 import { readFilKeys } from './thread-read';
-import { FIL, has } from './threads';
+import { FIL, has, mienOuOuvert } from './threads';
 
 // Le rappel à chaque message (T48 ; D25, D26, C8 du plan de la mémoire à disposition) : une ligne de clés, balisée, qui
 // cite un ou deux fils de l'auteur sur ce projet que le message touche et qui n'ont pas encore été rappelés dans la
 // session ; sinon un texte vide. Sans modèle ni vecteur, sous les droits du porteur (withTenant), le filtre
-// owner_user_id en plus de la sécurité par ligne (la politique equipe_lit de 0057 ouvre les fils aux managers).
+// mienOuOuvert en plus de la sécurité par ligne (la politique equipe_lit de 0057 ouvre les fils aux managers) : ses
+// fils, et ceux qu'on lui a ouverts (0108), avec le drapeau `partages` de la route.
 //
 // - Sans l'usage `rappel` : vide, avant toute requête.
 // - Le message, masqué de nouveau, est réduit à ses mots utiles (sans les mots outils de query-terms.ts, 24 au plus),
@@ -93,7 +94,7 @@ export async function reminderText(ctx: TenantContext, input: RappelRequest): Pr
           (select string_agg(e->>'mots', ' ') from jsonb_path_query(s.metadata, '$.mots_cles[*]') e
             join sources v on v.id = case when e->>'id' ~* ${UUID_RE} then (e->>'id')::uuid end) as liees
         from sources s
-        where s.tenant_id = ${ctx.tenantId} and s.owner_user_id = ${ctx.userId} and s.kind = ${FIL}
+        where s.tenant_id = ${ctx.tenantId} and ${mienOuOuvert('s', ctx)} and s.kind = ${FIL}
           and s.metadata->>'project' = ${input.projet} and s.metadata->>'absorbe_par' is null
           -- Un fil clos (T61) n'est cité que pour une session sur sa branche, comme dans readFilKeys.
           and (s.metadata->>'clos_le' is null${branche === null ? sql`` : sql` or ${has('branches', branche)}`})

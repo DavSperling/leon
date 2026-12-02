@@ -38,7 +38,11 @@ export const contextRoutes = new Hono<ApiEnv>().post(
     const { ctx } = c.var;
     // Deux transactions indépendantes, en parallèle : le point du matin ouvre la sienne.
     const [{ sessions, equipe, fils, lecons, recentes }, briefing] = await Promise.all([
-      readStartContext(ctx, { projet, branche, session, lecture: usages?.includes('lecture') }),
+      // Ce qu'on a ouvert au porteur (0108) : le sommaire seulement, pas le point du matin ni le rangement.
+      readStartContext(
+        { ...ctx, partages: true },
+        { projet, branche, session, lecture: usages?.includes('lecture') },
+      ),
       // Le point injecté est une lecture, notée avec la session (D35), en `cli` : l'outil n'arrive qu'avec `noter`.
       briefingResponse(ctx, projet, {
         modelReady: getLlm(env) !== null,

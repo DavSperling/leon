@@ -9,7 +9,7 @@ import * as registryModule from '@/server/embeddings/registry';
 import { purgeCited, usefulWords } from '@/server/sessions/reminder';
 import { apiRequest } from '@/test/api-request';
 import { adminDb, adminPool } from '@/test/db';
-import { seedThread } from '@/test/fixtures';
+import { ouvrir, refermer, seedThread } from '@/test/fixtures';
 import { dropTeams, newTeam } from '@/test/seed-indexed';
 
 // La route du rappel (T48 ; C8, D26 du plan de la mémoire à disposition) : le jeton, le corps strict de 16 Kio, l'usage
@@ -296,6 +296,21 @@ describe('POST /api/v1/rappel', () => {
     expect(await texte(await post(paul.token))).toBe('');
     const { rows } = await adminPool.query('select 1 from rappels_cites where fil_id = $1', [id]);
     expect(rows).toEqual([]);
+  });
+
+  it('un fil qu’on m’a ouvert est cité, avec son auteur ; refermé, plus rien', async () => {
+    const [paul, marie] = await team();
+    const id = await fil(paul, { branches: ['paul/purge-rappels'] });
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+    const ligne = await texte(await post(marie.token, { message: 'Reprends paul/purge-rappels' }));
+    expect(ligne).toContain(id);
+    expect(ligne).toContain('ouvert par Paul');
+    await refermer(paul, marie.userId);
+    expect(
+      await texte(
+        await post(marie.token, { message: 'Reprends paul/purge-rappels', session: 'session-2' }),
+      ),
+    ).toBe('');
   });
 
   it('un fil absorbé n’est jamais cité', async () => {

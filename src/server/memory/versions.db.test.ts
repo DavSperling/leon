@@ -8,7 +8,7 @@ import { fetchSource } from '@/server/search/context';
 import { searchPassages } from '@/server/search/search';
 import { adminDb } from '@/test/db';
 import { seedSource, seedThread } from '@/test/fixtures';
-import { interbloquer } from '@/test/interblocage';
+import { interbloquer, ligne } from '@/test/interblocage';
 import { dropTeams, newTeam, seedIndexed } from '@/test/seed-indexed';
 import {
   latestIn,
@@ -338,8 +338,10 @@ describe('restoreVersion', () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {});
 
     expect(
-      await interbloquer(entree, thread, () =>
-        restoreVersion(alice, { sourceId: thread, n: 1, depuis: 1 }),
+      await interbloquer(
+        ligne('sources', entree, 'for no key update'),
+        ligne('sources', thread),
+        () => restoreVersion(alice, { sourceId: thread, n: 1, depuis: 1 }),
       ),
     ).toEqual({ n: 2 });
 
@@ -348,6 +350,11 @@ describe('restoreVersion', () => {
       [2, 'restauration'],
     ]);
     expect(info.mock.calls.filter((call) => call[1] === 'versions.restauree')).toHaveLength(1);
+    expect(info).toHaveBeenCalledWith('[leon]', 'reprise', {
+      label: 'versions.restauration',
+      code: '40P01',
+      essai: 1,
+    });
   });
 
   it('restaurer une version illisible, ou depuis une version dépassée : refus', async () => {

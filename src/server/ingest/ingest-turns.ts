@@ -177,19 +177,22 @@ export async function ingestTurns(
       ? undefined
       : maskSecrets(payload.source.title.replaceAll('\u0000', ''));
   // Idempotente : relancée après un interblocage (une ouverture qui tamponne, 0108), elle ne double rien.
-  const { sourceId, newTurnIds, ingestRunId } = await enReprise(CAPTURE_REPRISES, () =>
-    withTenant(ctx, async (tx) => {
-      const sourceId = await upsertSource(tx, ctx, payload.source, title);
-      const { ids, lastTs } = await insertNewTurns(
-        tx,
-        captureRows(ctx, payload.source, sourceId, payload.turns),
-      );
-      await updateSource(tx, sourceId, title, lastTs);
-      await recordProject(tx, sourceId, payload.source.project);
-      if (ids.length === 0) return { sourceId, newTurnIds: ids, ingestRunId: null };
-      const ingestRunId = await createIngestRun(tx, ctx, sourceId, ids, [ctx.userId]);
-      return { sourceId, newTurnIds: ids, ingestRunId };
-    }),
+  const { sourceId, newTurnIds, ingestRunId } = await enReprise(
+    'ingest.tours',
+    CAPTURE_REPRISES,
+    () =>
+      withTenant(ctx, async (tx) => {
+        const sourceId = await upsertSource(tx, ctx, payload.source, title);
+        const { ids, lastTs } = await insertNewTurns(
+          tx,
+          captureRows(ctx, payload.source, sourceId, payload.turns),
+        );
+        await updateSource(tx, sourceId, title, lastTs);
+        await recordProject(tx, sourceId, payload.source.project);
+        if (ids.length === 0) return { sourceId, newTurnIds: ids, ingestRunId: null };
+        const ingestRunId = await createIngestRun(tx, ctx, sourceId, ids, [ctx.userId]);
+        return { sourceId, newTurnIds: ids, ingestRunId };
+      }),
   );
   if (ingestRunId !== null) await enqueueIndexing(ctx, ingestRunId);
   return {

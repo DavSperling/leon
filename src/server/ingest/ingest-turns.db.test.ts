@@ -9,6 +9,7 @@ import { enqueuePipelineStep } from '@/server/pipeline/queue';
 import { fetchSource } from '@/server/search/context';
 import { adminPool } from '@/test/db';
 import { createTestTenant } from '@/test/fixtures';
+import { interbloquer, ligne, verrouPartage } from '@/test/interblocage';
 import { ingestTurns } from './ingest-turns';
 
 vi.mock('@/server/pipeline/queue');
@@ -189,6 +190,43 @@ describe('ingestTurns', () => {
     expect(results.map((result) => result.inserted)).toEqual([1, 1]);
     expect(results[0]?.sourceId).toBe(results[1]?.sourceId);
     expect(await readTurns(paul, results[0]?.sourceId ?? '')).toHaveLength(2);
+  });
+
+  // Une ouverture qui crée sa clé tient le verrou consultatif du partage de l'auteur ; la capture a verrouillé sa source
+  // (le tour, poser_cle_tour) et attend ce verrou pour changer de dépôt (cle_attendue) ; l'ouverture demande ensuite la
+  // source. La capture, qui attendait la première, est annulée (40P01) et se refait entière.
+  it('un interblocage pendant une capture : elle se refait, un tour, un run, une mise en file', async () => {
+    const { paul, externalId } = await setup();
+    const code = (n: number, project: string) =>
+      payload(externalId, [newTurn(n, { capture_mode: 'file' })], { kind: 'claude_code', project });
+    const first = await ingestTurns(paul, code(1, 'github.com/acme/leon'));
+    vi.mocked(enqueuePipelineStep).mockReset();
+    const info = vi.spyOn(console, 'info');
+
+    const result = await interbloquer(verrouPartage(paul), ligne('sources', first.sourceId), () =>
+      ingestTurns(paul, code(2, 'github.com/acme/autre')),
+    );
+
+    expect(result).toMatchObject({ sourceId: first.sourceId, inserted: 1, skipped: 0 });
+    expect(await readTurns(paul, first.sourceId)).toHaveLength(2);
+    expect((await readRuns(paul, first.sourceId)).map((run) => run.id)).toEqual(
+      expect.arrayContaining([first.ingestRunId, result.ingestRunId]),
+    );
+    expect(await readRuns(paul, first.sourceId)).toHaveLength(2);
+    expect(enqueuePipelineStep).toHaveBeenCalledExactlyOnceWith('index', {
+      ingestRunId: result.ingestRunId,
+      tenantId: paul.tenantId,
+      userId: paul.userId,
+    });
+    expect((await readSource(paul, first.sourceId))[0]?.metadata).toMatchObject({
+      project: 'github.com/acme/autre',
+    });
+    expect(info).toHaveBeenCalledWith('[leon]', 'reprise', {
+      label: 'ingest.tours',
+      code: '40P01',
+      essai: 1,
+    });
+    info.mockRestore();
   });
 
   it('fixe last_turn_at au plus grand ts, même si un lot arrive dans le désordre', async () => {

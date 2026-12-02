@@ -13,7 +13,7 @@ import { type Llm, LlmError } from '@/server/llm/llm';
 import { readLatest } from '@/server/memory/versions';
 import { adminDb } from '@/test/db';
 import { seedThread } from '@/test/fixtures';
-import { interbloquer } from '@/test/interblocage';
+import { interbloquer, ligne } from '@/test/interblocage';
 import { dropTeams, newTeam } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
 import { FIL_MAJ_QUEUE, type ThreadJob } from './threads-queue';
@@ -541,25 +541,46 @@ describe('updateFilState', () => {
 
   // poser_cle_version (0108) verrouille les entrées après le fil : un tamponnage qui tient une entrée et attend le fil
   // s'interbloque avec l'écriture. Seule la transaction d'écriture reprend, jamais l'appel au modèle.
-  it.each([
-    ['du modèle', true, 'modele'],
-    ['du serveur', false, 'serveur'],
-  ] as const)(
-    'un interblocage pendant l’écriture de l’état %s : elle reprend, une seule version, un seul appel',
-    async (_, avecModele, attendu) => {
-      const { paul } = await team();
-      const one = await codeSession(paul);
-      const filId = await fil(paul, [one.id]);
-      const llm = avecModele ? answer(etat(one.id)) : null;
+  const interbloquerEtat = (paul: TenantContext, entree: string, filId: string, llm: Llm | null) =>
+    interbloquer(ligne('sources', entree, 'for no key update'), ligne('sources', filId), () =>
+      updateFilState(job(paul, filId), { llm }),
+    );
 
-      expect(
-        await interbloquer(one.id, filId, () => updateFilState(job(paul, filId), { llm })),
-      ).toBe(attendu);
+  it('un interblocage pendant l’écriture de l’état du modèle : elle reprend, une version, un seul appel au modèle', async () => {
+    const { paul } = await team();
+    const one = await codeSession(paul);
+    const filId = await fil(paul, [one.id]);
+    const llm = answer(etat(one.id));
+    const info = vi.spyOn(console, 'info');
 
-      expect((await versions(filId)).map((row) => row.n)).toEqual([1]);
-      expect(llm?.calls.length ?? 1).toBe(1);
-    },
-  );
+    expect(await interbloquerEtat(paul, one.id, filId, llm)).toBe('modele');
+
+    expect((await versions(filId)).map((row) => [row.n, row.ecritPar])).toEqual([[1, 'modele']]);
+    expect(llm.calls).toHaveLength(1);
+    expect(info).toHaveBeenCalledWith('[leon]', 'reprise', {
+      label: 'fil_etat.modele',
+      code: '40P01',
+      essai: 1,
+    });
+    info.mockRestore();
+  });
+
+  it('un interblocage pendant l’écriture de l’état du serveur : elle reprend, une seule version', async () => {
+    const { paul } = await team();
+    const one = await codeSession(paul);
+    const filId = await fil(paul, [one.id]);
+    const info = vi.spyOn(console, 'info');
+
+    expect(await interbloquerEtat(paul, one.id, filId, null)).toBe('serveur');
+
+    expect((await versions(filId)).map((row) => [row.n, row.ecritPar])).toEqual([[1, 'serveur']]);
+    expect(info).toHaveBeenCalledWith('[leon]', 'reprise', {
+      label: 'fil_etat.serveur',
+      code: '40P01',
+      essai: 1,
+    });
+    info.mockRestore();
+  });
 
   it('dix sources liées de plus après un état du modèle : zéro appel, l’état du modèle gardé', async () => {
     const { paul } = await team();

@@ -70,7 +70,7 @@ export async function recordBackstage(
   payload: CoulissesRequest,
   tokenId: string,
 ): Promise<'retire' | 'ecrit'> {
-  const result = await enReprise(CAPTURE_REPRISES, () =>
+  const result = await enReprise('ingest.coulisses', CAPTURE_REPRISES, () =>
     withTenant(ctx, async (tx) => {
       if (await isWithdrawn(tx, ctx, tokenId, payload)) return 'retire' as const;
       const sourceId = await upsertSource(

@@ -18,6 +18,7 @@ import { indexIngestRun } from '@/server/search/index-run';
 import { searchPassages } from '@/server/search/search';
 import { adminDb, adminPool } from '@/test/db';
 import { seedConnection } from '@/test/fixtures';
+import { interbloquer, ligne, verrouFils } from '@/test/interblocage';
 import { dropTeams, newTeam } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
 import type { ThreadJob } from './threads-queue';
@@ -276,6 +277,30 @@ describe('linkSource, par clé exacte', () => {
     expect(await link(paul, pull)).toEqual([]);
     expect(await link(paul, ticket)).toEqual([]);
     expect(mocks.enqueueFilMaj).toHaveBeenCalledTimes(1);
+  });
+
+  // Un rangement tient le verrou de l'auteur (lockAuthor) et attend le fil, qu'un autre tient : la liaison de ce membre,
+  // qui tient déjà le verrou de l'auteur et attendait le fil, est annulée (40P01) et refait sa transaction.
+  it('un interblocage pendant la liaison : la transaction du membre se refait, le fil n’est mis en file qu’une fois', async () => {
+    const { paul } = await team();
+    await filed(paul);
+    const pull = await pr(paul, 150, 'paul/fils', 'Ranger les fils');
+    const { id } = await onlyFil(paul);
+    mocks.enqueueFilMaj.mockClear();
+    const info = vi.spyOn(console, 'info');
+
+    expect(
+      await interbloquer(ligne('sources', id), verrouFils(paul), () => link(paul, pull)),
+    ).toEqual([id]);
+
+    expect((await onlyFil(paul)).metadata.liees).toEqual([{ id: pull, cle: 'branche' }]);
+    expect(mocks.enqueueFilMaj.mock.calls).toEqual([[jobOf(paul, id)]]);
+    expect(info).toHaveBeenCalledWith('[leon]', 'reprise', {
+      label: 'thread_links.liaison',
+      code: '40P01',
+      essai: 1,
+    });
+    info.mockRestore();
   });
 
   it('une PR et un ticket relevés avant la session rejoignent le fil quand la session est rangée', async () => {

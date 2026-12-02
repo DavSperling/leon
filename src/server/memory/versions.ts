@@ -337,7 +337,7 @@ export async function restoreVersion(
   const cible = cibleOf(input);
   if (cible === null) return 'illisible';
   // Un interblocage avec un tamponnage (poser_cle_version, 0108) refait toute la transaction.
-  const written = await enReprise(['40P01'], () =>
+  const written = await enReprise('versions.restauration', ['40P01'], () =>
     withTenant(ctx, async (tx) => {
       const chosen = await readable(tx, ctx, cible, input.n);
       if (!chosen) return 'illisible';

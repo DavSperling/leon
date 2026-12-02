@@ -64,7 +64,8 @@ export async function listPartages(ctx: TenantContext): Promise<PartageRow[]> {
 
 // En trois transactions courtes (0108) : la clé, créée sous le verrou exclusif du partage de l'auteur ; le tamponnage
 // de ses sources par lots jusqu'à 0, relancé à chaque « Ouvrir » (un passage interrompu se répare) ; le partage, en
-// dernier, quand tout porte la clé. Ouvrir deux fois ne double rien.
+// dernier, quand tout porte la clé. Ouvrir deux fois ne double rien, même en même temps : 0 dit qu'il ne reste aucune
+// source sans la clé (tamponner_cle, 0108).
 export async function ouvrirPartage(
   ctx: TenantContext,
   input: { famille: string; projet: string | null; destinataire: string },
@@ -73,17 +74,20 @@ export async function ouvrirPartage(
   if (!parsed.success) return 'invalide';
   const { famille, projet, destinataire } = parsed.data;
   try {
-    const cle = await enReprise(REPRISES, () =>
+    const cle = await enReprise('partage.cle', REPRISES, () =>
       withTenant(ctx, async (tx) => {
         const { rows } = await tx.execute<{ cle: string }>(
           sql`select creer_cle_partage(${famille}, ${projet}::text, ${destinataire}::uuid) as cle`,
         );
-        return rows[0]?.cle ?? '';
+        const cle = rows[0]?.cle;
+        // creer_cle_partage rend toujours la clé, créée ou trouvée : sans elle, rien ne se tamponne ni ne s'ouvre.
+        if (!cle) throw new Error('clé de partage absente après creer_cle_partage');
+        return cle;
       }),
     );
     let tamponnees: number;
     do {
-      tamponnees = await enReprise(REPRISES, () =>
+      tamponnees = await enReprise('partage.tampon', REPRISES, () =>
         withTenant(ctx, async (tx) => {
           const { rows } = await tx.execute<{ n: number }>(
             sql`select tamponner_cle(${cle}::uuid, ${TAMPON_LOT}) as n`,

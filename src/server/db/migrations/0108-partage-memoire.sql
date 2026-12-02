@@ -411,7 +411,9 @@ grant execute on function creer_cle_partage(text, text, uuid) to leon_app;
 -- Ouvrir, 2/3 : pose la clé sur `p_lot` sources de l'auteur de cette famille qui ne l'ont pas encore, verrouillées dans
 -- l'ordre des id comme lockSources, sans verrou consultatif (app.tamponnage, le temps de la mise à jour) ; leurs tours,
 -- passages et versions suivent (suivre_cle_source). Rend le nombre de sources tamponnées : ouvrirPartage relance
--- jusqu'à 0, à chaque « Ouvrir », même quand la clé existait déjà (un passage interrompu se répare).
+-- jusqu'à 0, à chaque « Ouvrir », même quand la clé existait déjà (un passage interrompu se répare). 0 veut dire qu'il
+-- n'en reste aucune, même pendant un autre « Ouvrir » de la même clé : le LIMIT compte les sources verrouillées (Limit
+-- au-dessus de LockRows) ; une source attendue puis trouvée tamponnée est sautée, et la suivante prise.
 create function tamponner_cle(p_cle uuid, p_lot integer) returns integer
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
@@ -441,10 +443,14 @@ $$;
 revoke all on function tamponner_cle(uuid, integer) from public;
 grant execute on function tamponner_cle(uuid, integer) to leon_app;
 
--- Ouvrir, 3/3, en dernier : rien n'est lisible avant que tout soit tamponné. Ouvrir deux fois ne double rien.
+-- Ouvrir, 3/3, en dernier : rien n'est lisible avant que tout soit tamponné. Ouvrir deux fois ne double rien. Le
+-- compte du destinataire est verrouillé (for share) avant d'être validé : une suppression de ce compte (deleteAccount
+-- pose deleted_at, puis retirer_partages_recus) attend ce partage et l'emporte, ou est déjà validée et le refuse. Un
+-- groupe n'a pas de ligne `user` : rien à verrouiller.
 create function donner_partage(p_cle uuid, p_destinataire uuid) returns void
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 begin
+  perform 1 from "user" where id = p_destinataire for share;
   if not destinataire_valide(p_destinataire) or not exists (
        select 1 from cles_partage where id = p_cle and tenant_id = app_tenant() and owner_user_id = app_user()) then
     raise exception 'partage refusé' using errcode = 'insufficient_privilege';

@@ -1,33 +1,64 @@
+import type { TenantContext } from '@/server/auth/tenant-context';
 import { adminPool } from './db';
 
-// L'interblocage de poser_cle_version (0108) : une écriture de version tient déjà son fil (lockTarget) quand elle
-// verrouille ses entrées ; un tamponnage tient une entrée et attend le fil. Ici, un client du propriétaire tient
-// `entree`, attend que `ecrire` bute sur elle, puis demande `fil`. L'écriture attendait la première : c'est elle que
-// Postgres annule (40P01), au bout de deadlock_timeout. Le client valide ensuite ; rend ce que rend `ecrire`.
+// Un verrou qu'un client du propriétaire prend : la requête et ses valeurs.
+export type Verrou = readonly [texte: string, valeurs: readonly unknown[]];
+
+// Une ligne, verrouillée dans ce mode.
+export const ligne = (
+  table: 'sources' | 'api_tokens',
+  id: string,
+  mode: 'for update' | 'for no key update' = 'for update',
+): Verrou => [`select 1 from ${table} where id = $1 ${mode}`, [id]];
+// Le verrou consultatif du partage d'un auteur (0108), exclusif comme dans creer_cle_partage.
+export const verrouPartage = (ctx: TenantContext): Verrou => [
+  'select pg_advisory_xact_lock(cle_verrou_partage($1, $2))',
+  [ctx.tenantId, ctx.userId],
+];
+// Le verrou du rangement d'un auteur (lockAuthor, threads.ts).
+export const verrouFils = (ctx: TenantContext): Verrou => [
+  'select pg_advisory_xact_lock(hashtextextended($1, 0))',
+  [`leon:fils:${ctx.tenantId}:${ctx.userId}`],
+];
+
+// Le premier processus que `pid` fait attendre, dès qu'il paraît ; null si `arret()` devient vrai avant ; une erreur
+// au bout de 5 s.
+export async function bloquePar(pid: number, arret = () => false): Promise<number | null> {
+  const fin = Date.now() + 5_000;
+  for (;;) {
+    const { rows } = await adminPool.query<{ pid: number }>(
+      'select pid from pg_stat_activity where $1 = any(pg_blocking_pids(pid)) limit 1',
+      [pid],
+    );
+    if (rows[0]) return rows[0].pid;
+    if (arret()) return null;
+    if (Date.now() > fin) throw new Error(`personne n’attend le processus ${pid}`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
+// Un interblocage provoqué : un client du propriétaire prend `premier`, attend que `ecrire` bute dessus, puis demande
+// `second`, que `ecrire` tient déjà. `ecrire` attendait le premier : c'est elle que Postgres annule (40P01), au bout de
+// deadlock_timeout (1 s). Le client valide ensuite ; rend ce que rend `ecrire`. Exemple : poser_cle_version (0108) verrouille
+// les entrées d'une version après son fil, et un tamponnage tient une entrée en attendant le fil.
 export async function interbloquer<T>(
-  entree: string,
-  fil: string,
+  premier: Verrou,
+  second: Verrou,
   ecrire: () => Promise<T>,
 ): Promise<T> {
   const client = await adminPool.connect();
   try {
     await client.query('begin');
-    await client.query('select 1 from sources where id = $1 for no key update', [entree]);
+    await client.query(premier[0], [...premier[1]]);
     const { rows } = await client.query<{ pid: number }>('select pg_backend_pid() as pid');
     const ecrit = ecrire();
     ecrit.catch(() => {}); // rejetée pendant l'attente : lue plus bas, pas « non gérée »
-    const fin = Date.now() + 5_000;
-    while (
-      !(
-        await client.query('select 1 from pg_stat_activity where $1 = any(pg_blocking_pids(pid))', [
-          rows[0]?.pid,
-        ])
-      ).rowCount
-    ) {
-      if (Date.now() > fin) throw new Error('l’écriture n’a jamais attendu l’entrée');
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-    await client.query('select 1 from sources where id = $1 for update', [fil]);
+    await bloquePar(rows[0]?.pid ?? 0);
+    // Chacun cherche l'interblocage deadlock_timeout après le début de son attente, et le premier qui le trouve est
+    // annulé. Sans cet écart, les deux recherches tombent à quelques ms l'une de l'autre, et un retard d'ordonnancement
+    // fait parfois annuler le client (vu dans le journal du serveur).
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await client.query(second[0], [...second[1]]);
     await client.query('commit');
     return await ecrit;
   } finally {

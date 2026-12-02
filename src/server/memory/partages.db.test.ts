@@ -1,5 +1,5 @@
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { users } from '@/server/db/schema/auth';
 import { groupes } from '@/server/db/schema/groupes';
@@ -7,9 +7,10 @@ import { withTenant } from '@/server/db/with-tenant';
 import { createFakeEmbedder } from '@/server/embeddings/fake-embedder';
 import { indexIngestRun } from '@/server/search/index-run';
 import { adminDb, adminPool } from '@/test/db';
+import { bloquePar } from '@/test/interblocage';
 import { dropTeams, newTeam, seedIndexed } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
-import { listPartages, ouvrirPartage, refermerPartage } from './partages';
+import { listPartages, ouvrirPartage, refermerPartage, TAMPON_LOT } from './partages';
 
 // Ouvrir et refermer (0108, docs/specs/2026-12-01-partage-memoire.md) : en trois temps, la clé, le tamponnage par lots,
 // puis le partage ; à un membre actif ou à un groupe de l'organisation, jamais à soi ; le code, dépôt GitHub par dépôt.
@@ -18,6 +19,9 @@ const PROJET = 'github.com/acme/leon';
 
 const created: string[] = [];
 afterAll(() => dropTeams(created));
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 // Amos, David et Zoé (compte supprimé) d'une organisation, `ailleurs` membre d'une autre, `groupe` un groupe libre de
 // la première.
@@ -217,10 +221,67 @@ describe('ouvrirPartage', () => {
     expect((await sansCleDetail(amos, PROJET))?.sources).toBe(0);
   });
 
-  // Une capture tient le verrou partagé du partage de l'auteur (cle_attendue) plus que les 2 s du verrou exclusif :
-  // creer_cle_partage échoue (55P03), l'étape se refait, et aboutit quand la capture finit.
+  // Un autre « Ouvrir » de la même clé tamponne un lot (ici, un client qui fait comme lui) : celui-ci attend ces
+  // sources, les trouve tamponnées, et ne doit pas s'arrêter là ni donner le partage avant les suivantes.
+  it('deux « Ouvrir » de la même clé : le partage n’est donné qu’une fois tout tamponné', async () => {
+    const { amos, david } = await equipe();
+    await Promise.all(
+      Array.from({ length: 60 }, () => seedRun(amos, { metadata: { project: PROJET } })),
+    );
+    const { rows: cles } = await withTenant(amos, (tx) =>
+      tx.execute<{ cle: string }>(
+        sql`select creer_cle_partage('code', ${PROJET}, ${david.userId}::uuid) as cle`,
+      ),
+    );
+    const autre = await adminPool.connect();
+    try {
+      await autre.query('begin');
+      await autre.query(
+        `update sources set cle_partage = $3
+          where id in (select id from sources where owner_user_id = $1 and metadata->>'project' = $2
+                        order by id limit ${TAMPON_LOT})`,
+        [amos.userId, PROJET, cles[0]?.cle],
+      );
+      const { rows: moi } = await autre.query<{ pid: number }>('select pg_backend_pid() as pid');
+      const ouvert = ouvrirPartage(amos, {
+        famille: 'code',
+        projet: PROJET,
+        destinataire: david.userId,
+      });
+      ouvert.catch(() => {}); // rejetée pendant l'attente : lue plus bas, pas « non gérée »
+      await bloquePar(moi[0]?.pid ?? 0);
+      await autre.query('commit');
+
+      expect(await ouvert).toBe('ok');
+    } finally {
+      await autre.query('rollback').catch(() => {});
+      autre.release();
+    }
+    expect((await sansCleDetail(amos, PROJET))?.sources).toBe(0);
+  });
+
+  it('deux « Ouvrir » simultanés de la même clé : un seul partage, tout tamponné', async () => {
+    const { amos, david } = await equipe();
+    await Promise.all(
+      Array.from({ length: 120 }, () => seedRun(amos, { metadata: { project: PROJET } })),
+    );
+    const input = { famille: 'code', projet: PROJET, destinataire: david.userId };
+
+    expect(await Promise.all([ouvrirPartage(amos, input), ouvrirPartage(amos, input)])).toEqual([
+      'ok',
+      'ok',
+    ]);
+
+    expect(await listPartages(amos)).toHaveLength(1);
+    expect((await sansCleDetail(amos, PROJET))?.sources).toBe(0);
+  });
+
+  // Une capture tient le verrou partagé du partage de l'auteur (cle_attendue) : creer_cle_partage attend le verrou
+  // exclusif. La capture le tient encore 2,5 s après que l'ouverture bute dessus : le premier essai échoue au bout des
+  // 2 s de lock_timeout (55P03), le second attend et aboutit quand la capture finit.
   it('une capture plus longue que le verrou de création : l’ouverture reprend, puis aboutit', async () => {
     const { amos, david } = await equipe();
+    const info = vi.spyOn(console, 'info');
     const capture = await adminPool.connect();
     try {
       await capture.query('begin');
@@ -229,13 +290,15 @@ describe('ouvrirPartage', () => {
          values ($1, 'chatgpt', gen_random_uuid()::text, $2, array[$2::uuid])`,
         [amos.tenantId, amos.userId],
       );
+      const { rows: moi } = await capture.query<{ pid: number }>('select pg_backend_pid() as pid');
       const ouvert = ouvrirPartage(amos, {
         famille: 'conversations',
         projet: null,
         destinataire: david.userId,
       });
-      ouvert.catch(() => {}); // rejetée pendant la pause : lue plus bas, pas « non gérée »
-      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      ouvert.catch(() => {}); // rejetée pendant l'attente : lue plus bas, pas « non gérée »
+      await bloquePar(moi[0]?.pid ?? 0);
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
       await capture.query('commit');
 
       expect(await ouvert).toBe('ok');
@@ -243,6 +306,11 @@ describe('ouvrirPartage', () => {
       await capture.query('rollback').catch(() => {});
       capture.release();
     }
+    expect(info).toHaveBeenCalledWith('[leon]', 'reprise', {
+      label: 'partage.cle',
+      code: '55P03',
+      essai: 1,
+    });
     expect((await listPartages(amos)).map((ligne) => ligne.famille)).toEqual(['conversations']);
     const { rows } = await adminPool.query<{ n: number }>(
       `select count(*)::int as n from sources

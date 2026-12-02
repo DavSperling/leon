@@ -117,7 +117,7 @@ export async function recordFacts(
   tokenId: string,
 ): Promise<{ sourceId: string; resume: boolean }> {
   const faits = cleanFacts(payload.faits);
-  return enReprise(CAPTURE_REPRISES, () =>
+  return enReprise('ingest.faits', CAPTURE_REPRISES, () =>
     withTenant(ctx, async (tx) => {
       const usages = (await isWithdrawn(tx, ctx, tokenId, payload)) ? [] : (payload.usages ?? []);
       const sourceId = await upsertSource(
@@ -163,7 +163,7 @@ export async function withdrawUsages(
   tokenId: string,
   { outil, retire_le }: RetraitRequest,
 ): Promise<void> {
-  await enReprise(['40P01'], () =>
+  await enReprise('ingest.retrait', ['40P01'], () =>
     withTenant(ctx, async (tx) => {
       await tx
         .update(apiTokens)

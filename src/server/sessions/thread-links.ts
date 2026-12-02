@@ -391,7 +391,7 @@ export async function linkSource(
     const ctx = await resolveTenantContext(userId, job.tenantId);
     if (!ctx) continue;
     // Un interblocage (une version qui tient son fil, un tamponnage, 0108) refait la transaction de ce membre.
-    const fils = await enReprise(['40P01'], () =>
+    const fils = await enReprise('thread_links.liaison', ['40P01'], () =>
       withTenant(ctx, async (tx) => {
         const set = new Set<string>();
         if (!(await lockAuthor(tx, ctx))) return set;

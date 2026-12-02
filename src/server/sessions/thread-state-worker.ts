@@ -452,7 +452,7 @@ export async function updateFilState(
       const kept = filterFilState(await askModel(llm, condense), condense);
       const { model } = read;
       // Seule l'écriture reprend après un interblocage (poser_cle_version, 0108) : jamais l'appel au modèle.
-      const written = await enReprise(['40P01'], () =>
+      const written = await enReprise('fil_etat.modele', ['40P01'], () =>
         withTenant(ctx, (tx) => writeModelState(tx, ctx, job.sourceId, n, condense, kept, model)),
       );
       if (written !== null) return written;
@@ -460,7 +460,7 @@ export async function updateFilState(
   }
   const list = deterministicState(read.list);
   if (list.texte === '' || version?.texte === list.texte) return 'inchange';
-  const written = await enReprise(['40P01'], () =>
+  const written = await enReprise('fil_etat.serveur', ['40P01'], () =>
     withTenant(ctx, async (tx) =>
       (await lockFil(tx, ctx, job.sourceId))
         ? writeVersion(tx, ctx, {

@@ -7,6 +7,7 @@ import { connections } from '@/server/db/schema/connections';
 import { lecons, readLog, sources, turns, versionsMemoire } from '@/server/db/schema/memory';
 import { withTenant } from '@/server/db/with-tenant';
 import { correctLesson, writeLesson } from '@/server/memory/lessons';
+import { ouvrirPartage } from '@/server/memory/partages';
 import { recordReads } from '@/server/memory/read-log';
 import {
   lockTarget,
@@ -23,6 +24,7 @@ import {
   seedSource,
   seedThread,
 } from '@/test/fixtures';
+import { bloquePar } from '@/test/interblocage';
 import { createApiToken, verifyApiToken } from './api-tokens';
 import { auth } from './auth';
 import {
@@ -656,6 +658,50 @@ describe('deleteAccount', () => {
 
     expect(await partagesDAlice()).toBe(0);
     expect(await lu()).toMatchObject({ rows: [] });
+  });
+
+  // Une ouverture vers Alice a validé son compte et finit d'écrire son partage (retenue ici par la clé) pendant qu'Alice
+  // supprime le sien : le partage ne doit pas survivre à retirer_partages_recus.
+  it('un partage donné pendant la suppression du compte du destinataire ne survit pas', async () => {
+    const { people } = await team(['owner', 'member', 'member']);
+    const [carla, alice, bob] = people as [TenantContext, TenantContext, TenantContext];
+    await ouvrir(carla, 'documents', null, bob.userId);
+    const { rows: cles } = await adminPool.query<{ id: string }>(
+      'select id from cles_partage where owner_user_id = $1',
+      [carla.userId],
+    );
+    const cle = await adminPool.connect();
+    let suppression: Promise<unknown> = Promise.resolve();
+    try {
+      await cle.query('begin');
+      await cle.query('select 1 from cles_partage where id = $1 for update', [cles[0]?.id]);
+      const { rows: moi } = await cle.query<{ pid: number }>('select pg_backend_pid() as pid');
+      const ouverture = ouvrirPartage(carla, {
+        famille: 'documents',
+        projet: null,
+        destinataire: alice.userId,
+      });
+      ouverture.catch(() => {}); // lue plus bas, pas « non gérée »
+      const ouvrant = (await bloquePar(moi[0]?.pid ?? 0)) ?? 0;
+      let finie = false;
+      suppression = deleteAccount(alice, null, false).finally(() => {
+        finie = true;
+      });
+      suppression.catch(() => {});
+      // Avec le verrou du destinataire, la suppression attend l'ouverture ; sans lui, elle finit seule.
+      await bloquePar(ouvrant, () => finie);
+      await cle.query('commit');
+      await Promise.allSettled([ouverture, suppression]);
+    } finally {
+      await cle.query('rollback').catch(() => {});
+      cle.release();
+    }
+
+    await expect(suppression).resolves.toMatchObject({ organizationDeleted: false });
+    const { rowCount } = await adminPool.query('select 1 from partages where destinataire = $1', [
+      alice.userId,
+    ]);
+    expect(rowCount).toBe(0);
   });
 
   it("ne laisse jamais l'organisation sans propriétaire", async () => {

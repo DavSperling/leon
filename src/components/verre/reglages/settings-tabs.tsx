@@ -4,10 +4,18 @@ import { useTranslations } from 'next-intl';
 import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
 import { PageHeader, Pill } from '@/components/verre';
 
-// Les six groupes : Profil, Sécurité, Assistants (l'ancien onglet « Intégrations », même id), Espace de travail
-// (l'ancien onglet « Équipe », même id : Connexions mène à /settings#equipe pour les dépôts d'équipe), Mémoire et
-// Ma fiche.
-const TABS = ['profil', 'securite', 'integrations', 'equipe', 'memoire', 'fiche'] as const;
+// Les sept groupes : Profil, Sécurité, Assistants (l'ancien onglet « Intégrations », même id), Espace de travail
+// (l'ancien onglet « Équipe », même id : Connexions mène à /settings#equipe pour les dépôts d'équipe), Mémoire,
+// Partage et Ma fiche.
+const TABS = [
+  'profil',
+  'securite',
+  'integrations',
+  'equipe',
+  'memoire',
+  'partage',
+  'fiche',
+] as const;
 type Tab = (typeof TABS)[number];
 const LABELS = {
   profil: 'tabProfile',
@@ -15,6 +23,7 @@ const LABELS = {
   integrations: 'tabAssistants',
   equipe: 'tabWorkspace',
   memoire: 'tabMemory',
+  partage: 'tabSharing',
   fiche: 'tabFiche',
 } as const;
 
@@ -46,7 +55,7 @@ const HeadSlot = createContext<HTMLElement | null>(null);
 export const useHeadSlot = () => useContext(HeadSlot);
 
 /**
- * Le titre, les six puces et le groupe choisi. Le groupe suit l'ancre de l'URL (/settings#securite) : un lien ou un
+ * Le titre, les sept puces et le groupe choisi. Le groupe suit l'ancre de l'URL (/settings#securite) : un lien ou un
  * rechargement ouvre le bon. Tous restent montés (un champ modifié survit à un changement de puce).
  */
 export function SettingsTabs({ title, panels }: { title: string; panels: Record<Tab, ReactNode> }) {
@@ -73,7 +82,7 @@ export function SettingsTabs({ title, panels }: { title: string; panels: Record<
   return (
     <>
       <PageHeader title={title} actions={<span ref={setSlot} className="contents" />} />
-      {/* une seule rangée (écart et marges resserrés sur un téléphone) ; quand les six puces ne tiennent pas, elle
+      {/* une seule rangée (écart et marges resserrés sur un téléphone) ; quand les sept puces ne tiennent pas, elle
           défile de côté ; la marge de 4 px garde l'anneau du focus entier */}
       {/* biome-ignore lint/a11y/useSemanticElements: un groupe de boutons bascule, pas un formulaire (fieldset) */}
       <div

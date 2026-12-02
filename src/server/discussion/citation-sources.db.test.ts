@@ -3,7 +3,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { renderBriefing, renderEmptyBriefing } from '@/server/briefing/briefing-prompt';
 import { briefings, passages } from '@/server/db/schema/search';
+import { fetchPassageContext } from '@/server/search/context';
 import { adminDb } from '@/test/db';
+import { ouvrir } from '@/test/fixtures';
 import { dropTeams, newTeam, seedIndexed } from '@/test/seed-indexed';
 import { briefingSources, citationDetails, homeBriefings } from './citation-sources';
 
@@ -61,6 +63,24 @@ describe('les détails d’une citation', () => {
     expect(details.size).toBe(2);
     expect((await citationDetails(bruno, [p1])).size).toBe(0);
     expect((await citationDetails(alice, [])).size).toBe(0);
+  });
+
+  // Une ligne qu'on m'a ouverte (0108) s'ouvre dans l'aperçu, mais ses détails ne disent rien de qui la voit :
+  // « Vous et vos managers » y serait faux, et le panneau n'affiche alors aucune ligne « Visible par ».
+  it('ne disent rien d’une ligne qu’on m’a ouverte : l’aperçu la montre, sans « qui la voit »', async () => {
+    const { members } = await newTeam(['Amos', 'David'], tenantIds);
+    const [amos, david] = members as [TenantContext, TenantContext];
+    const doc = await seedIndexed(amos, {
+      kind: 'document',
+      acl: [amos.userId],
+      turns: [{ text: 'Le plan de la V2.' }],
+    });
+    const passage = await firstPassage(doc.sourceId);
+    await ouvrir(amos, 'documents', null, david.userId);
+
+    expect(await fetchPassageContext({ ...david, partages: true }, passage)).not.toBeNull();
+    expect((await citationDetails(david, [passage])).size).toBe(0);
+    expect((await citationDetails(amos, [passage])).get(passage)?.visibility).toBe('moi');
   });
 
   it('numérotent les sources d’un point dans l’ordre reçu, avec leur premier passage', async () => {

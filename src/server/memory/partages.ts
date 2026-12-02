@@ -2,11 +2,15 @@ import { and, asc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { ProjectSchema, repoOf } from '@/capture/turn';
 import { FAMILLES_PARTAGE, type FamillePartage } from '@/lib/partage';
+import type { Groupe } from '@/server/auth/groupes';
+import type { MemberRow } from '@/server/auth/members';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { enReprise, pgCode } from '@/server/db/retry';
 import { clesPartage, partages } from '@/server/db/schema/partage';
 import { withTenant } from '@/server/db/with-tenant';
 import { textArray } from '@/server/search/filters-sql';
+import { listMemoryRepos } from './memory-section';
+import { type Lecture, lecturesChezMoi } from './read-log';
 
 // Ouvrir sa mémoire à un coéquipier (0108, docs/specs/2026-12-01-partage-memoire.md) : une famille, dépôt GitHub par
 // dépôt pour le code, à un membre actif ou à un groupe de l'organisation, en lecture seule. La base vérifie l'auteur et
@@ -60,6 +64,40 @@ export async function listPartages(ctx: TenantContext): Promise<PartageRow[]> {
         asc(partages.creeLe),
       ),
   );
+}
+
+// L'onglet Partage des réglages : ce que la personne a ouvert ; sous chaque destinataire, ses dernières lectures (la
+// personne, ou les membres du groupe, tous partages confondus), par id de destinataire ; et ses dépôts GitHub, les
+// seuls où ses fils de code s'ouvrent.
+export type SharingData = {
+  partages: PartageRow[];
+  lectures: Record<string, Lecture[]>;
+  repos: string[];
+};
+
+// `members` et `groups` : ceux que la page lit déjà (listMembers, listGroups) ; les membres d'un groupe sont des id
+// de `member`, une lecture porte l'id de son compte.
+export async function readSharing(
+  ctx: TenantContext,
+  members: readonly MemberRow[],
+  groups: readonly Groupe[],
+): Promise<SharingData> {
+  const [ouverts, repos] = await Promise.all([listPartages(ctx), listMemoryRepos(ctx)]);
+  const lecteurs = (destinataire: string) => {
+    const groupe = groups.find((g) => g.id === destinataire);
+    return groupe
+      ? members.filter((m) => groupe.membres.includes(m.id)).map((m) => m.userId)
+      : [destinataire];
+  };
+  const destinataires = [...new Set(ouverts.map((p) => p.destinataire))];
+  const lectures = await Promise.all(
+    destinataires.map(async (d) => [d, await lecturesChezMoi(ctx, lecteurs(d))] as const),
+  );
+  return {
+    partages: ouverts,
+    lectures: Object.fromEntries(lectures),
+    repos: repos.filter((p) => repoOf(p) !== null),
+  };
 }
 
 // En trois transactions courtes (0108) : la clé, créée sous le verrou exclusif du partage de l'auteur ; le tamponnage

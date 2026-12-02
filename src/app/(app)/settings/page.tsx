@@ -8,12 +8,14 @@ import {
 import { FicheSection } from '@/components/verre/reglages/fiche';
 import { IntegrationsSettings } from '@/components/verre/reglages/integrations';
 import { MemorySection } from '@/components/verre/reglages/memoire';
+import { SharingSection } from '@/components/verre/reglages/partage';
 import { ProfileSettings } from '@/components/verre/reglages/profile';
 import { SecuritySettings } from '@/components/verre/reglages/security-settings';
 import { SettingsTabs } from '@/components/verre/reglages/settings-tabs';
 import { WorkspaceSettings } from '@/components/verre/reglages/workspace';
 import { COMPUTER_TOKEN_PREFIX, listApiTokens } from '@/server/auth/api-tokens';
 import { deletionInfo } from '@/server/auth/delete-account';
+import { listGroups } from '@/server/auth/groupes';
 import {
   canInvite,
   dreamOffAt,
@@ -41,6 +43,7 @@ import {
   listMemoryRepos,
   listMemoryThreads,
 } from '@/server/memory/memory-section';
+import { readSharing } from '@/server/memory/partages';
 import { listProposals } from '@/server/memory/proposals';
 import { RESOURCE } from '@/server/oauth/metadata';
 import { readFicheScreen } from '@/server/portrait/screen';
@@ -67,9 +70,11 @@ export default async function SettingsPage({
   const t = await getTranslations('settings');
   const claude = await getTranslations('claudeCode');
   const ctx = await requireUserContext();
+  // Les membres et les groupes, lus une fois : la page, et les destinataires et lecteurs de l'onglet Partage.
+  const people = Promise.all([listMembers(ctx), listGroups(ctx)]);
   const [
     allTokens,
-    members,
+    [members, groups],
     mayInvite,
     session,
     membership,
@@ -80,10 +85,11 @@ export default async function SettingsPage({
     seeAll,
     recent,
     memory,
+    sharing,
     fiche,
   ] = await Promise.all([
     listApiTokens(ctx),
-    listMembers(ctx),
+    people,
     canInvite(ctx),
     getSession(),
     getMembership(ctx),
@@ -117,6 +123,13 @@ export default async function SettingsPage({
         return null;
       },
     ),
+    // Ce qu'il a ouvert de sa mémoire et ce qu'on y a lu (0108). Comme la mémoire : une erreur dans l'onglet.
+    people
+      .then(([all, groupes]) => readSharing(ctx, all, groupes))
+      .catch((error) => {
+        logError('settings.sharing', error);
+        return null;
+      }),
     // Sa fiche, lue sous ses droits. Comme la mémoire : une lecture qui échoue donne une erreur dans l'onglet.
     readFicheScreen(ctx).catch((error) => {
       logError('settings.fiche', error);
@@ -205,7 +218,9 @@ export default async function SettingsPage({
           ),
           // la section Mémoire du lot 13 (leçons, notes, fils, dépôts), cinquième groupe
           memoire: <MemorySection recent={recent} max={LESSON_MAX} data={memory} />,
-          // la fiche de la personne (portrait/), visible d'elle seule, sixième groupe
+          // ouvrir sa mémoire à un coéquipier (0108), sixième groupe
+          partage: <SharingSection data={sharing} members={members} groups={groups} />,
+          // la fiche de la personne (portrait/), visible d'elle seule, septième groupe
           fiche: <FicheSection data={fiche} />,
         }}
       />

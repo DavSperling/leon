@@ -35,6 +35,11 @@ describe('tabOf', () => {
     expect(tabOf('#memoire')).toBe('memoire');
   });
 
+  // L'onglet Partage (0108) : ouvrir sa mémoire à un coéquipier, entre Mémoire et Ma fiche.
+  it('ouvre Partage pour #partage', () => {
+    expect(tabOf('#partage')).toBe('partage');
+  });
+
   // L'onglet « Ma fiche » (la fiche de la personne, portrait/) est le sixième groupe.
   it('ouvre Ma fiche pour #fiche', () => {
     expect(tabOf('#fiche')).toBe('fiche');

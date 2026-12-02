@@ -1,16 +1,21 @@
+import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { listGroups } from '@/server/auth/groupes';
+import { listMembers } from '@/server/auth/members';
 import type { TenantContext } from '@/server/auth/tenant-context';
-import { users } from '@/server/db/schema/auth';
-import { groupes } from '@/server/db/schema/groupes';
+import { members as memberTable, users } from '@/server/db/schema/auth';
+import { groupes, membresGroupe } from '@/server/db/schema/groupes';
+import { readLog, sources } from '@/server/db/schema/memory';
 import { withTenant } from '@/server/db/with-tenant';
 import { createFakeEmbedder } from '@/server/embeddings/fake-embedder';
 import { indexIngestRun } from '@/server/search/index-run';
 import { adminDb, adminPool } from '@/test/db';
+import { seedSource } from '@/test/fixtures';
 import { bloquePar, interbloquer, ligne } from '@/test/interblocage';
 import { dropTeams, newTeam, seedIndexed } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
-import { listPartages, ouvrirPartage, refermerPartage, TAMPON_LOT } from './partages';
+import { listPartages, ouvrirPartage, readSharing, refermerPartage, TAMPON_LOT } from './partages';
 
 // Ouvrir et refermer (0108, docs/specs/2026-12-01-partage-memoire.md) : en trois temps, la clé, le tamponnage par lots,
 // puis le partage ; à un membre actif ou à un groupe de l'organisation, jamais à soi ; le code, dépôt GitHub par dépôt.
@@ -347,5 +352,68 @@ describe('ouvrirPartage', () => {
       [amos.userId],
     );
     expect(rows[0]?.n).toBe(0);
+  });
+});
+
+// L'onglet Partage : ce qui est ouvert, les dernières lectures de chaque destinataire (la personne, ou les membres d'un
+// groupe, tous partages confondus) et les seuls dépôts GitHub de l'auteur.
+describe('readSharing', () => {
+  it('les partages, les lectures par destinataire, les dépôts GitHub seulement', async () => {
+    const { amos, david, groupe } = await equipe();
+    const [membre] = await adminDb
+      .select({ id: memberTable.id })
+      .from(memberTable)
+      .where(eq(memberTable.userId, david.userId));
+    await adminDb
+      .insert(membresGroupe)
+      .values({ tenantId: amos.tenantId, groupeId: groupe, memberId: membre?.id ?? '' });
+    await adminDb.insert(sources).values(
+      [PROJET, 'dossier:/Users/amos/notes'].map((project) => ({
+        tenantId: amos.tenantId,
+        kind: 'leon_fil' as const,
+        externalId: `leon:fil:${project}:${randomUUID()}`,
+        ownerUserId: amos.userId,
+        metadata: { project },
+        acl: [amos.userId],
+      })),
+    );
+    expect(
+      await ouvrirPartage(amos, { famille: 'documents', projet: null, destinataire: david.userId }),
+    ).toBe('ok');
+    expect(
+      await ouvrirPartage(amos, { famille: 'conversations', projet: null, destinataire: groupe }),
+    ).toBe('ok');
+    const { sourceId } = await seedSource(amos, { kind: 'document', title: 'Plan de la V2' });
+    // Écrite par le propriétaire, telle quelle : une lecture de David par un partage.
+    await adminDb.insert(readLog).values({
+      tenantId: amos.tenantId,
+      userId: david.userId,
+      client: 'cli',
+      tool: 'fetch',
+      sourceId,
+      acl: [david.userId, amos.userId],
+      parPartage: true,
+    });
+    const lue = {
+      lecteur: david.userId,
+      at: expect.any(Date),
+      titre: 'Plan de la V2',
+      kind: 'document',
+    };
+
+    const data = await readSharing(amos, await listMembers(amos), await listGroups(amos));
+
+    expect(data.partages.map((p) => [p.famille, p.destinataire])).toEqual([
+      ['conversations', groupe],
+      ['documents', david.userId],
+    ]);
+    expect(data.lectures).toEqual({ [david.userId]: [lue], [groupe]: [lue] });
+    expect(data.repos).toEqual([PROJET]);
+    // David ne voit rien de ce qu'Amos ouvre ni lit chez lui.
+    expect(await readSharing(david, await listMembers(david), await listGroups(david))).toEqual({
+      partages: [],
+      lectures: {},
+      repos: [],
+    });
   });
 });

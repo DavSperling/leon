@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionFacts } from '@/capture/session-facts';
-import type { SourceKind } from '@/capture/turn';
+import { SOURCE_KINDS, type SourceKind } from '@/capture/turn';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { removeConnectorItems, removeConnectorTurns } from '@/server/connectors/ingest-items';
 import { sources } from '@/server/db/schema/memory';
@@ -48,7 +48,7 @@ vi.mock('./threads-queue', async (importOriginal) => ({
 }));
 
 const { fileSession } = await import('./threads');
-const { linkSource, startThreadLinksWorker } = await import('./thread-links');
+const { linkSource, motsOuvrables, startThreadLinksWorker } = await import('./thread-links');
 
 const PROJECT = 'github.com/acme/leon';
 const tenantIds: string[] = [];
@@ -379,6 +379,31 @@ describe('linkSource, par clé exacte', () => {
     expect(stored).not.toContain('staging');
     expect(stored).not.toContain('poussé');
     expect(await kept(marie)).toEqual([]);
+  });
+
+  it('les mots d’un mail privé relié n’entrent pas dans mots_cles ; ceux d’un message d’équipe oui', async () => {
+    const { paul } = await team();
+    await filed(paul, { prs: [{ repo: 'acme/leon', numero: 143, par: 'gh-pr-create' }] });
+    const mail = await item(paul, {
+      kind: 'gmail',
+      title: 'Contrat Dupont',
+      texts: ['https://github.com/acme/leon/pull/143'],
+      acl: [paul.userId],
+    });
+    const message = await item(paul, {
+      kind: 'slack',
+      title: '#dev, 06/11/2026',
+      texts: ['https://github.com/acme/leon/pull/143'],
+    });
+    const { id } = await onlyFil(paul);
+    expect(await link(paul, mail)).toEqual([id]);
+    expect(await link(paul, message)).toEqual([id]);
+    const { metadata } = await onlyFil(paul);
+    expect(metadata.liees).toEqual([
+      { id: mail, cle: 'lien' },
+      { id: message, cle: 'lien' },
+    ]);
+    expect(metadata.mots_cles).toEqual([{ id: message, mots: 'dev 06 11 2026' }]);
   });
 
   it('une source d’un autre membre, invisible de l’auteur, n’est jamais reliée', async () => {
@@ -820,6 +845,68 @@ describe('une liaison pendant une fusion', () => {
     expect((metadata.sessions as Array<{ id: string }>).map((entry) => entry.id).sort()).toEqual(
       [onA, onB, merging].sort(),
     );
+  });
+});
+
+// La règle est écrite deux fois : motsOuvrables ici, mots_cles_ouvrables dans 0108 (le nettoyage des fils existants).
+describe('les mots d’une source reliée : TypeScript et mots_cles_ouvrables décident pareil', () => {
+  // Les sources posées dans l'organisation de Paul, ce que TypeScript en décide, et ce que la base en garde.
+  async function decisions(paul: TenantContext, cases: Array<{ kind: SourceKind; acl: string[] }>) {
+    const rows = await adminDb
+      .insert(sources)
+      .values(
+        cases.map(({ kind, acl }) => ({
+          tenantId: paul.tenantId,
+          kind,
+          externalId: randomUUID(),
+          ownerUserId: paul.userId,
+          title: 'Titre',
+          acl,
+        })),
+      )
+      .returning({ id: sources.id, kind: sources.kind, acl: sources.acl });
+    const { rows: kept } = await adminPool.query<{ mots: Array<{ id: string }> }>(
+      'select mots_cles_ouvrables($1, $2::jsonb) as mots',
+      [paul.tenantId, JSON.stringify(rows.map(({ id }) => ({ id, mots: 'x' })))],
+    );
+    const entrent = new Set(kept[0]?.mots.map(({ id }) => id));
+    return rows.map((row) => ({
+      kind: row.kind,
+      acl: row.acl,
+      ts: motsOuvrables(row, paul.tenantId),
+      sql: entrent.has(row.id),
+    }));
+  }
+
+  it('mail privé, PR et ticket d’équipe, session de code, conversation, document, source d’un groupe', async () => {
+    const { paul } = await team();
+    const privee = [paul.userId];
+    const equipe = [paul.tenantId];
+    const cas: Array<{ nom: string; kind: SourceKind; acl: string[]; entrent: boolean }> = [
+      { nom: 'mail privé', kind: 'gmail', acl: privee, entrent: false },
+      { nom: 'PR d’un dépôt d’équipe', kind: 'github', acl: equipe, entrent: true },
+      { nom: 'PR privée', kind: 'github', acl: privee, entrent: false },
+      { nom: 'ticket Linear d’équipe', kind: 'linear', acl: equipe, entrent: true },
+      { nom: 'session de code', kind: 'claude_code', acl: privee, entrent: true },
+      { nom: 'conversation ChatGPT', kind: 'chatgpt', acl: privee, entrent: false },
+      { nom: 'document privé', kind: 'document', acl: privee, entrent: false },
+      { nom: 'document d’équipe', kind: 'document', acl: equipe, entrent: true },
+      { nom: 'source d’un groupe', kind: 'slack', acl: [randomUUID()], entrent: false },
+    ];
+    const got = await decisions(paul, cas);
+    expect(got.map(({ ts }) => ts)).toEqual(cas.map(({ entrent }) => entrent));
+    expect(got.map(({ sql }) => sql)).toEqual(cas.map(({ entrent }) => entrent));
+  });
+
+  it('chaque outil, privé, d’équipe ou d’un groupe : la même décision des deux côtés', async () => {
+    const { paul } = await team();
+    const acls = [[paul.userId], [paul.tenantId], [randomUUID()]];
+    const got = await decisions(
+      paul,
+      SOURCE_KINDS.flatMap((kind) => acls.map((acl) => ({ kind, acl }))),
+    );
+    expect(got).toHaveLength(SOURCE_KINDS.length * acls.length);
+    expect(got.filter(({ ts, sql }) => ts !== sql)).toEqual([]);
   });
 });
 

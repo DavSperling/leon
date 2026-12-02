@@ -22,7 +22,8 @@ const OLD = [
   'the current branch first thread [id]',
   'the current branch first; <code>thread</code>',
   "the current branch's first: id, title",
-  'by the user and, on the Leon website, by the managers above them',
+  // Pas 'by the user and, on the Leon website, by the managers above them' : la description de remember le garde,
+  // une note du MCP n'a pas de dépôt et ne s'ouvre jamais.
   'La note peut être lue comme vos sessions (par vous et, sur le site de Leon',
   'peut être lu comme elle : par vous et, sur le site de Leon',
   'le sommaire de vos fils de travail sur ce dépôt (des clés seulement',

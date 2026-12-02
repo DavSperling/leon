@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { ProviderId } from '@/capture/turn';
 import type { TenantContext } from '@/server/auth/tenant-context';
+import { enReprise } from '@/server/db/retry';
 import { connections } from '@/server/db/schema/connections';
 import { sources } from '@/server/db/schema/memory';
 import { type Tx, withTenant } from '@/server/db/with-tenant';
@@ -193,22 +194,25 @@ async function writePlacedItems(
 // `ctx` est celui du créateur de la connexion. Les éléments d'un appel entrent dans une seule
 // transaction ; l'indexation est mise en file après le commit, un échec est journalisé sans faire
 // échouer l'ingestion. `sources` compte les sources créées ou mises à jour, `turns` les tours nouveaux.
-// `audiences` : les lieux lus (0097), alignés même sans élément nouveau.
+// `audiences` : les lieux lus (0097), alignés même sans élément nouveau. Une ouverture qui tamponne (0109) peut
+// s'interbloquer avec elle (40P01) : la transaction, idempotente, se refait.
 export async function ingestConnectorItems(
   ctx: TenantContext,
   connection: ConnectionRef,
   items: NormalizedItem[],
   audiences: Audience[] = [],
 ): Promise<{ sources: number; turns: number; runs: string[] }> {
-  const created = await withTenant(ctx, async (tx) => {
-    const result: Written = { turns: 0, runs: [] };
-    const own = items.filter((item) => item.audience === undefined);
-    if (own.length > 0) await writeOwnItems(tx, ctx, connection, own, result);
-    const placed = items.filter((item) => item.audience !== undefined);
-    await alignPlaces(tx, connection, audiences);
-    await writePlacedItems(tx, ctx, connection, placed, result);
-    return result;
-  });
+  const created = await enReprise('connecteur.ingestion', ['40P01'], () =>
+    withTenant(ctx, async (tx) => {
+      const result: Written = { turns: 0, runs: [] };
+      const own = items.filter((item) => item.audience === undefined);
+      if (own.length > 0) await writeOwnItems(tx, ctx, connection, own, result);
+      const placed = items.filter((item) => item.audience !== undefined);
+      await alignPlaces(tx, connection, audiences);
+      await writePlacedItems(tx, ctx, connection, placed, result);
+      return result;
+    }),
+  );
   for (const runId of created.runs) await enqueueIndexing(ctx, runId);
   return { sources: items.length, ...created };
 }

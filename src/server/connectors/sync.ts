@@ -3,6 +3,7 @@ import type { ProviderId } from '@/capture/turn';
 import { PROVIDER_LABELS } from '@/lib/providers';
 import { resolveTenantContext, type TenantContext } from '@/server/auth/tenant-context';
 import { db } from '@/server/db/client';
+import { enReprise } from '@/server/db/retry';
 import { depotsEquipe } from '@/server/db/schema/connections';
 import { withTenant } from '@/server/db/with-tenant';
 import { logError, safeErrorSummary } from '@/server/log';
@@ -124,8 +125,11 @@ async function readPages(
     // verrou de ses sources GitHub (environ 2 µs par tour : 40 ms pour 20 000 tours, 2 s pour un million) ; le borner
     // aux sources que le passage a écrites quand une organisation dépasse 200 000 tours GitHub, avec un job par lots
     // pour un changement de la liste et le déploiement (voir setDepotEquipe).
+    // Comme l'ingestion, l'alignement se refait après un interblocage avec une ouverture qui tamponne (0109).
     if (connection.provider === 'github')
-      await withTenant(ctx, (tx) => tx.execute(sql`select aligner_sources_github()`));
+      await enReprise('connecteur.alignement', ['40P01'], () =>
+        withTenant(ctx, (tx) => tx.execute(sql`select aligner_sources_github()`)),
+      );
   }
 }
 

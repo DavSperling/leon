@@ -162,8 +162,10 @@ $$;
 
 -- Personne n'écrit chez l'autre, quoi qu'en dise tenant_acl, sinon les déclencheurs plus bas y recopieraient la clé de
 -- l'autre : une source s'écrit au nom de son auteur ; un tour ou un passage dans une source, un vecteur sur un passage,
--- que l'écrivain voit par son accès (jamais par un partage) ; une version d'un fil ou d'une note à lui. Une ligne ne
--- change ensuite ni d'auteur ni de source (garder_cle_partage). relever_source_lieu (0097) écrit en propriétaire.
+-- que l'écrivain voit par son accès (jamais par un partage) ; un passage, d'un tour de sa source (unique (turn_id,
+-- ord) ferait sinon tomber le passage d'un autre à son indexation) ; une version d'un fil ou d'une note à lui. Une
+-- ligne ne change ensuite ni d'auteur, ni de source, ni de tour (garder_cle_partage). relever_source_lieu (0097) écrit
+-- en propriétaire.
 create policy auteur_insere on sources as restrictive for insert to leon_app
   with check (owner_user_id = app_user());
 create policy source_accessible on turns as restrictive for insert to leon_app
@@ -171,8 +173,9 @@ create policy source_accessible on turns as restrictive for insert to leon_app
                        where s.tenant_id = turns.tenant_id and s.id = turns.source_id and s.acl && app_principals()));
 create policy source_accessible on passages as restrictive for insert to leon_app
   with check (exists (select 1 from sources s
+                        join turns t on t.tenant_id = s.tenant_id and t.source_id = s.id
                        where s.tenant_id = passages.tenant_id and s.id = passages.source_id
-                         and s.acl && app_principals()));
+                         and t.id = passages.turn_id and s.acl && app_principals()));
 create policy passage_accessible on passage_vectors as restrictive for insert to leon_app
   with check (exists (select 1 from passages p
                        where p.tenant_id = passage_vectors.tenant_id and p.id = passage_vectors.passage_id
@@ -339,7 +342,8 @@ create trigger cle_partage_suit after update on sources for each row
 -- L'app ne pose jamais la clé d'un tour ou d'un passage : seule suivre_cle_source la recopie, avec les droits du
 -- propriétaire. Elle ne fait non plus passer aucune ligne chez un autre : ni une source à un autre auteur
 -- (cle_attendue lui donnerait sa clé), ni un tour ou un passage dans une autre source (le tamponnage suivant la lui
--- donnerait), ni un vecteur sur un autre passage (sa règle lit la clé du passage). Aucun code ne le fait.
+-- donnerait), ni un passage sur un autre tour (il prendrait sa place, unique (turn_id, ord)), ni un vecteur sur un
+-- autre passage (sa règle lit la clé du passage). Aucun code ne le fait.
 create function garder_cle_partage() returns trigger language plpgsql as $$
 begin
   if current_user = 'leon_app' then
@@ -355,7 +359,8 @@ create trigger cle_partage_gardee before update on turns for each row
   when (old.cle_partage is distinct from new.cle_partage or old.source_id is distinct from new.source_id)
   execute function garder_cle_partage();
 create trigger cle_partage_gardee before update on passages for each row
-  when (old.cle_partage is distinct from new.cle_partage or old.source_id is distinct from new.source_id)
+  when (old.cle_partage is distinct from new.cle_partage or old.source_id is distinct from new.source_id
+        or old.turn_id is distinct from new.turn_id)
   execute function garder_cle_partage();
 create trigger cle_partage_gardee before update on passage_vectors for each row
   when (old.passage_id is distinct from new.passage_id) execute function garder_cle_partage();

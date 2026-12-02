@@ -336,6 +336,30 @@ describe('partage_lit : lire ce qui est ouvert, rien d’autre', () => {
     expect(await vus(amos, session)).toEqual(TOUT);
   });
 
+  it('un passage du destinataire ne cite pas un tour de l’auteur, ni à l’insertion ni en changeant de tour', async () => {
+    const { amos, david } = await equipe();
+    const session = await sessionDe(amos, PROJET);
+    await ouvrirSql(amos, 'code', PROJET, david.userId);
+    // L'indexation normale de David passe : son passage cite un tour de sa source.
+    const sienne = await sessionDe(david, PROJET);
+    const tourAmos = (
+      await adminPool.query<{ id: string }>('select id from turns where source_id = $1', [session])
+    ).rows[0]?.id;
+
+    // Dans sa propre source : unique (turn_id, ord) ferait tomber en silence le passage 99 de ce tour à la prochaine
+    // indexation d'Amos (onConflictDoNothing, index-run.ts).
+    for (const requete of [
+      sql`insert into passages (tenant_id, source_id, turn_id, ord, text, char_start, char_end, ts, acl)
+          values (${david.tenantId}, ${sienne}, ${tourAmos}, 99, 'Glissé.', 0, 7, now(),
+                  array[${david.userId}]::uuid[])`,
+      sql`update passages set turn_id = ${tourAmos}, ord = 99 where source_id = ${sienne}`,
+    ])
+      await expect(withTenant(lecteur(david), (tx) => tx.execute(requete))).rejects.toMatchObject(
+        NO_PRIVILEGE,
+      );
+    expect(await vus(david, sienne)).toEqual(TOUT);
+  });
+
   it('une session écrite après l’ouverture porte déjà la clé, avec son tour, son passage et son vecteur', async () => {
     const { amos, david } = await equipe();
     await ouvrirSql(amos, 'code', PROJET, david.userId);
@@ -544,6 +568,8 @@ describe('la clé se pose en base', () => {
         },
       );
       const attendu = await enAttente(amos, 'ShareLock', () => fini);
+      // Fini avant que la capture valide : sans cela, enAttente a seulement dépassé ses 5 s.
+      expect(fini).toBe(true);
       await capture.query(
         `insert into turns (tenant_id, source_id, external_id, role, text, ts, capture_mode, acl)
          values ($1, $2, 'tour', 'user', 'Tour.', now(), 'network', array[$3::uuid])`,

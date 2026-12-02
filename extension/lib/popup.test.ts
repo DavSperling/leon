@@ -155,10 +155,10 @@ describe('la petite fenêtre, en français', () => {
     expect(popup.byId('hint-text').textContent).toBe(hint);
   });
 
-  it('un tampon vidé (déconnexion, autre compte) le dit', async () => {
+  it('un tampon vidé (déconnexion, autre compte, mise à jour) le dit', async () => {
     const popup = await openPopup('fr-FR', (store) => store.set(DROPPED_KEY, { token: 2 }));
     expect(popup.byId('dropped').textContent).toBe(
-      '2 échanges perdus : en attente quand l’extension a été déconnectée ou a changé de compte (rien ne part vers un autre compte).',
+      '2 échanges perdus : en attente quand l’extension a été déconnectée, a changé de compte ou a été mise à jour (rien ne part vers un autre compte).',
     );
   });
 });
@@ -208,10 +208,10 @@ describe('la petite fenêtre, en anglais', () => {
     expect(popup.byId('account').textContent).toBe('Connected to Atelier as ada@example.com');
   });
 
-  it('an emptied buffer (signed out, other account) says so', async () => {
+  it('an emptied buffer (signed out, other account, update) says so', async () => {
     const popup = await openPopup('en-US', (store) => store.set(DROPPED_KEY, { token: 1 }));
     expect(popup.byId('dropped').textContent).toBe(
-      '1 exchange lost: waiting when the extension was signed out or changed accounts (nothing is sent to another account).',
+      '1 exchange lost: waiting when the extension was signed out, changed accounts or was updated (nothing is sent to another account).',
     );
   });
 });

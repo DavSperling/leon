@@ -285,37 +285,18 @@ describe('forgetOutboxOnTokenChange', () => {
     await store.set('leon.outbox', legacyOutbox('a', 'b'));
   }
 
-  it('adopte, une seule fois, les éléments sans marque d’un tampon noté avec le jeton actuel : ils partent avec lui', async () => {
+  // Un tampon d'avant la marque est vidé, même avec le jeton qui l'a capté : cette version a pu y mêler des échanges de
+  // deux comptes, et rien n'y dit lequel.
+  it('vide et compte un tampon d’avant la marque noté avec le jeton qui l’a capté, et un élément marqué par un autre jeton', async () => {
     const store = createMemoryStore();
     await legacyStore(store, X);
-    // Marqué par un autre jeton : jamais adopté, il ne part pas avec X.
     await enqueuePayload(store, Y, payload('y'));
-    const asked = async () => {
-      throw new Error('le même jeton : rien à demander au serveur');
-    };
-    expect(await forgetOutboxOnTokenChange(store, X, asked)).toBe(true);
-    expect(await countPending(store)).toBe(2);
-    expect(await takeDropped(store)).toEqual({ token: 1 });
+    expect(await forgetOutboxOnTokenChange(store, X, async () => A)).toBe(true);
+    expect(await countPending(store)).toBe(0);
+    expect(await takeDropped(store)).toEqual({ token: 3 });
     expect(await store.get('leon.outbox-token')).toBe(sha256(X));
-    // La note est devenue l'empreinte : des éléments sans owner arrivés après ne sont plus adoptés.
-    await store.set('leon.outbox', [
-      ...((await store.get('leon.outbox')) as unknown[]),
-      ...legacyOutbox('c'),
-    ]);
-    expect(await forgetOutboxOnTokenChange(store, X, asked)).toBe(true);
-    expect(await countPending(store)).toBe(2);
-    expect(await takeDropped(store)).toEqual({ token: 1 });
-    const sent: string[] = [];
-    const post = async (token: string, body: IngestPayload) => {
-      sent.push(`${body.source.external_id}:${token}`);
-      return new Response(null, { status: 202 });
-    };
-    expect(await flushOutbox(store, X, post, always)).toBe('connected');
-    expect(sent).toEqual([`a:${X}`, `b:${X}`]);
   });
 
-  // Tout autre tampon d'avant la marque est vidé : cette version a pu y mêler deux comptes du même espace, et rien ne
-  // dit qu'il a été capté avec le jeton actuel.
   it.each([
     ['sans note', undefined, X],
     ['noté avec un autre jeton en clair, même du même compte', X, Y],
@@ -404,7 +385,7 @@ describe('forgetOutboxOnTokenChange', () => {
   });
 
   // Le jeton ne vit que dans les réglages : les notes du tampon n'en gardent que l'empreinte, et celles d'une version
-  // d'avant, qui gardaient le jeton lui-même, sont écrasées dès le premier passage, tampon adopté ou non.
+  // d'avant, qui gardaient le jeton lui-même, sont écrasées dès le premier passage.
   describe('aucune copie du jeton', () => {
     // Un magasin dont on peut relire toutes les valeurs.
     function openStore(): KeyValueStore & { dump: () => string } {

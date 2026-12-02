@@ -115,8 +115,8 @@ const DROP_CAUSES: Record<DropCause, string> = {
     'the server refused it (exchange too large or unreadable)',
   ),
   token: t(
-    'en attente quand l’extension a été déconnectée ou a changé de compte (rien ne part vers un autre compte)',
-    'waiting when the extension was signed out or changed accounts (nothing is sent to another account)',
+    'en attente quand l’extension a été déconnectée, a changé de compte ou a été mise à jour (rien ne part vers un autre compte)',
+    'waiting when the extension was signed out, changed accounts or was updated (nothing is sent to another account)',
   ),
 };
 

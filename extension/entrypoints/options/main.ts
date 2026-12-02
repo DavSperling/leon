@@ -201,6 +201,8 @@ async function render(): Promise<void> {
   if (settings.token !== filledFor) {
     filledFor = settings.token;
     tokenInput.value = pastedTokenField(settings);
+    // « Jeton enregistré. » parlait du jeton d'avant : il ne sert plus. Les gestionnaires redessinent avant de dire.
+    message.textContent = '';
   }
   showSiteSwitches(document, settings);
 }

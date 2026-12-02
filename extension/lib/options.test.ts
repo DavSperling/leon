@@ -311,12 +311,34 @@ describe('la page d’options, en français', () => {
     const signingOut = document.click('sign-out');
     await vi.waitFor(() => expect(calls.revoked).toEqual([DRAWN]));
     document.byId('token').value = PASTED;
-    const saving = document.submit();
-    open();
-    await Promise.all([signingOut, saving]);
+    // Le verrou est pris : l'enregistrement est refusé aussitôt, et la page dit d'attendre.
+    await document.submit();
     expect(document.byId('token-message').textContent).toBe(BUSY);
+    open();
+    await signingOut;
+    // La déconnexion change le jeton enregistré : ce message d'attente ne vaut plus.
+    expect(document.byId('token-message').textContent).toBe('');
     expect(document.byId('sign-in-message').textContent).toBe('Extension déconnectée.');
     expect((await loadSettings(store)).token).toBeNull();
+  });
+
+  it('« Jeton enregistré. » disparaît quand le jeton enregistré change, « Se connecter » ou « Se déconnecter »', async () => {
+    const { document, changed } = await openOptions();
+    document.byId('token').value = PASTED;
+    await document.submit();
+    expect(document.byId('token-message').textContent).toBe('Jeton enregistré.');
+    // Un nouveau dessin sans changement de jeton (un autre onglet, l'arrière-plan) laisse le message.
+    await changed(STATUS_KEY);
+    expect(document.byId('token-message').textContent).toBe('Jeton enregistré.');
+    await document.click('sign-in');
+    expect(document.byId('token-message').textContent).toBe('');
+    expect(document.byId('sign-in-message').textContent).toContain('Extension connectée.');
+    // Le champ vide enregistré avec un jeton tiré dit que l'extension garde sa connexion : « Se déconnecter » l'efface.
+    await document.submit();
+    expect(document.byId('token-message').textContent).not.toBe('');
+    await document.click('sign-out');
+    expect(document.byId('token-message').textContent).toBe('');
+    expect(document.byId('sign-in-message').textContent).toBe('Extension déconnectée.');
   });
 
   it.each([

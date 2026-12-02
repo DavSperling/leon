@@ -77,16 +77,18 @@ const PRET: HomeBrouillon = {
   source: { title: 'Contrat', url: null, kind: 'gmail' },
 };
 
-// Les éléments de l'Accueil, dans l'ordre où il les rend (fragments compris), et ceux que la pile reçoit à placer :
-// au-dessus d'elle (`lead`), puis à droite (`side`).
+// Les éléments de l'Accueil, dans l'ordre où il les rend (fragments compris), et ceux que sa grille reçoit à placer :
+// le titre (`title`), ce qui va dessous (`head`), puis ses widgets (`widgets`), dans leur ordre par défaut.
 function flat(node: ReactNode): ReactElement<Record<string, unknown>>[] {
   if (Array.isArray(node)) return node.flatMap(flat);
   if (!isValidElement<Record<string, unknown>>(node)) return [];
+  const { children, title, head, widgets } = node.props;
   return [
     node,
-    ...flat(node.props.children as ReactNode),
-    ...flat(node.props.lead as ReactNode),
-    ...flat(node.props.side as ReactNode),
+    ...flat(children as ReactNode),
+    ...flat(title as ReactNode),
+    ...flat(head as ReactNode),
+    ...flat(Object.values((widgets ?? {}) as Record<string, ReactNode>)),
   ];
 }
 // `/` sans recherche : la page rend l'Accueil, un composant asynchrone, bâti ici à la main.
@@ -103,21 +105,19 @@ describe('l’Accueil : la ligne de l’agent « Brouillons de réponse »', () 
   // Ce que la ligne reçoit de l'Accueil.
   const received = (elements: ReactElement<Record<string, unknown>>[]) => {
     const props = elements.find((element) => element.type === ReplyDrafts)?.props;
-    return (
-      props && { name: props.name, demandes: props.demandes, prets: props.prets, max: props.max }
-    );
+    return props && { demandes: props.demandes, prets: props.prets, max: props.max };
   };
 
-  it('la pile porte l’Accueil : le bonjour puis le champ au-dessus d’elle, avec ce que l’Accueil a lu, son prénom, et la borne d’une réponse', async () => {
+  it('le widget « Vos mails » suit le bonjour et le champ, avec ce que l’Accueil a lu et la borne d’une réponse', async () => {
     vi.mocked(readHomeBrouillons).mockResolvedValue({ demandes: [DEMANDE], prets: [] });
 
     const { elements, types } = await home();
 
-    expect(types.indexOf(ReplyDrafts)).toBeGreaterThanOrEqual(0);
-    expect(types.indexOf(Greeting)).toBeGreaterThan(types.indexOf(ReplyDrafts));
+    expect(types.indexOf(Greeting)).toBeGreaterThanOrEqual(0);
     expect(types.indexOf(HomeAsk)).toBeGreaterThan(types.indexOf(Greeting));
+    expect(types.indexOf(ReplyDrafts)).toBeGreaterThan(types.indexOf(HomeAsk));
+    expect(elements.find((element) => element.type === Greeting)?.props.name).toBe('Julie');
     expect(received(elements)).toEqual({
-      name: 'Julie',
       demandes: [DEMANDE],
       prets: [],
       max: 1000,
@@ -139,7 +139,6 @@ describe('l’Accueil : la ligne de l’agent « Brouillons de réponse »', () 
     const { elements } = await home();
 
     expect(received(elements)).toEqual({
-      name: 'Julie',
       demandes: [RELANCE, repondue],
       prets: [PRET],
       max: 1000,

@@ -318,16 +318,34 @@ export function Sidebar({ recents, reconnect, stale, className, ...viewer }: Sid
   const t = useTranslations('shell');
   const collapsed = useRailCollapsed();
   const toggleLabel = collapsed ? t('expandSidebar') : t('collapseSidebar');
+  // Repliée, la barre s'ouvre en grand au survol de la souris, par-dessus la page (qui ne bouge pas), et se referme
+  // quand la souris sort. Un court délai : traverser le bord en passant ne l'ouvre pas.
+  const [peek, setPeek] = useState(false);
+  const peekTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const folded = collapsed && !peek;
+  useEffect(() => {
+    if (!collapsed) setPeek(false);
+    return () => clearTimeout(peekTimer.current);
+  }, [collapsed]);
 
   return (
     <aside
       id="barre-laterale"
       aria-label={t('sidebar')}
-      data-rail={collapsed ? 'replie' : 'deplie'}
+      data-rail={folded ? 'replie' : 'deplie'}
+      onPointerEnter={(e) => {
+        if (collapsed && e.pointerType === 'mouse')
+          peekTimer.current = setTimeout(() => setPeek(true), 120);
+      }}
+      onPointerLeave={() => {
+        clearTimeout(peekTimer.current);
+        setPeek(false);
+      }}
       className={cn(
         'group/rail fixed top-[var(--inset)] bottom-[var(--inset)] left-[var(--inset)] z-30 flex flex-col rounded-card border border-line bg-sheet p-3 shadow-lift transition-[width]',
         EASE,
-        collapsed ? cn('w-[var(--rail-w)]', EASE_FOLD) : 'w-[var(--side-w)]',
+        folded ? cn('w-[var(--rail-w)]', EASE_FOLD) : 'w-[var(--side-w)]',
+        peek && 'z-40',
         className,
       )}
     >

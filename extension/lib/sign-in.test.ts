@@ -151,7 +151,7 @@ describe('signIn', () => {
   it('demande l’accès à l’origine du serveur avant l’échange', async () => {
     const { deps, calls } = await setup();
     await signIn(deps);
-    expect(calls.asked).toContainEqual([`${SERVER}/*`]);
+    expect(calls.asked).toContainEqual(['http://localhost/*']);
   });
 
   it('révoque l’ancien jeton tiré, après avoir gardé le nouveau', async () => {

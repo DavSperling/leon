@@ -1,6 +1,6 @@
 import type { RejectReason, Site } from './exchange';
 import type { DropReason } from './outbox';
-import type { CAPTURE_HOSTS } from './permissions';
+import { type CAPTURE_HOSTS, serverHostPattern } from './permissions';
 import { type CaptureStatus, hasConsent, rejectionToShow, type Settings } from './settings';
 
 // Les accès aux origines du manifeste que la personne a laissés. Firefox (127 et plus) et Chrome lui permettent
@@ -28,7 +28,7 @@ export async function checkAccess(serverUrl: string, contains: Contains): Promis
   };
   // Les mêmes motifs que hostPermissionsFor(serverUrl) (permissions.ts), que le test compare.
   const [server, claude_ai, chatgpt] = await Promise.all([
-    granted(`${serverUrl}/*`),
+    granted(serverHostPattern(serverUrl)),
     granted(SITE_HOSTS.claude_ai),
     granted(SITE_HOSTS.chatgpt),
   ]);

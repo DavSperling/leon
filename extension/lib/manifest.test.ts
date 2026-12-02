@@ -121,10 +121,10 @@ describe('manifestFor', () => {
     expect(localFirefox).toEqual(localChrome);
   });
 
-  it('les hôtes suivent le serveur', () => {
+  it('les hôtes suivent le serveur, sans son port', () => {
     expect(
       manifestFor({ serverUrl: LOCAL_URL, browser: 'firefox', store: false }).host_permissions,
-    ).toEqual(['https://claude.ai/*', 'https://chatgpt.com/*', 'http://localhost:3000/*']);
+    ).toEqual(['https://claude.ai/*', 'https://chatgpt.com/*', 'http://localhost/*']);
   });
 });
 

@@ -56,10 +56,10 @@ describe('checkAccess', () => {
     ).toEqual({ server: true, claude_ai: true, chatgpt: false });
   });
 
-  it('suit le serveur de la version', async () => {
+  it('suit le serveur de la version, par le motif sans port du manifeste', async () => {
     const access = await checkAccess(
       'http://localhost:3000',
-      async ({ origins }) => origins[0] !== 'http://localhost:3000/*',
+      async ({ origins }) => origins[0] !== 'http://localhost/*',
     );
     expect(access.server).toBe(false);
   });

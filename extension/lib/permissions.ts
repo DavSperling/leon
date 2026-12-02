@@ -16,6 +16,13 @@ export function serverUrlFromEnv(value: string | undefined): string {
   return url.origin;
 }
 
+// Le motif d'accès au serveur, sans son port : Firefox n'en accepte aucun (il n'en tire alors aucun accès et envoie un
+// pré-vol CORS), et Chrome lit « http://localhost/* » comme valable pour tous les ports de localhost.
+export function serverHostPattern(serverUrl: string): string {
+  const { protocol, hostname } = new URL(serverUrl);
+  return `${protocol}//${hostname}/*`;
+}
+
 export function hostPermissionsFor(serverUrl: string): string[] {
-  return [...CAPTURE_HOSTS, `${serverUrl}/*`];
+  return [...CAPTURE_HOSTS, serverHostPattern(serverUrl)];
 }

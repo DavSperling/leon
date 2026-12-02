@@ -176,14 +176,14 @@ const CONSENT_LINES = [
 // du lot 12 (D23, D30 : l'usage `resume` le couvre aussi ; écrit au futur avant lui, pour ne pas redemander l'accord).
 // Les quatre installateurs le montrent tel quel (décision d'Amos du 11/11). Amendé le 12/11, décision 4 d'Amos, sans
 // redemander l'accord : le résumé se lit comme la session (l'auteur, et ses managers sur le site) ; l'état d'un fil,
-// lui, reste à l'auteur seul (`versions_memoire` n'a pas la lecture d'équipe).
+// lui, n'a pas la lecture d'équipe (`versions_memoire`).
 // Amendé le 01/12 (partage de la mémoire), décision d'Amos, sans redemander l'accord : ceux à qui l'auteur ouvre ses
-// sessions.
+// sessions lisent le résumé, et l'état de ses fils de code qu'il leur ouvre (0108).
 export const RESUME_LINES = [
   'Session summaries (usage "resume", optional, asked separately):',
   "  - A summary of each session is written by Leon's model provider: once a session with at least 6 of your messages has ended, the Leon server sends its actions, the state of its pull requests and the end of its exchanges (40,000 characters at most, secrets already masked) to Leon's model provider, which writes the summary. If the session goes on later, a new summary replaces the old one.",
   "  - The summary can be read like the session: by you, by the people you open it to and, on the Leon website, by the managers above you. Leon's search finds it; it is never added to the context of a new session. Withdrawing your consent stops new summaries: it tells the Leon server this computer is connected to (only that server and account: one this computer used before is not told). If this computer is offline then, a summary already planned may still be written within an hour, and Leon later tells the server this computer is connected to by then: at the next session start of a tool that keeps its hooks, or when you run the withdrawal again.",
-  "  - The same usage also keeps the state of your work threads up to date (a thread gathers the sessions, pull requests and sources about one piece of work): the Leon server sends to Leon's model provider the actions, exchanges and summaries of your sessions that have this usage, the state of their pull requests and the sources linked to the thread that you can see, and the provider writes that state. It stays private to you. Withdrawing your consent stops this too, once the Leon server is told.",
+  "  - The same usage also keeps the state of your work threads up to date (a thread gathers the sessions, pull requests and sources about one piece of work): the Leon server sends to Leon's model provider the actions, exchanges and summaries of your sessions that have this usage, the state of their pull requests and the sources linked to the thread that you can see, and the provider writes that state. It can be read by you and by the people you open your code threads to. Withdrawing your consent stops this too, once the Leon server is told.",
 ];
 
 // Le texte de l'usage `lecture` (C7 révisé, D24, D30 ; décisions d'Amos du 11/11), testé mot pour mot : un seul texte,

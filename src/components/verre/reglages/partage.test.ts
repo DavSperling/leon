@@ -13,7 +13,6 @@ vi.mock('@/app/(app)/settings/actions', () => ({
   openShareAction: vi.fn(),
   closeShareAction: vi.fn(),
 }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const DAY = new Date('2026-11-30T09:00:00Z');
 const PROJET = 'github.com/acme/leon';
@@ -132,12 +131,16 @@ describe('SharingSection', () => {
     expect(html).toContain(fr.settings.sharingReadEmpty);
   });
 
-  it('rien d’ouvert : la phrase vide et « Ouvrir autre chose »', () => {
-    const html = text(
-      render({ data: { partages: [], lectures: {}, repos: [] }, members: [AMOS], groups: [] }),
-    );
-    expect(html).toContain(fr.settings.sharingEmpty);
-    expect(html).toContain(fr.settings.sharingOpen);
+  it('rien d’ouvert : un titre court, la phrase vide en description, et « Ouvrir autre chose »', () => {
+    const html = render({
+      data: { partages: [], lectures: {}, repos: [] },
+      members: [AMOS],
+      groups: [],
+    });
+    expect(html).toMatch(/<h3[^>]*>Rien n’est ouvert<\/h3>/);
+    expect(html).not.toMatch(new RegExp(`<h3[^>]*>${fr.settings.sharingEmpty}`));
+    expect(text(html)).toContain(fr.settings.sharingEmpty);
+    expect(text(html)).toContain(fr.settings.sharingOpen);
   });
 
   it('le partage illisible : le message, pas une liste vide', () => {

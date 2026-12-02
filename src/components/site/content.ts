@@ -503,7 +503,7 @@ export const SITUATIONS: Situation[] = [
     moment: 'Refaire une analyse d’il y a un mois',
     title: 'Retrouver ce qu’on a trouvé avec son assistant d’IA',
     question: 'la requête de rétention par cohorte sans les comptes de test',
-    does: 'En septembre, il a mis au point la requête avec son assistant d’IA, pièges compris. La conversation, captée par l’extension, se retrouve en une recherche, à côté du ticket qui demandait la courbe. Seuls lui et, sur le site de Leon, ses managers peuvent la lire.',
+    does: 'En septembre, il a mis au point la requête avec son assistant d’IA, pièges compris. La conversation, captée par l’extension, se retrouve en une recherche, à côté du ticket qui demandait la courbe. Seuls lui, ceux à qui il l’ouvre et, sur le site de Leon, ses managers peuvent la lire.',
     gain: 'La version finale, pas le premier essai qui était faux, avec le raisonnement autour.',
     tools: ['linear'],
     alsoReads: 'Ses conversations d’IA',
@@ -555,7 +555,7 @@ export const PILLARS: Pillar[] = [
     text: 'Leon ne résume pas et ne tient pas de fiches. Il garde chaque élément tel qu’il a été écrit, avec un lien vers l’original, et masque les secrets reconnaissables avant de les stocker.',
     points: [
       'Chaque résultat s’ouvre dans son outil d’origine',
-      'Discussions privées ; conversations d’IA, sessions et notes que leur auteur et, sur le site de Leon, ses managers peuvent lire',
+      'Discussions privées ; conversations d’IA, sessions et notes que leur auteur, ceux à qui il les ouvre et, sur le site de Leon, ses managers peuvent lire',
       'Clés d’API, jetons et mots de passe de .env masqués avant stockage',
     ],
   },
@@ -645,7 +645,7 @@ export const NOT_YET = [
   { title: 'SOC 2 et ISO 27001', text: 'Leon n’a aucune des deux certifications à ce jour.' },
   {
     title: 'Les droits de chaque outil, repris tels quels',
-    text: 'Pour l’instant, ce que lit une connexion est visible par défaut de toute l’équipe, sauf une boîte mail (Outlook, Gmail), Google Drive, OneDrive / SharePoint et Slack, qui peuvent être lus par qui les branche et, sur le site de Leon, par ses managers en remontant. Teams est le premier outil dont Leon reprend les droits : une conversation, un canal ou une réunion est visible des collègues qui en sont membres.',
+    text: 'Pour l’instant, ce que lit une connexion est visible par défaut de toute l’équipe, sauf une boîte mail (Outlook, Gmail), Google Drive, OneDrive / SharePoint et Slack, qui peuvent être lus par qui les branche, par ceux à qui il les ouvre et, sur le site de Leon, par ses managers en remontant. Teams est le premier outil dont Leon reprend les droits : une conversation, un canal ou une réunion est visible des collègues qui en sont membres.',
   },
   { title: 'L’export des données', text: 'Pas encore d’export des données d’un espace.' },
 ] as const;
@@ -1211,7 +1211,7 @@ const SITUATIONS_EN: Situation[] = [
     moment: 'Rerunning an analysis from last month',
     title: 'Retrieve what you worked out with your AI assistant',
     question: 'the cohort retention query without the test accounts',
-    does: 'In September he built the query with his AI assistant, edge cases included. The conversation, captured by the extension, comes back in one search next to the ticket that requested the chart. Only he and, on the Leon website, his managers can read it.',
+    does: 'In September he built the query with his AI assistant, edge cases included. The conversation, captured by the extension, comes back in one search next to the ticket that requested the chart. Only he, the people he opens it to and, on the Leon website, his managers can read it.',
     gain: 'The final, corrected query, with the reasoning that led to it.',
     tools: ['linear'],
     alsoReads: 'His AI conversations',
@@ -1259,7 +1259,7 @@ const PILLARS_EN: Pillar[] = [
     text: 'Leon stores each item verbatim, with a link to the original. Recognizable secrets are redacted before anything is stored.',
     points: [
       'Every result opens in its source tool',
-      'Private chats; AI conversations, sessions and notes that can be read by their author and, on the Leon website, by their managers',
+      'Private chats; AI conversations, sessions and notes that can be read by their author, by the people they open them to and, on the Leon website, by their managers',
       'API keys, tokens and .env secrets redacted before storage',
     ],
   },
@@ -1344,7 +1344,7 @@ const NOT_YET_EN: Twin<typeof NOT_YET> = [
   { title: 'SOC 2 and ISO 27001', text: 'Leon holds neither certification today.' },
   {
     title: 'Mirroring each tool’s own permissions',
-    text: 'For now a connection’s content is shared with the whole team by default, except email (Outlook, Gmail), Google Drive, OneDrive / SharePoint and Slack, which can be read by whoever connects them and, on the Leon website, by the managers above them. Teams is the first tool whose permissions Leon carries over: a chat, channel or meeting is visible to the colleagues who are members of it.',
+    text: 'For now a connection’s content is shared with the whole team by default, except email (Outlook, Gmail), Google Drive, OneDrive / SharePoint and Slack, which can be read by whoever connects them, by the people they open them to and, on the Leon website, by the managers above them. Teams is the first tool whose permissions Leon carries over: a chat, channel or meeting is visible to the colleagues who are members of it.',
   },
   { title: 'Data export', text: 'No export of a workspace’s data yet.' },
 ];

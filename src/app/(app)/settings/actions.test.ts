@@ -612,10 +612,12 @@ describe('openShareAction et closeShareAction', () => {
     expect(revalidatePath).not.toHaveBeenCalled();
   });
 
-  it('closeShareAction : refermé, /settings est revalidé ; rien de refermé, rien ne l’est', async () => {
+  // Rien de refermé : la ligne l'était déjà (un autre onglet) ; /settings est revalidé pour qu'elle disparaisse.
+  it('closeShareAction : refermé ou déjà refermé, /settings est revalidé', async () => {
     vi.mocked(refermerPartage).mockResolvedValueOnce(false);
     expect(await closeShareAction({ cleId: ID, destinataire: ID })).toEqual({ ok: false });
-    expect(revalidatePath).not.toHaveBeenCalled();
+    expect(revalidatePath).toHaveBeenCalledWith('/settings');
+    vi.mocked(revalidatePath).mockClear();
     vi.mocked(refermerPartage).mockResolvedValueOnce(true);
     expect(await closeShareAction({ cleId: ID, destinataire: ID })).toEqual({ ok: true });
     expect(refermerPartage).toHaveBeenLastCalledWith(ctx, { cleId: ID, destinataire: ID });

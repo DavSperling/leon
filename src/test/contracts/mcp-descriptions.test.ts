@@ -223,10 +223,11 @@ describe('description de remember', () => {
     ).not.toMatch(/restor|restaur/i);
   });
 
-  // Décision 3 d'Amos du 12/11 : une note se lit comme les sessions, par l'auteur et ses managers sur le site (0057).
-  it('dit qui lit la note : l’utilisateur et, sur le site, ses managers, pas « private »', () => {
+  // Décision 3 d'Amos du 12/11 : une note se lit comme les sessions, par l'auteur et ses managers sur le site (0057) ;
+  // depuis le 01/12, aussi par ceux à qui l'auteur ouvre ses sessions (0108).
+  it('dit qui lit la note : l’utilisateur, ceux à qui il l’ouvre et, sur le site, ses managers, pas « private »', () => {
     expect(REMEMBER_DESCRIPTION).toContain(
-      "It can be read like the user's sessions: by the user and, on the Leon website, by the managers above them.",
+      "It can be read like the user's sessions: by the user, by the people they open them to and, on the Leon website, by the managers above them.",
     );
     expect(REMEMBER_DESCRIPTION).not.toMatch(/private/i);
   });

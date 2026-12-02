@@ -11,13 +11,13 @@ export const onedriveCatalog: CatalogEntry = {
   docsUrl: 'https://learn.microsoft.com/en-us/graph/permissions-reference',
   triedForReal: false,
   warning:
-    'Le texte des fichiers peut être lu, comme une conversation, par vous et, sur le site de Leon, par vos managers en remontant. Les images et les PDF scannés ne sont pas lus, ni les fichiers de plus de 10 Mo.',
+    'Le texte des fichiers peut être lu, comme une conversation, par vous, par ceux à qui vous les ouvrez et, sur le site de Leon, par vos managers en remontant. Les images et les PDF scannés ne sont pas lus, ni les fichiers de plus de 10 Mo.',
   en: {
     fields: {},
     keyHelp: '',
     oauthHelp:
       'Microsoft asks you to allow Leon full access to every file you can open, in OneDrive and in SharePoint sites: read, create, edit, and delete. Leon asks for these permissions up front so it won’t need to ask you again later; today it only reads your OneDrive and the document libraries of your sites (PDFs, Word, Excel, and PowerPoint files, text files), and changes or deletes nothing. A personal account (outlook.com, hotmail.com) connects directly: Leon reads only its OneDrive. For a work account, your company’s Microsoft admin must first have approved Leon, once for the whole company: without that, Microsoft refuses the connection.',
     warning:
-      'The text of files can be read, like a conversation, by you and, on the Leon website, by the managers above you. Images, scanned PDFs, and files over 10 MB are not read.',
+      'The text of files can be read, like a conversation, by you, by the people you open them to and, on the Leon website, by the managers above you. Images, scanned PDFs, and files over 10 MB are not read.',
   },
 };

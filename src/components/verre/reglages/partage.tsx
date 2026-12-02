@@ -1,7 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { useId, useState, useTransition } from 'react';
+import { type RefObject, useId, useRef, useState, useTransition } from 'react';
 import { closeShareAction, openShareAction } from '@/app/(app)/settings/actions';
 import {
   Button,
@@ -77,6 +77,8 @@ export function SharingSection({
   const [open, setOpen] = useState(false);
   // un panneau neuf à chaque ouverture : ni choix ni erreur de la fois d'avant
   const [session, setSession] = useState(0);
+  // la ligne refermée emporte le bouton qui avait le focus : il passe à « Ouvrir autre chose »
+  const opener = useRef<HTMLButtonElement>(null);
   if (!data) {
     return (
       <Notice tone="error" live="alert">
@@ -109,7 +111,12 @@ export function SharingSection({
               <li key={destinataire}>
                 <ul>
                   {rows.map((partage) => (
-                    <SharedRow key={partage.cleId} partage={partage} words={words} />
+                    <SharedRow
+                      key={partage.cleId}
+                      partage={partage}
+                      words={words}
+                      opener={opener}
+                    />
                   ))}
                 </ul>
                 <Reads
@@ -123,9 +130,10 @@ export function SharingSection({
           </ul>
         </GlassCard>
       ) : (
-        <EmptyState title={t('sharingEmpty')} />
+        <EmptyState title={t('sharingEmptyTitle')} description={t('sharingEmpty')} />
       )}
       <Button
+        ref={opener}
         className="w-fit"
         onClick={() => {
           setSession((n) => n + 1);
@@ -149,8 +157,17 @@ export function SharingSection({
 
 type Words = ReturnType<typeof useWords>;
 
-// Une famille ouverte à un destinataire, et « Refermer » : coupé à la requête suivante du destinataire.
-function SharedRow({ partage, words }: { partage: PartageRow; words: Words }) {
+// Une famille ouverte à un destinataire, et « Refermer » : coupé à la requête suivante du destinataire. Déjà refermée
+// (un autre onglet), la ligne disparaît aussi, et l'écran le dit.
+function SharedRow({
+  partage,
+  words,
+  opener,
+}: {
+  partage: PartageRow;
+  words: Words;
+  opener: RefObject<HTMLButtonElement | null>;
+}) {
   const t = useTranslations('settings');
   const [pending, startClosing] = useTransition();
   const what = words.what(partage.famille, partage.projet);
@@ -162,7 +179,8 @@ function SharedRow({ partage, words }: { partage: PartageRow; words: Words }) {
           cleId: partage.cleId,
           destinataire: partage.destinataire,
         });
-        if (!ok) toast.error(t('sharingFailed'));
+        if (!ok) toast(t('sharingAlreadyClosed'));
+        requestAnimationFrame(() => opener.current?.focus({ preventScroll: true }));
       } catch {
         toast.error(t('sharingFailed'));
       }
@@ -180,7 +198,7 @@ function SharedRow({ partage, words }: { partage: PartageRow; words: Words }) {
         size="sm"
         className="justify-self-end"
         loading={pending}
-        loadingLabel={t('sending')}
+        loadingLabel={t('sharingClosing')}
         aria-label={`${t('sharingClose')} · ${what} · ${who}`}
         onClick={close}
       >

@@ -258,14 +258,15 @@ export async function openShareAction(input: {
   return { ok: true };
 }
 
-// Refermer : la règle `refermer` borne à ce que la personne a ouvert. Faux si rien n'a été refermé.
+// Refermer : la règle `refermer` borne à ce que la personne a ouvert. Faux si rien n'a été refermé (déjà refermé,
+// dans un autre onglet) : la page est relue aussi, et la ligne périmée disparaît.
 export async function closeShareAction(input: {
   cleId: string;
   destinataire: string;
 }): Promise<{ ok: boolean }> {
   const ctx = await requireUserContext();
   const ok = await refermerPartage(ctx, input);
-  if (ok) revalidatePath('/settings');
+  revalidatePath('/settings');
   return { ok };
 }
 

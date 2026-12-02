@@ -22,9 +22,12 @@ export function createLeonMcpServer(
     { name: 'leon', version: '0.1.0' },
     { instructions: MCP_INSTRUCTIONS },
   );
-  registerSearchTool(server, ctx, client, deps);
-  registerFetchTool(server, ctx, client);
-  registerThreadTools(server, ctx, client);
+  // Ces outils lisent pour le porteur du jeton, ce qu'on lui a ouvert compris (0108) ;
+  // briefing, remember et lessons gardent son contexte seul.
+  const lecteur = { ...ctx, partages: true };
+  registerSearchTool(server, lecteur, client, deps);
+  registerFetchTool(server, lecteur, client);
+  registerThreadTools(server, lecteur, client);
   registerLessonsTool(server, ctx, client);
   registerBriefingTool(server, ctx, client);
   registerRememberTool(server, ctx, client);

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   ANSWER_PATH,
@@ -19,6 +20,7 @@ import { auth } from '@/server/auth/auth';
 import { createUserWithOrganization } from '@/server/auth/sign-up';
 import { resolveTenantContext, type TenantContext } from '@/server/auth/tenant-context';
 import { members } from '@/server/db/schema/auth';
+import { readLog } from '@/server/db/schema/memory';
 import { createDiscussion, getDiscussion } from '@/server/discussion/discussions';
 import { createFakeEmbedder } from '@/server/embeddings/fake-embedder';
 import * as registryModule from '@/server/embeddings/registry';
@@ -27,6 +29,7 @@ import * as getLlmModule from '@/server/llm/get-llm';
 import { LlmError } from '@/server/llm/llm';
 import * as searchModule from '@/server/search/search';
 import { adminDb, adminPool } from '@/test/db';
+import { ouvrir } from '@/test/fixtures';
 import { dropTeams, seedIndexed } from '@/test/seed-indexed';
 import { TEST_ENV } from '@/test/test-env';
 import { sessionRoutes } from './session-routes';
@@ -239,6 +242,22 @@ describe(`GET ${ANSWER_PATH}`, () => {
     expect(prompt).toContain('Ticket quetzal');
     expect(prompt).not.toContain('Conversation privée');
     expect(prompt).not.toContain('Note personnelle');
+  });
+
+  // 0108 : la réponse lit pour la personne, ce qu'on lui a ouvert compris ; elle ne note rien au journal.
+  it('envoie au modèle, pour Bob, la conversation qu’Alice lui a ouverte, sans rien noter au journal', async () => {
+    const { alice, bob, shown } = await setupTeam();
+    const llm = fakeModel();
+    await ouvrir(alice.ctx, 'conversations', null, bob.ctx.userId);
+
+    await eventsOf(await ask(bob, 'clause pénalité quetzal', { results: shown }));
+
+    const prompt = JSON.stringify(llm.calls);
+    expect(prompt).toContain('Ticket quetzal');
+    expect(prompt).toContain('Conversation privée');
+    expect(await adminDb.select().from(readLog).where(eq(readLog.userId, bob.ctx.userId))).toEqual(
+      [],
+    );
   });
 
   // Vigilance 5.

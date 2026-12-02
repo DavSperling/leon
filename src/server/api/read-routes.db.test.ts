@@ -15,7 +15,7 @@ import { writeNote } from '@/server/memory/notes';
 import { writeVersion } from '@/server/memory/versions';
 import { apiRequest } from '@/test/api-request';
 import { adminDb } from '@/test/db';
-import { seedThread } from '@/test/fixtures';
+import { ouvrir, refermer, seedThread } from '@/test/fixtures';
 import { dropTeams, newTeam, seedIndexed } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
 
@@ -200,6 +200,17 @@ describe('POST /api/v1/fil', () => {
     expect(await readsBy(paul)).toEqual([]);
   });
 
+  it('un fil ouvert se lit avec son auteur ; refermé, introuvable à la requête suivante', async () => {
+    const [paul, marie] = await team();
+    const id = await fil(paul, { sessions: [await session(paul)] });
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+
+    expect(await texte(await post(API_PATHS.fil, marie.token, { id }))).toContain('auteur="Paul"');
+
+    await refermer(paul, marie.userId);
+    expect(await texte(await post(API_PATHS.fil, marie.token, { id }))).toBe(THREAD_NOT_FOUND);
+  });
+
   it('un titre et un état piégés restent échappés', async () => {
     const [paul] = await team();
     const one = await session(paul);
@@ -240,6 +251,19 @@ describe('POST /api/v1/dossier', () => {
     expect(
       await texte(await post(API_PATHS.dossier, marie.token, { projet: 'github.com/a/b' })),
     ).toBe('No threads on this project yet.');
+  });
+
+  it('mes fils, puis ceux qu’on m’a ouverts, même plus récents', async () => {
+    const [paul, marie] = await team();
+    const mien = await fil(marie, { branches: ['marie/fil'] });
+    const sien = await fil(paul);
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+
+    const text = await texte(await post(API_PATHS.dossier, marie.token, {}));
+
+    expect(text).toContain(`<fil id="${sien}" titre="paul/fil" auteur="Paul"`);
+    expect(text.indexOf(`<fil id="${mien}"`)).toBeGreaterThan(-1);
+    expect(text.indexOf(`<fil id="${mien}"`)).toBeLessThan(text.indexOf(`<fil id="${sien}"`));
   });
 });
 
@@ -306,6 +330,26 @@ describe('POST /api/v1/chercher', () => {
 
     expect(embed).toHaveBeenCalledTimes(1);
     expect(embed.mock.calls[0]?.[0]).toEqual([`quokka ${SECRET_MASK}`]);
+  });
+
+  it('cherche aussi dans ce qu’on a ouvert au porteur du jeton, plus rien une fois refermé', async () => {
+    const [paul, marie] = await team();
+    const word = 'tamandua';
+    const { sourceId } = await seedIndexed(paul, {
+      title: 'Session de Paul',
+      metadata: { project: PROJECT },
+      turns: [{ text: `${word} chez Paul` }],
+    });
+    vi.spyOn(registryModule, 'getEmbedder').mockReturnValue(createFakeEmbedder());
+    const chercher = async () =>
+      texte(await post(API_PATHS.chercher, marie.token, { requete: word }));
+
+    expect(await chercher()).not.toContain('Session de Paul');
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+    expect(await chercher()).toContain('titre="Session de Paul"');
+    expect((await readsBy(marie)).map((row) => row.sourceId)).toEqual([sourceId]);
+    await refermer(paul, marie.userId);
+    expect(await chercher()).not.toContain('Session de Paul');
   });
 
   it('une session trouvée cite son fil et ses PR, comme au MCP', async () => {

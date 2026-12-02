@@ -4,6 +4,7 @@ import { briefingExists, refreshBriefing } from '@/server/briefing/briefings';
 import { getLlm } from '@/server/llm/get-llm';
 import { LlmError } from '@/server/llm/llm';
 import { logError } from '@/server/log';
+import { recordReads } from '@/server/memory/read-log';
 import { fetchPassageContext } from '@/server/search/context';
 import { searchShell } from '@/server/shell/shell';
 import {
@@ -19,6 +20,7 @@ vi.mock('@/server/auth/session', () => ({
   signOutCurrentUser: vi.fn(),
 }));
 vi.mock('@/server/search/context', () => ({ fetchPassageContext: vi.fn() }));
+vi.mock('@/server/memory/read-log', () => ({ recordReads: vi.fn() }));
 vi.mock('@/server/shell/shell', () => ({
   NOTHING_FOUND: { tools: [], people: [], documents: [], discussions: [] },
   searchShell: vi.fn(),
@@ -98,7 +100,10 @@ describe('previewPassageAction', () => {
 
     const result = await previewPassageAction(PASSAGE);
 
-    expect(fetchPassageContext).toHaveBeenCalledWith({ ...CTX, equipe: true }, PASSAGE);
+    expect(fetchPassageContext).toHaveBeenCalledWith(
+      { ...CTX, equipe: true, partages: true },
+      PASSAGE,
+    );
     expect(result).toMatchObject({
       ok: true,
       preview: {
@@ -109,10 +114,28 @@ describe('previewPassageAction', () => {
     });
   });
 
-  it('dit « introuvable » pour un passage invisible ou inconnu, sans rien d’autre', async () => {
+  it('note au journal la lecture d’une ligne ouverte par un coéquipier, et elle seule', async () => {
+    vi.mocked(fetchPassageContext).mockResolvedValue(context);
+
+    await previewPassageAction(PASSAGE);
+
+    expect(recordReads).toHaveBeenCalledOnce();
+    expect(recordReads).toHaveBeenCalledWith(
+      { ...CTX, equipe: true, partages: true },
+      {
+        tool: 'fetch',
+        client: 'interface',
+        reads: [{ sourceId: 's1', passageId: PASSAGE }],
+        ouvertesSeules: true,
+      },
+    );
+  });
+
+  it('dit « introuvable » pour un passage invisible ou inconnu, sans rien noter', async () => {
     vi.mocked(fetchPassageContext).mockResolvedValue(null);
 
     expect(await previewPassageAction(PASSAGE)).toEqual({ ok: false, reason: 'introuvable' });
+    expect(recordReads).not.toHaveBeenCalled();
   });
 
   it('ne lit rien quand l’identifiant n’est pas un uuid', async () => {

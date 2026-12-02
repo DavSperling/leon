@@ -17,6 +17,7 @@ import {
 import { env } from '@/server/env';
 import { getLlm } from '@/server/llm/get-llm';
 import { logError } from '@/server/log';
+import { recordReads } from '@/server/memory/read-log';
 import { fetchPassageContext } from '@/server/search/context';
 import { NOTHING_FOUND, type ShellFound, searchShell } from '@/server/shell/shell';
 
@@ -33,17 +34,25 @@ export type PreviewResult =
   | { ok: false; reason: 'introuvable' | 'erreur' };
 
 // L'aperçu d'un résultat : le passage dans son contexte, les tours voisins, sous les droits de l'utilisateur
-// connecté (même lecture que l'outil `fetch` du MCP), plus le privé des gens sous lui, comme la recherche (0057). Un passage qu'il ne voit pas est « introuvable », comme un
-// passage qui n'existe pas. Le message d'une panne ne sort pas : il peut citer du texte de la mémoire. Un
-// identifiant qui n'est pas un uuid est « introuvable » sans requête (la base le refuserait par une erreur).
+// connecté (même lecture que l'outil `fetch` du MCP), plus le privé des gens sous lui, comme la recherche (0057), et ce
+// qu'on lui a ouvert (0108). Un passage qu'il ne voit pas est « introuvable », comme un passage qui n'existe pas. Celui
+// d'une ligne ouverte s'inscrit dans « Ce que X a lu » de son auteur (choix de Claude) ; la recherche et la réponse ne
+// notent rien. Le message d'une panne ne sort pas : il peut citer du texte de la mémoire. Un identifiant qui n'est pas
+// un uuid est « introuvable » sans requête (la base le refuserait par une erreur).
 export async function previewPassageAction(passageId: string): Promise<PreviewResult> {
   const ctx = await requireUserContext();
   if (!z.uuid().safeParse(passageId).success) return { ok: false, reason: 'introuvable' };
   try {
-    const context = await fetchPassageContext({ ...ctx, equipe: true }, passageId);
-    return context
-      ? { ok: true, preview: toPreviewView(context, await getLocale()) }
-      : { ok: false, reason: 'introuvable' };
+    const lecteur = { ...ctx, equipe: true, partages: true };
+    const context = await fetchPassageContext(lecteur, passageId);
+    if (!context) return { ok: false, reason: 'introuvable' };
+    await recordReads(lecteur, {
+      tool: 'fetch',
+      client: 'interface',
+      reads: [{ sourceId: context.source.sourceId, passageId }],
+      ouvertesSeules: true,
+    });
+    return { ok: true, preview: toPreviewView(context, await getLocale()) };
   } catch (error) {
     logError('search.preview_failed', error);
     return { ok: false, reason: 'erreur' };

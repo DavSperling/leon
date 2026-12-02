@@ -109,9 +109,10 @@ export const sessionRoutes = new Hono<SessionEnv>()
     const resultIds = parseAnswerResults(c.req.query(ANSWER_RESULTS_PARAM));
     if (resultIds === null) return c.json({ error: 'Invalid result list' }, 400);
     const leaving = new AbortController();
-    // Les mêmes droits que la page de résultats, privé des gens sous le lecteur compris (0057) : elle ne fait que lire.
+    // Les mêmes droits que la page de résultats, privé des gens sous le lecteur (0057) et ce qu'on lui a ouvert
+    // (0108) compris : elle ne fait que lire.
     const events = answerStream(
-      { ...c.var.ctx, equipe: true },
+      { ...c.var.ctx, equipe: true, partages: true },
       { query, resultIds },
       { llm: getLlm(env), embedder: getEmbedder(env), signal: leaving.signal },
     );

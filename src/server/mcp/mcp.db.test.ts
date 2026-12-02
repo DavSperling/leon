@@ -28,7 +28,7 @@ import { indexIngestRun } from '@/server/search/index-run';
 import * as searchModule from '@/server/search/search';
 import { apiRequest } from '@/test/api-request';
 import { adminDb, adminPool } from '@/test/db';
-import { seedThread as seedFil } from '@/test/fixtures';
+import { ouvrir, seedThread as seedFil } from '@/test/fixtures';
 import { dropTeams, emailOf, newTeam, seedIndexed } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
 import { NEIGHBOUR_TURNS } from './tools/fetch-tool';
@@ -1919,6 +1919,87 @@ describe('lectures des fils', () => {
 
       expect(result.isError).toBe(true);
       expect(await readsBy(marie)).toEqual([]);
+    });
+  });
+
+  describe('ce qu’on m’a ouvert', () => {
+    it('search du destinataire : la session ouverte, jamais le mail de l’auteur', async () => {
+      const { paul, marie } = await setupTeam();
+      await seedIndexed(paul, {
+        kind: 'claude_code',
+        title: 'Session quokka',
+        metadata: { project: PROJECT },
+        turns: [{ text: 'quokka dans la session' }],
+      });
+      await seedIndexed(paul, {
+        kind: 'gmail',
+        title: 'Mail quokka',
+        turns: [{ text: 'quokka dans le mail' }],
+      });
+      await ouvrir(paul, 'code', PROJECT, marie.userId);
+      await ouvrir(paul, 'conversations', null, marie.userId);
+      await ouvrir(paul, 'documents', null, marie.userId);
+
+      expect(titlesOf(await call(await connect(marie), 'search', { query: 'quokka' }))).toEqual([
+        'Session quokka',
+      ]);
+    });
+
+    it('fetch du destinataire : un passage de la session ouverte, noté par partage ; le mail, introuvable', async () => {
+      const { paul, marie } = await setupTeam();
+      const session = await seedIndexed(paul, {
+        kind: 'claude_code',
+        title: 'Session wombat',
+        metadata: { project: PROJECT },
+        turns: [{ text: 'wombat dans la session' }],
+      });
+      const mail = await seedIndexed(paul, {
+        kind: 'gmail',
+        title: 'Mail wombat',
+        turns: [{ text: 'wombat dans le mail' }],
+      });
+      await ouvrir(paul, 'code', PROJECT, marie.userId);
+      const asMarie = await connect(marie);
+      const passageId = (
+        await adminDb
+          .select({ id: passages.id })
+          .from(passages)
+          .where(eq(passages.sourceId, session.sourceId))
+      )[0]?.id as string;
+
+      const read = await call(asMarie, 'fetch', { passageId });
+      const refused = await call(asMarie, 'fetch', { sourceId: mail.sourceId });
+
+      expect(read.isError).toBeUndefined();
+      expect(read.text).toContain('wombat dans la session');
+      expect(refused.isError).toBe(true);
+      expect(
+        (await readsBy(marie)).map(({ sourceId, tool, parPartage }) => ({
+          sourceId,
+          tool,
+          parPartage,
+        })),
+      ).toEqual([{ sourceId: session.sourceId, tool: 'fetch', parPartage: true }]);
+    });
+
+    it('threads et thread du destinataire : le fil ouvert avec son auteur, rien avant ni après', async () => {
+      const { paul, marie } = await setupTeam();
+      const one = await codeSession(paul);
+      const id = await thread(paul, { sessions: [one] });
+      const asMarie = await connect(marie);
+
+      expect((await call(asMarie, 'threads', { projet: PROJECT })).text).toBe(
+        'No threads on this project yet.',
+      );
+      expect((await call(asMarie, 'thread', { projet: PROJECT, id })).text).toBe(THREAD_NOT_FOUND);
+
+      await ouvrir(paul, 'code', PROJECT, marie.userId);
+
+      const listed = await call(asMarie, 'threads', { projet: PROJECT });
+      expect(listed.text).toContain(`<fil id="${id}" titre="paul/fil" auteur="Paul Martin"`);
+      expect((await call(asMarie, 'thread', { projet: PROJECT, id })).text).toContain(
+        'auteur="Paul Martin"',
+      );
     });
   });
 

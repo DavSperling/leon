@@ -490,7 +490,7 @@ function ShareField({
         onValueChange={change}
         disabled={pending}
         options={options}
-        className="h-9"
+        className="h-auto min-h-9 py-1.5 max-shell:h-auto max-shell:min-h-11"
       />
       <span aria-live="polite" className="text-label">
         {said === 'saved' && <DoneMark>{t('saved')}</DoneMark>}

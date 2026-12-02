@@ -161,7 +161,7 @@ export function SidePanel({
           <header className="flex shrink-0 items-center gap-4 border-b border-line py-5 pr-4 pl-6">
             {picture}
             <div className="min-w-0 flex-1">
-              <RDialog.Title className="text-head font-semibold tracking-[-0.015em] [overflow-wrap:anywhere]">
+              <RDialog.Title className="text-head font-semibold tracking-[-0.015em] break-words">
                 {typeof title === 'string' ? nb(title) : title}
               </RDialog.Title>
               {sub && (

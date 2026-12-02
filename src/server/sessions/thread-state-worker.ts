@@ -91,8 +91,14 @@ const SOURCE_TURNS_MAX = 20;
 const SOURCE_TEXT_CHARS = 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Le nom de l'auteur d'un fil ouvert : choisi par la personne, il va au modèle, dans le texte gardé comme dans la sortie
-// structurée du MCP ; sur une ligne, borné.
+// structurée du MCP ; sur une ligne, borné. Sans rien de visible (vide, contrôle ou format seulement), un nom de
+// repli : un fil ouvert porte toujours un auteur, qui le distingue des miens.
 const AUTEUR_MAX = 80;
+const AUTEUR_REPLI = 'un coéquipier';
+const auteurDe = (name: string) => {
+  const nom = oneLine(name).slice(0, AUTEUR_MAX).toWellFormed();
+  return nom.replace(/\p{Cf}/gu, '') === '' ? AUTEUR_REPLI : nom;
+};
 // L'usage `resume`, sur une session envoyée par une CLI qui dit ses retraits au serveur : seule celle-là marque les
 // tours (`turns.injecte` non null, PR 3b du lot 12).
 const USAGE_RESUME = sql`(coalesce(s.metadata->'usages' @> '["resume"]'::jsonb, false)
@@ -208,14 +214,13 @@ export async function readFil(
   }>(sql`
     select s.metadata, s.owner_user_id as owner,
       case when s.owner_user_id <> ${ctx.userId}
-        then (select u.name from "user" u where u.id = s.owner_user_id) end as auteur
+        then coalesce((select u.name from "user" u where u.id = s.owner_user_id), '') end as auteur
     from sources s
     where s.tenant_id = ${ctx.tenantId} and s.id = ${filId} and ${mienOuOuvert('s', ctx)}
       and s.kind = ${FIL} and s.metadata->>'absorbe_par' is null`);
   if (!row) return null;
   const fil: Fil = { id: filId, metadata: row.metadata };
-  const auteur =
-    row.auteur === null ? {} : { auteur: oneLine(row.auteur).slice(0, AUTEUR_MAX).toWellFormed() };
+  const auteur = row.auteur === null ? {} : { auteur: auteurDe(row.auteur) };
   const pris = (row.metadata.etat_session as { tours?: unknown } | undefined)?.tours ?? {};
   const { rows: sessions } = await tx.execute<SessionRow>(sql`
     select s.id, s.kind, s.metadata->'faits' as faits, ${USAGE_RESUME} as resume,

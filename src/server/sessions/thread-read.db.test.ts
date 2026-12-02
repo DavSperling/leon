@@ -739,6 +739,24 @@ describe('un fil ouvert', () => {
     );
   });
 
+  it.each([
+    ['vide', ''],
+    ['de caractères de contrôle', '\u0001\u0002'],
+    ['de caractères de format', '\u200b\u2060'],
+  ])('un nom %s : « un coéquipier », jamais un fil sans auteur', async (_cas, name) => {
+    const [paul, marie] = await team();
+    await adminDb.update(users).set({ name }).where(eq(users.id, paul.userId));
+    const id = await fil(paul);
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+
+    expect((await readThread(lecture(marie), { projet: PROJECT, id }))?.auteur).toBe(
+      'un coéquipier',
+    );
+    expect((await readDossier(lecture(marie), { projet: PROJECT })).fils[0]?.auteur).toBe(
+      'un coéquipier',
+    );
+  });
+
   it('le dossier : mes fils, puis ceux qu’on m’a ouverts, avec leur auteur', async () => {
     const [paul, marie] = await team();
     const mien = await fil(marie, { branches: ['marie/fil'] });

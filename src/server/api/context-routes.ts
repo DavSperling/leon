@@ -38,7 +38,9 @@ export const contextRoutes = new Hono<ApiEnv>().post(
     const { ctx } = c.var;
     // Deux transactions indépendantes, en parallèle : le point du matin ouvre la sienne.
     const [{ sessions, equipe, fils, lecons, recentes }, briefing] = await Promise.all([
-      // Ce qu'on a ouvert au porteur (0108) : le sommaire seulement, pas le point du matin ni le rangement.
+      // Ce qu'on a ouvert au porteur (0108), dans toute la transaction du démarrage : les fils ouverts, et sous la
+      // sécurité par ligne l'équipe, les PR reliées à mes sessions et les entrées de mes leçons. Ni le point du matin
+      // ni le rangement.
       readStartContext(
         { ...ctx, partages: true },
         { projet, branche, session, lecture: usages?.includes('lecture') },

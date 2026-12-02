@@ -308,7 +308,9 @@ export async function readStartContext(
     // elles deviennent des milliers (la mesure de T56 en lit 200).
     const lecons = input.lecture ? await lessonsOfProject(tx, ctx, input.projet) : [];
     // Mes sessions tant qu'aucun fil n'est à moi : un fil qu'on m'a ouvert (0108) ne les remplace pas.
-    const sessions = fils.some((fil) => !fil.auteur) ? [] : await readMine(tx, ctx, input);
+    const sessions = fils.some((fil) => fil.auteur === undefined)
+      ? []
+      : await readMine(tx, ctx, input);
     const repo = repoOf(input.projet);
     return {
       sessions,

@@ -1,5 +1,5 @@
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { ProviderId } from '@/capture/turn';
 import { Logo } from '@/components/verre/shell/brand';
 import { nb } from '@/lib/verre/nb';
@@ -7,6 +7,7 @@ import { ALL_TOOLS, TOOL_COUNT, toolLabel, useSiteContent } from '../content';
 import { AnswerSheet, DemoScene } from '../demo-card';
 import { HomeMotion } from '../motion/home-motion';
 import { ArrowLink, CtaButtons, CtaLink, Marked, order, pick, ToolLogo, tone } from '../parts';
+import { FlowWires } from './flow-wires';
 import { HeroTabs } from './hero-demo';
 import { RightsSwitch } from './rights-switch';
 
@@ -269,15 +270,31 @@ function Assistant() {
   );
 }
 
-/** Leon agit : le point du matin et le brouillon de réponse à un mail, côte à côte sur le bureau. Le brouillon attend
- *  le clic de la personne. */
+// Ce que Leon fait de ce qu'il lit, dans l'ordre du graphe : uniquement ce qui est en service.
+const FLOW_ACTS = ['answer', 'draft', 'followUp', 'briefing'] as const;
+// Dix outils que tout le monde reconnaît, en constellation : leur place dans le nuage (en % de sa boîte).
+const FLOW_TOOLS: { id: ProviderId; x: number; y: number }[] = [
+  { id: 'gmail', x: 4, y: 6 },
+  { id: 'slack', x: 34, y: 0 },
+  { id: 'notion', x: 66, y: 10 },
+  { id: 'hubspot', x: 18, y: 32 },
+  { id: 'drive', x: 50, y: 30 },
+  { id: 'linear', x: 82, y: 38 },
+  { id: 'github', x: 2, y: 62 },
+  { id: 'granola', x: 32, y: 60 },
+  { id: 'outlook', x: 64, y: 64 },
+  { id: 'jira', x: 46, y: 88 },
+];
+
+/** Leon agit : le graphe (ce qu'il lit, ce qu'il en fait), puis le point du matin et le brouillon de réponse à un
+ *  mail, côte à côte. Le brouillon attend le clic de la personne. */
 function Acts() {
   const t = useTranslations('site.home');
   const common = useTranslations('site.common');
   const { briefing, demos } = useSiteContent();
   const sources = (demos[0]?.sources ?? []).slice(0, 2);
   return (
-    <section aria-labelledby="agit" className="s-band" data-home="briefing">
+    <section aria-labelledby="agit" className="s-band s-desk" data-home="briefing">
       <div className="s-wrap">
         <div className="s-grid s-head" data-rv="1">
           <h2 id="agit" className="s-h2">
@@ -285,7 +302,53 @@ function Acts() {
           </h2>
           <p className="s-lead">{nb(t('actLead'))}</p>
         </div>
-        <div className="s-duo s-duo--pair mt-12">
+        {/* Le graphe : chaque outil a son trait jusqu'à Leon, et chaque action en repart. Les traits sont un décor,
+            mesurés sur la page (flow-wires.tsx) ; les deux listes disent la même chose. Le mouvement
+            (motion/ambient.ts) fait voyager une feuille d'un outil à Leon, puis une action se déclenche. */}
+        <figure className="s-flow mt-12" data-flow>
+          <FlowWires />
+          <div className="s-flow__zone">
+            {/* le lien à côté du titre : dessous, les traits passeraient sur lui */}
+            <div className="s-flow__head">
+              <h3 className="s-flow__h">{t('flow.reads')}</h3>
+              <ArrowLink href="/connectors">{t('flow.more', { count: TOOL_COUNT })}</ArrowLink>
+            </div>
+            <ul className="s-flow__cloud">
+              {FLOW_TOOLS.map((tool) => (
+                <li
+                  key={tool.id}
+                  className="s-flow__chip"
+                  data-flow-src
+                  style={{ '--x': `${tool.x}%`, '--y': `${tool.y}%` } as CSSProperties}
+                >
+                  <ToolLogo id={tool.id} size={24} />
+                  <span className="sr-only">{toolLabel(tool.id)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div className="s-flow__leon" data-flow-leon>
+            <div className="s-sheet">
+              <Logo className="size-12" />
+            </div>
+          </div>
+          <div className="s-flow__zone">
+            <h3 className="s-flow__h">{t('flow.does')}</h3>
+            <ul className="s-flow__acts">
+              {FLOW_ACTS.map((act, i) => (
+                <li key={act} className="s-flow__card" data-flow-act>
+                  <span aria-hidden="true" className={`s-flow__dot ${tone(i + 1)}`} />
+                  <span className="min-w-0 flex-1">
+                    <span className="s-note__t">{t(`flow.acts.${act}.name`)}</span>
+                    <span className="s-note__m">{nb(t(`flow.acts.${act}.text`))}</span>
+                  </span>
+                  <span className="s-flow__state">{nb(t(`flow.acts.${act}.state`))}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </figure>
+        <div className="s-duo s-duo--pair mt-6">
           <figure aria-labelledby="agit-point" data-memo>
             <h3 id="agit-point">{t('actBriefing')}</h3>
             <div className="s-memo s-sheet">
@@ -434,9 +497,9 @@ export function HomeSignal() {
     <>
       <Hero />
       <Assistant />
+      <Acts />
       <Rules />
       <Connectors />
-      <Acts />
       <Statement />
       <Closing />
       <HomeMotion />

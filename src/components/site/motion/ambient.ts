@@ -226,6 +226,90 @@ export function ambient(env: Env) {
     });
   }
 
+  /* ---------- 4 bis. Le graphe : toutes les 900 ms un outil donne une feuille, qui suit son trait jusqu'à la pile de
+     Leon ; à la troisième, une action part : un trait d'encre court de Leon à sa feuille, qui se soulève. Hors de
+     l'écran, tout attend. Les traits sont posés par React (home/flow-wires.tsx) : on les relit à chaque battement. ---------- */
+  const flow = $('[data-flow]');
+  if (flow) {
+    const leon = $('[data-flow-leon] > .s-sheet', flow);
+    const sources = $$('[data-flow-src]', flow);
+    const acts = $$('[data-flow-act]', flow);
+    // un ordre qui a l'air du hasard, et qui passe par tous les outils
+    const ORDER = [0, 5, 3, 8, 1, 6, 4, 9, 2, 7];
+    let beat = 0;
+    let away = true;
+    let timer: gsap.core.Tween | null = null;
+    const emit = () => {
+      timer = null;
+      if (away) return;
+      const i = (ORDER[beat % ORDER.length] ?? 0) % Math.max(sources.length, 1);
+      const source = sources[i];
+      const path = $$<SVGPathElement>('[data-flow-wire="in"] .s-flow__line', flow)[i];
+      if (source && path) {
+        const doc = document.createElement('span');
+        doc.className = `s-flow__doc c${(beat % 4) + 1}`;
+        doc.setAttribute('aria-hidden', 'true');
+        flow.append(doc);
+        gsap.to(source, { scale: 1.12, duration: 0.16, ease: ease.out, yoyo: true, repeat: 1 });
+        gsap.fromTo(
+          doc,
+          { opacity: 0 },
+          {
+            opacity: 1,
+            duration: 1.15,
+            ease: 'power1.inOut',
+            motionPath: { path, align: path, alignOrigin: [0.5, 0.5] },
+            onComplete: () => {
+              doc.remove();
+              gsap.to(leon, { scale: 1.05, duration: 0.14, ease: ease.out, yoyo: true, repeat: 1 });
+            },
+          },
+        );
+      }
+      if (beat % 3 === 2) {
+        const k = Math.floor(beat / 3) % Math.max(acts.length, 1);
+        const pulse = $$('[data-flow-wire="out"] .s-flow__pulse', flow)[k];
+        const act = acts[k];
+        if (pulse)
+          gsap.fromTo(
+            pulse,
+            { strokeDashoffset: 0.2, opacity: 1 },
+            {
+              strokeDashoffset: -1,
+              duration: 0.8,
+              delay: 1.2,
+              ease: 'power1.inOut',
+              clearProps: 'all',
+            },
+          );
+        if (act)
+          gsap.to(act, {
+            y: -5,
+            duration: 0.24,
+            delay: 1.9,
+            ease: ease.out,
+            yoyo: true,
+            repeat: 1,
+          });
+      }
+      beat++;
+      timer = gsap.delayedCall(0.9, emit);
+    };
+    rise(env, flow, [flow], { start: 'top 80%' });
+    const io = new IntersectionObserver((entries) => {
+      away = !entries[entries.length - 1]?.isIntersecting;
+      if (!away && !timer) timer = gsap.delayedCall(0.5, emit);
+    });
+    io.observe(flow);
+    env.undo(() => {
+      io.disconnect();
+      timer?.kill();
+      for (const doc of $$('.s-flow__doc', flow)) doc.remove();
+      gsap.killTweensOf([leon, ...sources, ...acts]);
+      gsap.set([leon, ...sources, ...acts], { clearProps: 'transform' });
+    });
+  }
+
   /* ---------- 5. L'assistant, sur l'encre : le titre (son trait se trace), puis la feuille au crayon et la feuille posée ---------- */
   const ai = $('[data-home="assistant"]');
   if (ai) {

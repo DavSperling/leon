@@ -1,11 +1,12 @@
 import { gsap } from 'gsap';
+import { MotionPathPlugin } from 'gsap/MotionPathPlugin';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 
 // Le langage du mouvement (porté de papier/js/motion/core.js) : trois durées, trois courbes, trois gestes, et l'arrivée
 // d'un élément quand il entre à l'écran. Chaque module reçoit un Env : tout ce qu'il crée passe par env.ctx (défait d'un
 // coup par revert) ou par env.undo (ce que GSAP ne sait pas défaire : attributs, écouteurs, styles posés à la main).
 
-gsap.registerPlugin(ScrollTrigger);
+gsap.registerPlugin(ScrollTrigger, MotionPathPlugin);
 gsap.defaults({ duration: 0.42, ease: 'expo.out' });
 
 export { gsap, ScrollTrigger };

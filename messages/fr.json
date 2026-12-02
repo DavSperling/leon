@@ -1570,7 +1570,7 @@
     "home": {
       "title": "La mémoire de votre entreprise, ",
       "titleAccent": "et de votre IA.",
-      "lead": "Leon lit les outils de votre équipe et garde chaque mot. Demandez-lui, ou laissez votre assistant d’IA le faire : chaque réponse renvoie à l’original.",
+      "lead": "Leon lit les outils de votre équipe et garde chaque mot. Il répond avec la source, prépare vos réponses et fait le point chaque matin.",
       "betaNote": "Bêta privée · aucune facturation à ce jour",
       "seeConnectors": "Voir les {count} connecteurs",
       "ctaText": "Créez l’espace de votre équipe, branchez un premier outil, posez une première question.",
@@ -1613,12 +1613,39 @@
         "send": "Envoyer",
         "waiting": "En attente de votre clic"
       },
-      "actTitle": "Leon ne fait pas que répondre. Il prépare.",
-      "actMark": "Il prépare.",
+      "actTitle": "Leon lit vos outils. Puis il agit.",
+      "actMark": "Puis il agit.",
       "actLead": "Un point chaque matin, et un brouillon pour chaque mail qui vous attend. Rien ne part sans votre clic.",
       "actBriefing": "Chaque matin",
       "actDraft": "Pour chaque mail qui attend",
-      "sayLead": "Quand rien n’est écrit, Leon le dit."
+      "sayLead": "Quand rien n’est écrit, Leon le dit.",
+      "flow": {
+        "reads": "Ce que Leon lit",
+        "does": "Ce que Leon en fait",
+        "more": "{count} connecteurs en tout",
+        "acts": {
+          "answer": {
+            "name": "Une réponse citée",
+            "text": "« La V2 est promise pour le 15 nov. »",
+            "state": "2 sources"
+          },
+          "draft": {
+            "name": "Un brouillon de réponse",
+            "text": "À Marc Dubois, écrit à votre façon",
+            "state": "Envoyer"
+          },
+          "followUp": {
+            "name": "Une relance",
+            "text": "Le devis, sans réponse depuis cinq jours",
+            "state": "Relancer ?"
+          },
+          "briefing": {
+            "name": "Le point du matin",
+            "text": "Ce qui a bougé depuis hier",
+            "state": "Chaque matin"
+          }
+        }
+      }
     },
     "product": {
       "heroTitle": "Tout ce qui se dit, gardé tel quel, retrouvé avec sa source.",

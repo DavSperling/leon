@@ -1570,7 +1570,7 @@
     "home": {
       "title": "Your company’s memory, ",
       "titleAccent": "and your AI’s.",
-      "lead": "Leon reads your team’s tools and keeps every word. Ask it, or let your AI assistant ask: every answer links to the original.",
+      "lead": "Leon reads your team’s tools and keeps every word. It answers with the source, drafts your replies and briefs you every morning.",
       "betaNote": "Private beta · no billing yet",
       "seeConnectors": "See all {count} connectors",
       "ctaText": "Create a workspace, connect your first tool, and ask your first question.",
@@ -1613,12 +1613,39 @@
         "send": "Send",
         "waiting": "Waiting for your click"
       },
-      "actTitle": "Leon doesn’t just answer. It prepares.",
-      "actMark": "It prepares.",
+      "actTitle": "Leon reads your tools. Then it acts.",
+      "actMark": "Then it acts.",
       "actLead": "A briefing every morning, and a reply draft for each email that is waiting for you. Nothing leaves without your click.",
       "actBriefing": "Every morning",
       "actDraft": "For each email that is waiting",
-      "sayLead": "When nothing on record supports an answer, Leon says so."
+      "sayLead": "When nothing on record supports an answer, Leon says so.",
+      "flow": {
+        "reads": "What Leon reads",
+        "does": "What Leon does with it",
+        "more": "{count} connectors in all",
+        "acts": {
+          "answer": {
+            "name": "A cited answer",
+            "text": "“V2 is promised for Nov 15.”",
+            "state": "2 sources"
+          },
+          "draft": {
+            "name": "A reply draft",
+            "text": "To Marc Dubois, written in your style",
+            "state": "Send"
+          },
+          "followUp": {
+            "name": "A follow-up",
+            "text": "The quote, unanswered for five days",
+            "state": "Follow up?"
+          },
+          "briefing": {
+            "name": "The morning briefing",
+            "text": "What changed since yesterday",
+            "state": "Every morning"
+          }
+        }
+      }
     },
     "product": {
       "heroTitle": "Everything your team writes and says, indexed and cited.",

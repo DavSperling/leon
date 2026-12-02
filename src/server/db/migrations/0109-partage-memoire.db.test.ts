@@ -16,7 +16,7 @@ import { adminDb, adminPool } from '@/test/db';
 import { seedThread } from '@/test/fixtures';
 import { dropTeams, newTeam, seedIndexed } from '@/test/seed-indexed';
 
-// Migration 0108 : ouvrir sa mémoire à un coéquipier (docs/specs/2026-12-01-partage-memoire.md). Ce qui est ouvert se
+// Migration 0109 : ouvrir sa mémoire à un coéquipier (docs/specs/2026-12-01-partage-memoire.md). Ce qui est ouvert se
 // lit, seulement avec le drapeau `partages` ; ce qui ne l'est pas reste fermé en base ; rien ne s'écrit chez l'auteur ;
 // la clé se pose en base, jamais par l'app.
 
@@ -93,7 +93,7 @@ const TOUT: Vus = { sources: 1, tours: 1, passages: 1, vecteurs: 1 };
 const RIEN: Vus = { sources: 0, tours: 0, passages: 0, vecteurs: 0 };
 
 // Ce que `ctx` voit d'une source sous RLS. Les vecteurs sont comptés par les ids de ses passages, lus hors RLS : leur
-// propre règle est vérifiée (elle lit la clé du passage, 0108 variante B), pas seulement celle des passages.
+// propre règle est vérifiée (elle lit la clé du passage, 0109 variante B), pas seulement celle des passages.
 const vus = async (ctx: TenantContext, sourceId: string): Promise<Vus> => {
   const passageIds = (
     await adminPool.query<{ id: string }>('select id from passages where source_id = $1', [
@@ -111,7 +111,7 @@ const vus = async (ctx: TenantContext, sourceId: string): Promise<Vus> => {
   });
 };
 
-// Hors RLS : la clé d'une source, et celles de ses tours et passages (un vecteur n'en porte pas, 0108 variante B).
+// Hors RLS : la clé d'une source, et celles de ses tours et passages (un vecteur n'en porte pas, 0109 variante B).
 const clesDe = async (sourceId: string) => {
   const cles = async (query: string) =>
     (await adminPool.query<{ cle: string | null }>(query, [sourceId])).rows.map((row) => row.cle);
@@ -202,9 +202,9 @@ const enAttente = async (owner: TenantContext, mode: string, arret = () => false
   return false;
 };
 
-// L'instruction de 0108 qui retire des fils existants les mots d'une source fermée, telle qu'elle est écrite.
+// L'instruction de 0109 qui retire des fils existants les mots d'une source fermée, telle qu'elle est écrite.
 const NETTOYAGE_MOTS = readFileSync(
-  new URL('./0108-partage-memoire.sql', import.meta.url),
+  new URL('./0109-partage-memoire.sql', import.meta.url),
   'utf8',
 ).match(/update sources set metadata = jsonb_set\(metadata, '\{mots_cles\}'[^;]*/)?.[0];
 
@@ -743,7 +743,7 @@ describe('la clé se pose en base', () => {
     ]);
   });
 
-  it('le nettoyage de 0108 retire d’un fil existant les mots d’un mail privé et garde les autres, sous la même forme', async () => {
+  it('le nettoyage de 0109 retire d’un fil existant les mots d’un mail privé et garde les autres, sous la même forme', async () => {
     const { amos } = await equipe();
     const mail = (await seedIndexed(amos, { kind: 'gmail' })).sourceId;
     const session = await sessionDe(amos, PROJET);

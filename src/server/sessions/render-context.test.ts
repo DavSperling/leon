@@ -645,7 +645,7 @@ describe('le sommaire des fils', () => {
     expect(text).not.toContain('thread');
   });
 
-  // Les fils qu'un coéquipier m'a ouverts (0108) : après les miens, sous leur titre, avec leur auteur ; sans fil à moi,
+  // Les fils qu'un coéquipier m'a ouverts (0109) : après les miens, sous leur titre, avec leur auteur ; sans fil à moi,
   // après mes dernières sessions. Sans fil ouvert listé, la garde et la consigne sont celles d'avant.
   describe('les fils ouverts', () => {
     const OUVERTS_GUARD =

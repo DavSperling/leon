@@ -7,7 +7,7 @@ import { type Tx, withTenant } from '@/server/db/with-tenant';
 
 // Journal : qui a lu quelle source (et quel passage), ou quelle leçon (0066), avec quel assistant, quel outil, et dans
 // quelle session quand elle est connue. Sous la RLS, une lecture dont l'ACL (celle de la source au moment de la lecture)
-// n'est pas visible est omise. Une lecture faite par un partage (0108) se note au lecteur et à l'auteur, que l'onglet
+// n'est pas visible est omise. Une lecture faite par un partage (0109) se note au lecteur et à l'auteur, que l'onglet
 // Partage de l'auteur relit (lecturesChezMoi).
 
 export type ReadTool = (typeof readLog.tool.enumValues)[number];
@@ -49,7 +49,7 @@ export async function recordReads(
     ...new Set(reads.flatMap((read) => ('leconId' in read ? [] : [read.sourceId]))),
   ];
   const leconIds = [...new Set(reads.flatMap((read) => ('leconId' in read ? [read.leconId] : [])))];
-  // Une ligne lue par un partage (0108), que le lecteur ne voit pas par son accès : la base (poser_acces_lecture) note la
+  // Une ligne lue par un partage (0109), que le lecteur ne voit pas par son accès : la base (poser_acces_lecture) note la
   // lecture au lecteur et à l'auteur, marquée : l'onglet Partage de l'auteur la relit, et elle n'entre jamais dans les
   // états des fils du lecteur (sources_lues_pendant). Le même calcul ici, pour `ouvertesSeules` seulement.
   const parPartage = sql<boolean>`coalesce(${sources.clePartage} = any(app_partages())

@@ -371,7 +371,7 @@ describe('page de Réglages : l’onglet « Ma fiche »', () => {
   });
 });
 
-// L'onglet Partage (0108) : ce qui est ouvert et ce que chacun a lu, lus avec les membres et les groupes de la page.
+// L'onglet Partage (0109) : ce qui est ouvert et ce que chacun a lu, lus avec les membres et les groupes de la page.
 describe('page de Réglages : l’onglet Partage', () => {
   const partage = async () => {
     const page = (await SettingsPage(PROPS)) as ReactElement;

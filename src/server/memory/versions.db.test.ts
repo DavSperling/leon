@@ -328,7 +328,7 @@ describe('restoreVersion', () => {
     expect(rows.slice(3).map((row) => row.restaureDe)).toEqual([rows[0]?.id, rows[0]?.id]);
   });
 
-  // poser_cle_version (0108) verrouille les entrées après le fil : un tamponnage qui tient une entrée et attend le fil
+  // poser_cle_version (0109) verrouille les entrées après le fil : un tamponnage qui tient une entrée et attend le fil
   // s'interbloque avec la restauration, qui reprend toute sa transaction.
   it('un interblocage pendant la restauration : elle reprend, une seule version, comptée une fois', async () => {
     const [alice] = await pair();

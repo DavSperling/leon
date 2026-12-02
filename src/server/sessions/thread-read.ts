@@ -25,7 +25,7 @@ import { FIL, type Fil, findFils, has, listOf, mienOuOuvert } from './threads';
 // et les clés des fils pour le sommaire du démarrage (start-context.ts). Tout se lit sous les droits du lecteur
 // (withTenant), le filtre mienOuOuvert en plus de la sécurité par ligne : la politique equipe_lit (0057) ouvrirait
 // sinon à un manager les fils d'un subordonné. Ses fils d'abord ; avec le drapeau `partages`, ceux qu'un coéquipier lui
-// a ouverts ensuite (0108), avec le nom de leur auteur. Rien ne s'écrit ici, hors du journal, et rien ne part en file.
+// a ouverts ensuite (0109), avec le nom de leur auteur. Rien ne s'écrit ici, hors du journal, et rien ne part en file.
 //
 // - L'état est la dernière version, si le lecteur peut la lire, sinon l'état déterministe, calculé à la lecture sur
 //   ses seules sources visibles (readFil, celle du worker), jamais une version plus ancienne (D33). Masqué, il le reste
@@ -57,7 +57,7 @@ export type ThreadPr = { repo: string; numero: number; etat: PrState | null };
 export type ThreadRead = {
   id: string;
   titre: string;
-  // Le nom de l'auteur d'un fil qu'on a ouvert au lecteur (0108) ; absent pour un fil à soi.
+  // Le nom de l'auteur d'un fil qu'on a ouvert au lecteur (0109) ; absent pour un fil à soi.
   auteur?: string;
   etat: string;
   // La version rendue, seulement quand `etat` est son texte.
@@ -324,7 +324,7 @@ export async function readDossier(
 }
 
 // L'historique d'un fil du lecteur sur ce projet (C12, T54), absorbé compris, d'une de ses notes de ce projet (T57),
-// d'un fil ou d'une note qu'on lui a ouverts (0108), ou d'une de ses leçons du projet ou sans dépôt (T55) : sans `n`,
+// d'un fil ou d'une note qu'on lui a ouverts (0109), ou d'une de ses leçons du projet ou sans dépôt (T55) : sans `n`,
 // ses versions lisibles ; avec `n`, le texte de celle-ci, si elle est lisible. Une note de remember n'a pas de projet :
 // elle est introuvable ici, ses versions ne se lisent que sur le site. Une leçon retirée garde son historique (D33).
 // Rien ne restaure (D33) : seule l'action du site le fait (T55).

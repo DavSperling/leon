@@ -244,7 +244,7 @@ describe(`GET ${ANSWER_PATH}`, () => {
     expect(prompt).not.toContain('Note personnelle');
   });
 
-  // 0108 : la réponse lit pour la personne, ce qu'on lui a ouvert compris ; elle ne note rien au journal.
+  // 0109 : la réponse lit pour la personne, ce qu'on lui a ouvert compris ; elle ne note rien au journal.
   it('envoie au modèle, pour Bob, la conversation qu’Alice lui a ouverte, sans rien noter au journal', async () => {
     const { alice, bob, shown } = await setupTeam();
     const llm = fakeModel();

@@ -5,7 +5,7 @@ import { withTenant } from '@/server/db/with-tenant';
 import { adminPool } from '@/test/db';
 import { createTestTenant } from '@/test/fixtures';
 
-// La mesure du tamponnage de 0108 au volume d'Amos, hors CI, sur une base jetable :
+// La mesure du tamponnage de 0109 au volume d'Amos, hors CI, sur une base jetable :
 // `LEON_TEST_DATABASE=leon_test_partage_mesure LEON_MESURE=oui pnpm vitest run <ce fichier>`. 500 sessions d'un même
 // dépôt, 97 000 passages, 40 000 vecteurs ; `toutMs`, le tamponnage par lots de 50 jusqu'à 0, sous 10 s.
 // Le 01/12, avec une clé sur passage_vectors, la poser sur les 40 000 vecteurs en une fois prenait 21,1 s, et tout le
@@ -43,7 +43,7 @@ const semer = async (amos: TenantContext) => {
   );
 };
 
-describe.skipIf(!MESURE)('mesure du tamponnage (0108)', () => {
+describe.skipIf(!MESURE)('mesure du tamponnage (0109)', () => {
   it('au volume d’Amos : sources, tours et passages tamponnés en moins de 10 s', async () => {
     const { members } = await createTestTenant(['Amos', 'David']);
     const [amos, david] = members as [TenantContext, TenantContext];

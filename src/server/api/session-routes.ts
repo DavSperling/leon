@@ -110,7 +110,7 @@ export const sessionRoutes = new Hono<SessionEnv>()
     if (resultIds === null) return c.json({ error: 'Invalid result list' }, 400);
     const leaving = new AbortController();
     // Les mêmes droits que la page de résultats, privé des gens sous le lecteur (0057) et ce qu'on lui a ouvert
-    // (0108) compris : elle ne fait que lire.
+    // (0109) compris : elle ne fait que lire.
     const events = answerStream(
       { ...c.var.ctx, equipe: true, partages: true },
       { query, resultIds },

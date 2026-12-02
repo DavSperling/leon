@@ -577,7 +577,7 @@ describe('setMemberPlacementAction', () => {
   });
 });
 
-// L'onglet Partage (0108) : le module valide l'entrée, la base le destinataire ; l'action dit le refus.
+// L'onglet Partage (0109) : le module valide l'entrée, la base le destinataire ; l'action dit le refus.
 describe('openShareAction et closeShareAction', () => {
   const ID = '0b9f2c7e-2d4c-4f6a-9a51-6a1e2f3b4c5d';
 

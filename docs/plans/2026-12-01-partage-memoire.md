@@ -13,7 +13,7 @@
 ## Contraintes globales
 
 - Branche `amos/partage-memoire`, ce worktree ; une seule PR, relue à la fin ; si le diff hors tests dépasse 1 500 lignes après T7, la session qui orchestre la coupe en deux (T1–T7 : base et lectures, sans écran ; T8 : écrans et textes).
-- Migration unique : `src/server/db/migrations/0108-partage-memoire.sql`, test `0108-partage-memoire.db.test.ts`, mesure `0108-partage-memoire.mesure.db.test.ts`. Figée dès son premier test sur `leon_test_partage` : tout changement ensuite, arrêt et remontée à l'orchestrateur, qui recrée la base.
+- Migration unique : `src/server/db/migrations/0109-partage-memoire.sql`, test `0109-partage-memoire.db.test.ts`, mesure `0109-partage-memoire.mesure.db.test.ts`. Figée dès son premier test sur `leon_test_partage` : tout changement ensuite, arrêt et remontée à l'orchestrateur, qui recrée la base.
 - Base de test dédiée `leon_test_partage`, créée une fois hors bac à sable : `docker exec leon-postgres-1 psql -U postgres -c "create database leon_test_partage owner leon_owner" -c "revoke all on database leon_test_partage from public" -c "grant connect on database leon_test_partage to leon_app"` puis `docker exec leon-postgres-1 psql -U postgres -d leon_test_partage -c "create extension if not exists vector"`. La mesure de T1 tourne sur une base jetable, `leon_test_partage_mesure`, créée de la même façon.
 - Tests en base : `LEON_TEST_DATABASE=leon_test_partage pnpm vitest run <fichiers>`, hors bac à sable (port 54329). Tests sans base : `pnpm vitest run --project unit <fichiers>`.
 - Tables `cles_partage`, `partages` (dans `src/server/db/schema/partage.ts`, jamais `memory.ts` : `rls.db.test.ts:249` interdit la suppression sur les tables de `memory.ts`) ; colonne `cle_partage uuid null` sur `sources`, `turns`, `passages`, `passage_vectors`, `versions_memoire` ; colonne `read_log.par_partage boolean not null default false` ; règle `partage_lit` ; réglage de session `app.partages`.
@@ -56,9 +56,9 @@ Les fonctions qui réécrivent l'`acl` (`aligner_sources_github` 0048, `partager
 ## T1 · La base : clés, règles, déclencheurs, drapeau `partages`
 
 **Fichiers**
-- Créer : `src/server/db/migrations/0108-partage-memoire.sql`, `src/server/db/migrations/0108-partage-memoire.db.test.ts`, `src/server/db/migrations/0108-partage-memoire.mesure.db.test.ts`, `src/server/db/schema/partage.ts`, `src/lib/partage.ts`.
+- Créer : `src/server/db/migrations/0109-partage-memoire.sql`, `src/server/db/migrations/0109-partage-memoire.db.test.ts`, `src/server/db/migrations/0109-partage-memoire.mesure.db.test.ts`, `src/server/db/schema/partage.ts`, `src/lib/partage.ts`.
 - Modifier : `src/server/db/schema/memory.ts` (`sources` l.25-40, `turns` l.42-67, `versionsMemoire` l.115-142 : `clePartage: uuid('cle_partage')` ; `readLog` l.88-110 : `parPartage: boolean('par_partage').notNull().default(false)`), `src/server/db/schema/search.ts` (`passages` l.25-48, `passageVectors` l.51-65 : `clePartage`), `src/server/auth/tenant-context.ts:7-14`, `src/server/db/with-tenant.ts:9-30`.
-- Tests modifiés : `src/server/db/rls-coverage.db.test.ts:20-38` (`'partages', // refermer un partage (0108)` dans `DELETE_ALLOWED`), `src/server/db/schema-contract.db.test.ts:301-324` (les règles de `passages` et `passage_vectors` gagnent `{ policyname: 'partage_lit', cmd: 'SELECT' }`, entre `equipe_lit` et `tenant_acl` ; en variante B, `passage_vectors` aussi, sa règle lisant le passage), `src/server/db/tenant-integrity.db.test.ts:83-85` (un tour rattaché à une source de l'autre organisation est maintenant refusé par `source_accessible` avant la clé étrangère : l'attente devient `{ cause: { code: '42501' } }`, avec ce commentaire ; la forme des clés composées reste vérifiée par `COMPOSITE_KEYS`).
+- Tests modifiés : `src/server/db/rls-coverage.db.test.ts:20-38` (`'partages', // refermer un partage (0109)` dans `DELETE_ALLOWED`), `src/server/db/schema-contract.db.test.ts:301-324` (les règles de `passages` et `passage_vectors` gagnent `{ policyname: 'partage_lit', cmd: 'SELECT' }`, entre `equipe_lit` et `tenant_acl` ; en variante B, `passage_vectors` aussi, sa règle lisant le passage), `src/server/db/tenant-integrity.db.test.ts:83-85` (un tour rattaché à une source de l'autre organisation est maintenant refusé par `source_accessible` avant la clé étrangère : l'attente devient `{ cause: { code: '42501' } }`, avec ce commentaire ; la forme des clés composées reste vérifiée par `COMPOSITE_KEYS`).
 
 **Interfaces**
 - Consomme : `app_tenant()`, `app_user()`, `app_principals()`, `app_est_admin()`, `groupes`, `member`, `"user"`.
@@ -66,9 +66,9 @@ Les fonctions qui réécrivent l'`acl` (`aligner_sources_github` 0048, `partager
   - SQL : tout ce que nomment les contraintes globales.
   - `src/lib/partage.ts` : `FAMILLES_PARTAGE` (tuple `as const`), `type FamillePartage`, `familleDe(kind: SourceKind): FamillePartage | null` (`code` : `CODE_SESSION_KINDS`, `leon_fil`, `mcp_remember` ; `conversations` : `claude_ai`, `chatgpt` ; `documents` : `document` ; `teams`, `teamschats` : `null` ; le reste : `PROVIDER_FAMILIES`).
   - `src/server/db/schema/partage.ts`, tables seules : `clesPartage` (`id`, `tenantId`, `ownerUserId`, `famille` en `text('famille', { enum: FAMILLES_PARTAGE })`, `projet`, `creeLe`) et `partages` (`tenantId`, `cleId`, `destinataire`, `ouvertPar`, `creeLe`, clé primaire `(cleId, destinataire)`).
-  - `TenantContext.partages?: boolean` (« lire aussi ce qu'on a ouvert à la personne (0108) : seulement pour une lecture faite pour elle »).
+  - `TenantContext.partages?: boolean` (« lire aussi ce qu'on a ouvert à la personne (0109) : seulement pour une lecture faite pour elle »).
 
-- [ ] **Étape 1 — test qui échoue.** Écrire `0108-partage-memoire.db.test.ts`, sur le modèle de `0107-propositions-memoire.db.test.ts`. Aides du fichier :
+- [ ] **Étape 1 — test qui échoue.** Écrire `0109-partage-memoire.db.test.ts`, sur le modèle de `0107-propositions-memoire.db.test.ts`. Aides du fichier :
   - `equipe()` : `createTestTenant(['Amos', 'David', 'Bob', 'Carla'])`, rend les quatre contextes et `tenantId` ;
   - `PROJET = 'github.com/acme/leon'`, `AUTRE = 'github.com/acme/autre'`, `lecteur = (ctx) => ({ ...ctx, partages: true })` ;
   - `ouvrirSql(owner, famille, projet, destinataire)` : sous `withTenant(owner)`, `creer_cle_partage`, puis `tamponner_cle(cle, 50)` jusqu'à 0, puis `donner_partage` ;
@@ -183,12 +183,12 @@ describe('partages', () => {
 });
 ```
 
-- [ ] **Étape 2 — le lancer et voir l'échec.** `LEON_TEST_DATABASE=leon_test_partage pnpm vitest run src/server/db/migrations/0108-partage-memoire.db.test.ts` → FAIL : `Failed to resolve import "@/lib/partage"`.
+- [ ] **Étape 2 — le lancer et voir l'échec.** `LEON_TEST_DATABASE=leon_test_partage pnpm vitest run src/server/db/migrations/0109-partage-memoire.db.test.ts` → FAIL : `Failed to resolve import "@/lib/partage"`.
 
 - [ ] **Étape 3 — le code.** `src/lib/partage.ts`, `schema/partage.ts`, les colonnes, `TenantContext.partages` comme dit dans les interfaces. Dans `with-tenant.ts` : `partages: z.boolean().optional()` dans `TenantContextSchema`, et après le bloc `equipe` :
 
 ```ts
-    // En plus, pour une lecture faite pour une personne : les clés qu'on lui a ouvertes (0108). Jamais pour un travail
+    // En plus, pour une lecture faite pour une personne : les clés qu'on lui a ouvertes (0109). Jamais pour un travail
     // de fond : rien d'ouvert ne se range alors chez elle. Lue après app.tenant et app.principals.
     if (valid.partages)
       await tx.execute(sql`select set_config('app.partages', partages_ouverts()::text, true)`);
@@ -197,7 +197,7 @@ describe('partages', () => {
 La migration, en entier :
 
 ```sql
--- 0108-partage-memoire.sql : ouvrir sa mémoire à un coéquipier (docs/specs/2026-12-01-partage-memoire.md). Chaque ligne
+-- 0109-partage-memoire.sql : ouvrir sa mémoire à un coéquipier (docs/specs/2026-12-01-partage-memoire.md). Chaque ligne
 -- de l'auteur porte, dans `cle_partage`, la clé de sa famille (et de son dépôt GitHub pour le code) si elle existe ;
 -- ouvrir, c'est donner cette clé à un membre ou à un groupe. partage_lit ne vaut que pour select, et seulement quand
 -- withTenant pose app.partages (drapeau `partages` : une lecture faite pour une personne, jamais un travail de fond).
@@ -360,7 +360,7 @@ create function partages_ouverts() returns uuid[] language sql stable set search
    where p.tenant_id = app_tenant() and p.destinataire = any(app_principals()) and u.deleted_at is null
 $$;
 
--- La famille d'une source d'après son outil ; familleDe (src/lib/partage.ts) dit la même chose, le test 0108 compare.
+-- La famille d'une source d'après son outil ; familleDe (src/lib/partage.ts) dit la même chose, le test 0109 compare.
 -- teams et teamschats n'en ont pas.
 create function famille_de(p_kind text) returns text language sql immutable as $$
   select case
@@ -653,7 +653,7 @@ update sources set metadata = jsonb_set(metadata, '{mots_cles}', mots_cles_ouvra
  where kind = 'leon_fil' and jsonb_typeof(metadata->'mots_cles') = 'array';
 ```
 
-- [ ] **Étape 4 — la mesure, avant de figer.** Écrire `0108-partage-memoire.mesure.db.test.ts`, lancé seulement avec `LEON_MESURE=oui` (`describe.skipIf`, comme `context-routes.mesure.db.test.ts`), délai 600 s. Un auteur, au volume d'Amos, semé hors RLS par `generate_series` :
+- [ ] **Étape 4 — la mesure, avant de figer.** Écrire `0109-partage-memoire.mesure.db.test.ts`, lancé seulement avec `LEON_MESURE=oui` (`describe.skipIf`, comme `context-routes.mesure.db.test.ts`), délai 600 s. Un auteur, au volume d'Amos, semé hors RLS par `generate_series` :
 ```sql
 insert into sources (tenant_id, kind, external_id, owner_user_id, acl, metadata)
 select $1, 'claude_code', 'mesure-' || i, $2, array[$2::uuid], jsonb_build_object('project', $3::text)
@@ -669,7 +669,7 @@ select p.id, p.tenant_id, 'mesure', array_fill(0.01::real, array[1024])::halfvec
   from passages p join sources s on s.id = p.source_id where s.owner_user_id = $2
  order by p.id limit 40000;                                             -- 40 000 vecteurs
 ```
-  Puis, la clé créée par `creer_cle_partage('code', $3, <destinataire>)` : `vecteursMs`, la durée d'un `update passage_vectors set cle_partage = <clé>` de ces vecteurs dans une transaction annulée ; `toutMs`, la durée de la boucle `tamponner_cle(<clé>, 50)` jusqu'à 0. Les deux sont journalisés (`console.info('[mesure]', …)`) ; `expect(vecteursMs).toBeLessThan(10_000)`. Le test supprime ses sources à la fin. Commande, hors bac à sable : créer `leon_test_partage_mesure` (contraintes globales), puis `LEON_TEST_DATABASE=leon_test_partage_mesure LEON_MESURE=oui pnpm vitest run src/server/db/migrations/0108-partage-memoire.mesure.db.test.ts`.
+  Puis, la clé créée par `creer_cle_partage('code', $3, <destinataire>)` : `vecteursMs`, la durée d'un `update passage_vectors set cle_partage = <clé>` de ces vecteurs dans une transaction annulée ; `toutMs`, la durée de la boucle `tamponner_cle(<clé>, 50)` jusqu'à 0. Les deux sont journalisés (`console.info('[mesure]', …)`) ; `expect(vecteursMs).toBeLessThan(10_000)`. Le test supprime ses sources à la fin. Commande, hors bac à sable : créer `leon_test_partage_mesure` (contraintes globales), puis `LEON_TEST_DATABASE=leon_test_partage_mesure LEON_MESURE=oui pnpm vitest run src/server/db/migrations/0109-partage-memoire.mesure.db.test.ts`.
   - **`vecteursMs` sous 10 s** : la migration reste telle quelle.
   - **`vecteursMs` au-dessus de 10 s** : variante B, à écrire dans la migration et à dire dans le rapport de la tâche. `passage_vectors` n'a ni colonne `cle_partage`, ni clé étrangère, ni index, ni `poser_cle_vecteur`, ni `cle_partage_gardee`, ni la mise à jour des vecteurs dans `suivre_cle_source`. `passageVectors` (Drizzle) n'a pas `clePartage`. Sa règle devient :
 ```sql
@@ -682,12 +682,12 @@ create policy partage_lit on passage_vectors for select to leon_app
 
   Puis supprimer la base jetable : `docker exec leon-postgres-1 psql -U postgres -c "drop database leon_test_partage_mesure with (force)"`.
 
-- [ ] **Étape 5 — relancer.** `LEON_TEST_DATABASE=leon_test_partage pnpm vitest run src/server/db/migrations/0108-partage-memoire.db.test.ts src/server/db/schema-contract.db.test.ts src/server/db/rls-coverage.db.test.ts src/server/db/rls.db.test.ts src/server/db/tenant-integrity.db.test.ts src/server/db/migrations/0046-pg-temp-en-dernier.db.test.ts src/server/db/with-tenant.db.test.ts src/server/connectors src/server/api/whatsapp-routes.db.test.ts src/server/documents src/server/memory/notes.db.test.ts src/server/sessions/threads.db.test.ts src/server/sessions/thread-state.db.test.ts` → PASS. Les tests des connecteurs, des documents, des notes et du rangement prouvent que les règles restrictives laissent passer les écritures légitimes : la relève écrit sous le créateur de la connexion (`connectors/queue.ts:7`), `relever_source_lieu` en propriétaire.
+- [ ] **Étape 5 — relancer.** `LEON_TEST_DATABASE=leon_test_partage pnpm vitest run src/server/db/migrations/0109-partage-memoire.db.test.ts src/server/db/schema-contract.db.test.ts src/server/db/rls-coverage.db.test.ts src/server/db/rls.db.test.ts src/server/db/tenant-integrity.db.test.ts src/server/db/migrations/0046-pg-temp-en-dernier.db.test.ts src/server/db/with-tenant.db.test.ts src/server/connectors src/server/api/whatsapp-routes.db.test.ts src/server/documents src/server/memory/notes.db.test.ts src/server/sessions/threads.db.test.ts src/server/sessions/thread-state.db.test.ts` → PASS. Les tests des connecteurs, des documents, des notes et du rangement prouvent que les règles restrictives laissent passer les écritures légitimes : la relève écrit sous le créateur de la connexion (`connectors/queue.ts:7`), `relever_source_lieu` en propriétaire.
 
 - [ ] **Étape 6 — commit.**
 ```bash
-git add src/server/db/migrations/0108-partage-memoire.sql src/server/db/migrations/0108-partage-memoire.db.test.ts src/server/db/migrations/0108-partage-memoire.mesure.db.test.ts src/server/db/schema/partage.ts src/server/db/schema/memory.ts src/server/db/schema/search.ts src/lib/partage.ts src/server/auth/tenant-context.ts src/server/db/with-tenant.ts src/server/db/rls-coverage.db.test.ts src/server/db/schema-contract.db.test.ts src/server/db/tenant-integrity.db.test.ts
-git commit -m "Partage · base : clés de partage, règles de lecture et d'insertion, drapeau partages (0108)"
+git add src/server/db/migrations/0109-partage-memoire.sql src/server/db/migrations/0109-partage-memoire.db.test.ts src/server/db/migrations/0109-partage-memoire.mesure.db.test.ts src/server/db/schema/partage.ts src/server/db/schema/memory.ts src/server/db/schema/search.ts src/lib/partage.ts src/server/auth/tenant-context.ts src/server/db/with-tenant.ts src/server/db/rls-coverage.db.test.ts src/server/db/schema-contract.db.test.ts src/server/db/tenant-integrity.db.test.ts
+git commit -m "Partage · base : clés de partage, règles de lecture et d'insertion, drapeau partages (0109)"
 ```
 
 ---
@@ -828,7 +828,7 @@ export async function ouvrirPartage(
 ```
   - `refermerPartage` : `delete from partages where cle_id = … and destinataire = …` sous `withTenant(ctx)` (la règle `refermer` borne à l'auteur), rend `rowCount > 0`.
   - `ingestTurns`, `recordFacts`, `recordBackstage` : leur `withTenant(…)` passe dans `enReprise(['40P01', '40001'], () => withTenant(…))` ; `withdrawUsages` et la transaction par membre de `linkSource`, dans `enReprise(['40P01'], …)`. Toutes sont idempotentes : relancées, elles ne doublent rien.
-  - `deleteAccount`, après les versions : `await tx.delete(partages).where(eq(partages.ouvertPar, ctx.userId));` puis `await tx.execute(sql\`select retirer_partages_recus()\`);` (« Ses partages (0108), faits et reçus : ses sessions restent, plus personne ne les lit par eux »).
+  - `deleteAccount`, après les versions : `await tx.delete(partages).where(eq(partages.ouvertPar, ctx.userId));` puis `await tx.execute(sql\`select retirer_partages_recus()\`);` (« Ses partages (0109), faits et reçus : ses sessions restent, plus personne ne les lit par eux »).
 
 - [ ] **Étape 4 — relancer.** Les commandes de l'étape 2, plus `LEON_TEST_DATABASE=leon_test_partage pnpm vitest run src/server/auth/groupes.db.test.ts src/server/api/faits-routes.db.test.ts src/server/api/backstage-routes.db.test.ts src/server/sessions/thread-links.db.test.ts` → PASS.
 
@@ -888,7 +888,7 @@ it('une lecture se note au nom du lecteur seulement', async () => {
 
 - [ ] **Étape 3 — le code.** Dans `recordReads`, la sélection des sources :
 ```ts
-// Une ligne lue par un partage (0108), que le lecteur ne voit pas par son accès : la lecture se note au lecteur et à
+// Une ligne lue par un partage (0109), que le lecteur ne voit pas par son accès : la lecture se note au lecteur et à
 // l'auteur, marquée : tenant_acl laisse écrire la première, l'onglet Partage de l'auteur la relit, et elle n'entre
 // jamais dans les états des fils du lecteur (sources_lues_pendant).
 const parPartage = sql<boolean>`(${sources.clePartage} = any(app_partages()) and not (${sources.acl} && app_principals()))`;
@@ -1011,7 +1011,7 @@ select id, total from (
  order by mien desc, rang
 ```
     puis recopie `read.auteur` dans `keys`.
-  - `versions.ts`, `latest` : pour une cible `string`, `and v.n = derniere_version(${cible})` avant `order by` (« la dernière, lisible ou non : une version d'un fil ouvert cachée par la RLS ne fait jamais rendre une plus ancienne (D33, 0108) »).
+  - `versions.ts`, `latest` : pour une cible `string`, `and v.n = derniere_version(${cible})` avant `order by` (« la dernière, lisible ou non : une version d'un fil ouvert cachée par la RLS ne fait jamais rendre une plus ancienne (D33, 0109) »).
   - `render.ts` : `['auteur', fil.auteur ?? null]` dans `renderDossier`, `['auteur', read.auteur ?? null]` dans `renderFil`, après `titre` ; `...(fil.auteur ? { auteur: fil.auteur } : {})` dans `threadsStructured` et `threadStructured`. `output-schemas.ts` : `auteur: z.string().optional()` aux mêmes endroits.
 
 - [ ] **Étape 4 — relancer.** Même commande, plus `src/server/sessions/threads.db.test.ts src/server/memory/versions.db.test.ts src/server/mcp/mcp.db.test.ts` → PASS.
@@ -1102,7 +1102,7 @@ it('un fil qu’on m’a ouvert est cité, avec son auteur ; refermé, plus rien
   const guard = ouverts.length === 0 ? FILS_GUARD_LINE : mine.length === 0 ? SESSIONS_OUVERTS_GUARD_LINE : FILS_OUVERTS_GUARD_LINE;
   const head = (inner: string[]) => [CONTEXT_BLOCK_OPEN, guard, ...inner];
   const consigne = readingInstruction(input.project, input.commande, ouverts.length > 0);
-  // Sans fil à moi (0108) : mes dernières sessions d'abord, dans la moitié de la borne ; puis mes fils, puis ceux
+  // Sans fil à moi (0109) : mes dernières sessions d'abord, dans la moitié de la borne ; puis mes fils, puis ceux
   // qu'on m'a ouverts, chacun sous son titre, dans la même borne. Un titre n'est posé que si une de ses lignes tient.
   const lines = mine.length === 0 ? renderSessions(input.project, input.sessions, SESSIONS_BYTES_MAX / 2) : [];
   let filsPoses = 0;
@@ -1197,10 +1197,10 @@ it('seuls les points d’entrée prévus posent le drapeau partages', () => {
 - [ ] **Étape 2 — échec.** `LEON_TEST_DATABASE=leon_test_partage pnpm vitest run src/server/api/read-routes.db.test.ts src/server/mcp/mcp.db.test.ts` → FAIL (`No thread found.` dès la première lecture ; `[]` au lieu de `['Session quokka']`) ; `pnpm vitest run --project unit src/components/search/run-search.test.ts "src/app/(app)/actions.test.ts" src/test/contracts/partages-flag.test.ts` → FAIL.
 
 - [ ] **Étape 3 — le code.**
-  - `read-routes.ts`, `answer` : `c.set('ctx', { ...c.var.ctx, partages: true });` juste avant `read(…)` (« toutes ces routes lisent pour le porteur du jeton, ce qu'on lui a ouvert compris (0108) »).
+  - `read-routes.ts`, `answer` : `c.set('ctx', { ...c.var.ctx, partages: true });` juste avant `read(…)` (« toutes ces routes lisent pour le porteur du jeton, ce qu'on lui a ouvert compris (0109) »).
   - `mcp/server.ts` : `const lecteur = { ...ctx, partages: true };` passé à `registerSearchTool`, `registerFetchTool`, `registerThreadTools`.
   - `run-search.ts`, `session-routes.ts:114` : `{ ...ctx, equipe: true, partages: true }`.
-  - `previewPassageAction` : `const lecteur = { ...ctx, equipe: true, partages: true };` pour `fetchPassageContext`, puis, le contexte trouvé, `await recordReads(lecteur, { tool: 'fetch', client: 'interface', reads: [{ sourceId: context.source.sourceId, passageId }], ouvertesSeules: true })` (« l'aperçu d'une ligne ouverte s'inscrit dans « Ce que X a lu » de son auteur (0108, choix de Claude) ; la recherche et la réponse ne notent rien »).
+  - `previewPassageAction` : `const lecteur = { ...ctx, equipe: true, partages: true };` pour `fetchPassageContext`, puis, le contexte trouvé, `await recordReads(lecteur, { tool: 'fetch', client: 'interface', reads: [{ sourceId: context.source.sourceId, passageId }], ouvertesSeules: true })` (« l'aperçu d'une ligne ouverte s'inscrit dans « Ce que X a lu » de son auteur (0109, choix de Claude) ; la recherche et la réponse ne notent rien »).
 
 - [ ] **Étape 4 — relancer.** Les deux commandes de l'étape 2, plus `LEON_TEST_DATABASE=leon_test_partage pnpm vitest run src/server/api/session-routes.db.test.ts` → PASS (une attente du contexte passé à la réponse, s'il y en a une, prend `partages: true`).
 
@@ -1243,7 +1243,7 @@ it('les mots d’un mail privé relié n’entrent pas dans mots_cles ; ceux d�
 - [ ] **Étape 3 — le code.** `readSource` lit `acl: sources.acl` ; dans `attach` :
 ```ts
   // Le titre d'une note est le début de son texte (remember-tool.ts) : il ne donne pas de mots. Ceux d'une source qui
-  // n'est ni d'équipe ni de la famille code n'y entrent pas : le fil ouvert à un coéquipier ne les recopie pas (0108).
+  // n'est ni d'équipe ni de la famille code n'y entrent pas : le fil ouvert à un coéquipier ne les recopie pas (0109).
   const ouvrable = source.acl.includes(ctx.tenantId) || familleDe(source.kind as SourceKind) === 'code';
   const mots = source.kind === 'mcp_remember' || !ouvrable ? '' : motsOf(source.title);
 ```

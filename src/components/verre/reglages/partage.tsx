@@ -24,7 +24,7 @@ import type { MemberRow } from '@/server/auth/members';
 import type { PartageRow, SharingData } from '@/server/memory/partages';
 import type { Lecture } from '@/server/memory/read-log';
 
-// L'onglet Partage des réglages (0108, docs/specs/2026-12-01-partage-memoire.md) : ce que la personne a ouvert de sa
+// L'onglet Partage des réglages (0109, docs/specs/2026-12-01-partage-memoire.md) : ce que la personne a ouvert de sa
 // mémoire, à qui, « Refermer », et sous chaque destinataire ses dernières lectures ; « Ouvrir autre chose » choisit une
 // famille, un dépôt pour le code, une personne ou un groupe.
 

@@ -223,7 +223,7 @@ describe('recordReads', () => {
   });
 });
 
-// Lire chez l'auteur (0108) : une ligne ouverte se note au lecteur et à l'auteur, par partage, et l'auteur la voit.
+// Lire chez l'auteur (0109) : une ligne ouverte se note au lecteur et à l'auteur, par partage, et l'auteur la voit.
 describe('lectures par partage', () => {
   const PROJET = 'github.com/acme/leon';
   const created: string[] = [];
@@ -385,7 +385,7 @@ describe('lectures par partage', () => {
     ).rejects.toMatchObject({ cause: { code: '42501' } });
   });
 
-  // La base pose l'accès et le drapeau d'une lecture de source (0108, poser_acces_lecture), quoi qu'écrive l'app.
+  // La base pose l'accès et le drapeau d'une lecture de source (0109, poser_acces_lecture), quoi qu'écrive l'app.
   const noter = (ctx: TenantContext, sourceId: string, acl: string[], parPartage: boolean) =>
     withTenant(ctx, (tx) =>
       tx.insert(readLog).values({

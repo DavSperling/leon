@@ -12,7 +12,7 @@ import { textArray } from '@/server/search/filters-sql';
 import { listMemoryRepos } from './memory-section';
 import { type Lecture, lecturesChezMoi } from './read-log';
 
-// Ouvrir sa mémoire à un coéquipier (0108, docs/specs/2026-12-01-partage-memoire.md) : une famille, dépôt GitHub par
+// Ouvrir sa mémoire à un coéquipier (0109, docs/specs/2026-12-01-partage-memoire.md) : une famille, dépôt GitHub par
 // dépôt pour le code, à un membre actif ou à un groupe de l'organisation, en lecture seule. La base vérifie l'auteur et
 // le destinataire (creer_cle_partage, donner_partage, la règle `refermer`) : ici, rien n'est écrit sans elle.
 
@@ -100,10 +100,10 @@ export async function readSharing(
   };
 }
 
-// En trois transactions courtes (0108) : la clé, créée sous le verrou exclusif du partage de l'auteur ; le tamponnage
+// En trois transactions courtes (0109) : la clé, créée sous le verrou exclusif du partage de l'auteur ; le tamponnage
 // de ses sources par lots jusqu'à 0, relancé à chaque « Ouvrir » (un passage interrompu se répare) ; le partage, en
 // dernier, quand tout porte la clé. Ouvrir deux fois ne double rien, même en même temps : 0 dit qu'il ne reste aucune
-// source sans la clé (tamponner_cle, 0108).
+// source sans la clé (tamponner_cle, 0109).
 export async function ouvrirPartage(
   ctx: TenantContext,
   input: { famille: string; projet: string | null; destinataire: string },

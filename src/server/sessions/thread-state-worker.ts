@@ -140,7 +140,7 @@ type TailRow = {
 type EtatSession = Record<string, string>;
 export type Read = {
   fil: Fil;
-  // Le nom de l'auteur d'un fil qu'on a ouvert au lecteur (0108) ; absent pour un fil à soi.
+  // Le nom de l'auteur d'un fil qu'on a ouvert au lecteur (0109) ; absent pour un fil à soi.
   auteur?: string;
   list: Parameters<typeof deterministicState>[0];
   // Ce que la lecture commune rend de chaque élément de `list` (thread-read.ts) : l'outil et la date d'une session,
@@ -475,7 +475,7 @@ export async function updateFilState(
     if (condense.sessions.some((id) => nouveaux.includes(id))) {
       const kept = filterFilState(await askModel(llm, condense), condense);
       const { model } = read;
-      // Seule l'écriture reprend après un interblocage (poser_cle_version, 0108) : jamais l'appel au modèle.
+      // Seule l'écriture reprend après un interblocage (poser_cle_version, 0109) : jamais l'appel au modèle.
       const written = await enReprise('fil_etat.modele', ['40P01'], () =>
         withTenant(ctx, (tx) => writeModelState(tx, ctx, job.sourceId, n, condense, kept, model)),
       );

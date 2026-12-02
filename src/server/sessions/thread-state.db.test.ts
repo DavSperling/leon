@@ -541,7 +541,7 @@ describe('updateFilState', () => {
     expect(rows[1]?.texte).toContain(`- session [[${two.id}]]`);
   });
 
-  // poser_cle_version (0108) verrouille les entrées après le fil : un tamponnage qui tient une entrée et attend le fil
+  // poser_cle_version (0109) verrouille les entrées après le fil : un tamponnage qui tient une entrée et attend le fil
   // s'interbloque avec l'écriture. Seule la transaction d'écriture reprend, jamais l'appel au modèle.
   const interbloquerEtat = (paul: TenantContext, entree: string, filId: string, llm: Llm | null) =>
     interbloquer(ligne('sources', entree, 'for no key update'), ligne('sources', filId), () =>
@@ -988,7 +988,7 @@ describe('updateFilState : les sources lues pendant les sessions', () => {
     expect(promptOf(llm)).toContain(`<tour id="${agent}" de="agent"`);
   });
 
-  // Le partage (0108) : Paul ouvre le code du dépôt à Marie, qui lit son fil pendant une session. Ce fil n'entre pas aux
+  // Le partage (0109) : Paul ouvre le code du dépôt à Marie, qui lit son fil pendant une session. Ce fil n'entre pas aux
   // entrées de l'état de Marie, qui reste lisible d'elle ; et son worker, sans le drapeau, ne voit jamais le fil de Paul.
   it('une lecture par partage n’entre pas dans les entrées de l’état du lecteur, et son état reste lisible', async () => {
     const { paul, marie } = await team();

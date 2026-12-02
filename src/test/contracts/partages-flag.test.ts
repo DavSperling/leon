@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { pathExists, productionSources, readText } from './files';
 
-// Le drapeau `partages: true` de withTenant (0108) ouvre à la lecture ce qu'un coéquipier a ouvert à la personne. Il
+// Le drapeau `partages: true` de withTenant (0109) ouvre à la lecture ce qu'un coéquipier a ouvert à la personne. Il
 // ne se pose que pour une lecture faite pour elle, jamais pour un travail de fond, qui rangerait alors chez elle des
 // lignes de l'auteur : ce test liste chaque endroit qui le pose, avec son nombre, et en refuse un de plus.
 

@@ -2,7 +2,7 @@ import { pgTable, primaryKey, text, timestamp, uuid } from 'drizzle-orm/pg-core'
 import { FAMILLES_PARTAGE } from '@/lib/partage';
 import { organizations, users } from './auth';
 
-// Ouvrir sa mémoire à un coéquipier (0108-partage-memoire.sql). Une clé par famille de l'auteur (et par dépôt pour le
+// Ouvrir sa mémoire à un coéquipier (0109-partage-memoire.sql). Une clé par famille de l'auteur (et par dépôt pour le
 // code), que portent ses lignes dans `cle_partage` ; un partage la donne à un membre ou à un groupe. RLS : ses clés à
 // l'auteur seul, créées par creer_cle_partage ; un partage à l'auteur et à son destinataire, écrit par donner_partage,
 // refermé par l'auteur. Le module n'exporte que des tables : le contrat de schéma lit Object.values du module.

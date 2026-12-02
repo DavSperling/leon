@@ -123,7 +123,7 @@ export default async function SettingsPage({
         return null;
       },
     ),
-    // Ce qu'il a ouvert de sa mémoire et ce qu'on y a lu (0108). Comme la mémoire : une erreur dans l'onglet.
+    // Ce qu'il a ouvert de sa mémoire et ce qu'on y a lu (0109). Comme la mémoire : une erreur dans l'onglet.
     people
       .then(([all, groupes]) => readSharing(ctx, all, groupes))
       .catch((error) => {
@@ -218,7 +218,7 @@ export default async function SettingsPage({
           ),
           // la section Mémoire du lot 13 (leçons, notes, fils, dépôts), cinquième groupe
           memoire: <MemorySection recent={recent} max={LESSON_MAX} data={memory} />,
-          // ouvrir sa mémoire à un coéquipier (0108), sixième groupe
+          // ouvrir sa mémoire à un coéquipier (0109), sixième groupe
           partage: <SharingSection data={sharing} members={members} groups={groups} />,
           // la fiche de la personne (portrait/), visible d'elle seule, septième groupe
           fiche: <FicheSection data={fiche} />,

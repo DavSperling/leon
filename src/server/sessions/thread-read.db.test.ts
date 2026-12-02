@@ -609,7 +609,7 @@ describe('readVersions', () => {
   });
 });
 
-// Le partage (0108) : Paul ouvre le code du dépôt à Marie. Avec le drapeau `partages` (une lecture faite pour elle),
+// Le partage (0109) : Paul ouvre le code du dépôt à Marie. Avec le drapeau `partages` (une lecture faite pour elle),
 // Marie lit ses fils, puis ceux de Paul, avec son nom ; sans lui (rangement, liaison, état), rien de Paul.
 describe('un fil ouvert', () => {
   const lecture = (ctx: TenantContext): TenantContext => ({ ...ctx, partages: true });

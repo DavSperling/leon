@@ -22,7 +22,7 @@ export function createLeonMcpServer(
     { name: 'leon', version: '0.1.0' },
     { instructions: MCP_INSTRUCTIONS },
   );
-  // Ces outils lisent pour le porteur du jeton, ce qu'on lui a ouvert compris (0108) ;
+  // Ces outils lisent pour le porteur du jeton, ce qu'on lui a ouvert compris (0109) ;
   // briefing, remember et lessons gardent son contexte seul.
   const lecteur = { ...ctx, partages: true };
   registerSearchTool(server, lecteur, client, deps);

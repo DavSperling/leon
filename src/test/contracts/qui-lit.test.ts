@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { productionSources, readText } from './files';
 
-// Depuis le partage de la mémoire (0108, décision d'Amos du 01/12), ce qui dit qui lit une conversation, une session,
+// Depuis le partage de la mémoire (0109, décision d'Amos du 01/12), ce qui dit qui lit une conversation, une session,
 // une note, un document, un mail ou un fichier nomme aussi ceux à qui l'auteur l'ouvre ; ce qui dit ce que listent
 // les lectures des fils nomme ceux qu'un coéquipier a ouverts. Les anciennes phrases ne reviennent nulle part : ni
 // dans le code, ni dans les messages, ni dans l'écran d'accord de l'extension. Les espaces sont regroupées (un texte

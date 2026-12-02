@@ -313,8 +313,8 @@ describe('passages et vecteurs (0011)', () => {
         where schemaname = 'public' and tablename in ('passages', 'passage_vectors')
         order by tablename, policyname`,
     );
-    // equipe_lit (0057) : le privé des gens sous le lecteur ; partage_lit (0108) : ce qu'on a ouvert au lecteur. En
-    // lecture seulement. passage_accessible et source_accessible (0108) : des règles restrictives d'insertion.
+    // equipe_lit (0057) : le privé des gens sous le lecteur ; partage_lit (0109) : ce qu'on a ouvert au lecteur. En
+    // lecture seulement. passage_accessible et source_accessible (0109) : des règles restrictives d'insertion.
     expect(rows).toEqual([
       { tablename: 'passage_vectors', policyname: 'equipe_lit', cmd: 'SELECT' },
       { tablename: 'passage_vectors', policyname: 'partage_lit', cmd: 'SELECT' },

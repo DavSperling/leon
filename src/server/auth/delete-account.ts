@@ -222,8 +222,8 @@ export async function deleteAccount(
     await tx.delete(brouillons).where(eq(brouillons.userId, ctx.userId));
     // Ses versions (C12) : ses sources restent, pas ce qui a été écrit d'après elles.
     await tx.delete(versionsMemoire).where(eq(versionsMemoire.ownerUserId, ctx.userId));
-    // Ses partages (0108), faits et reçus : ses sessions restent, plus personne ne les lit par eux. Seul l'auteur
-    // referme : ce qu'on lui a ouvert part par retirer_partages_recus (0108), bornée à lui dans cette organisation.
+    // Ses partages (0109), faits et reçus : ses sessions restent, plus personne ne les lit par eux. Seul l'auteur
+    // referme : ce qu'on lui a ouvert part par retirer_partages_recus (0109), bornée à lui dans cette organisation.
     await tx.delete(partages).where(eq(partages.ouvertPar, ctx.userId));
     await tx.execute(sql`select retirer_partages_recus()`);
     // Ses notes, écrites par ses agents (D38, A12), partent avec elle ; l'app ne supprime pas de source :
@@ -273,7 +273,7 @@ export async function deleteAccount(
 
 // Réservé au propriétaire actif : tout part, pour tout le monde.
 // Tout se fait dans la transaction (Pipedream et les e-mails sont à l'appelant) : un interblocage avec un partage qui
-// verrouille un compte (donner_partage, 0108) la refait entière, sans rien doubler.
+// verrouille un compte (donner_partage, 0109) la refait entière, sans rien doubler.
 export async function deleteOrganization(ctx: TenantContext): Promise<DeletionResult> {
   return enReprise('organisation.suppression', ['40P01'], () =>
     withTenant(ctx, async (tx) => {

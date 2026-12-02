@@ -21,7 +21,7 @@ import { RANGEMENT_IDLE_SECONDS } from './threads-queue';
 // dépôt d'équipe (D14).
 // Avec l'usage `lecture` de l'outil (T46, D24 et D30 du plan de la mémoire à disposition), les clés de mes fils sur ce
 // projet, dans la même transaction, à la place de mes sessions ; sans fil, mes sessions. Avec le drapeau `partages` de
-// la route (0108), les fils qu'on m'a ouverts après les miens ; sans fil à moi, mes sessions restent. Avec le même
+// la route (0109), les fils qu'on m'a ouverts après les miens ; sans fil à moi, mes sessions restent. Avec le même
 // usage, mes leçons du dépôt et sans dépôt, non retirées, dont la dernière version est lisible, dans l'ordre de D37
 // (T56, lessons.ts) ; sans lui, aucune n'est lue. Et toujours, les sessions dont le rangement attend encore
 // (recentSessions), que la route avance.
@@ -307,7 +307,7 @@ export async function readStartContext(
     // shortcut: toutes les leçons du dépôt sont lues, pour compter « N autres leçons » ; une borne et un count(*) si
     // elles deviennent des milliers (la mesure de T56 en lit 200).
     const lecons = input.lecture ? await lessonsOfProject(tx, ctx, input.projet) : [];
-    // Mes sessions tant qu'aucun fil n'est à moi : un fil qu'on m'a ouvert (0108) ne les remplace pas.
+    // Mes sessions tant qu'aucun fil n'est à moi : un fil qu'on m'a ouvert (0109) ne les remplace pas.
     const sessions = fils.some((fil) => fil.auteur === undefined)
       ? []
       : await readMine(tx, ctx, input);

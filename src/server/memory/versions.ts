@@ -130,7 +130,7 @@ const toVersion = (row: Row): Version => ({
 });
 
 // La dernière, lisible ou non : une version d'un fil ouvert cachée par la RLS ne fait jamais rendre une plus ancienne
-// (D33, 0108).
+// (D33, 0109).
 async function latest(tx: Tx, ctx: TenantContext, cible: Cible) {
   const { rows } = await tx.execute<Row & { lisible: boolean }>(sql`
     select ${COLUMNS}, ${LISIBLE} as lisible
@@ -338,7 +338,7 @@ export async function restoreVersion(
 ): Promise<WriteResult | 'illisible'> {
   const cible = cibleOf(input);
   if (cible === null) return 'illisible';
-  // Un interblocage avec un tamponnage (poser_cle_version, 0108) refait toute la transaction.
+  // Un interblocage avec un tamponnage (poser_cle_version, 0109) refait toute la transaction.
   const written = await enReprise('versions.restauration', ['40P01'], () =>
     withTenant(ctx, async (tx) => {
       const chosen = await readable(tx, ctx, cible, input.n);

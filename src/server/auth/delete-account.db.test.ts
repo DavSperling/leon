@@ -634,7 +634,7 @@ describe('deleteAccount', () => {
     ).toEqual([{ owner: bob.userId }]);
   });
 
-  // Ses partages (0108), faits et reçus : ses sessions restent, plus personne ne les lit par eux.
+  // Ses partages (0109), faits et reçus : ses sessions restent, plus personne ne les lit par eux.
   it('les partages partent avec le compte, qu’il les ait faits ou reçus', async () => {
     const { people } = await team(['owner', 'member', 'member']);
     const [carla, alice, bob] = people as [TenantContext, TenantContext, TenantContext];

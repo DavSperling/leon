@@ -1,5 +1,18 @@
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { requiredExtensions } from './migrate';
+import { MIGRATION_FILE_PATTERN, MIGRATIONS_DIR, requiredExtensions } from './migrate';
+
+const migrationFiles = readdirSync(MIGRATIONS_DIR)
+  .filter((file) => MIGRATION_FILE_PATTERN.test(file))
+  .sort();
+
+describe('fichiers de migration', () => {
+  it('un numéro par fichier .sql : deux branches qui prennent le même numéro se voient avant la fusion', () => {
+    // 0039 porte deux fichiers déjà appliqués partout : on ne les renomme plus.
+    const numbers = migrationFiles.map((file) => file.slice(0, 4)).filter((n) => n !== '0039');
+    expect(numbers.filter((n, i) => numbers.indexOf(n) !== i)).toEqual([]);
+  });
+});
 
 describe('requiredExtensions', () => {
   it('rend les extensions que le SQL crée, dans l’ordre', () => {

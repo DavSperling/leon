@@ -36,7 +36,7 @@ const DELETE_ALLOWED = [
   'membres_groupe', // un administrateur retire quelqu'un d'un groupe libre (0055)
   'reporting_lines', // un administrateur détache un membre de son manager (0054)
   'alertes_fathom', // un refus net de Fathom retire la ligne posée avant la création de l'alerte (0102)
-  'partages', // refermer un partage (0108)
+  'partages', // refermer un partage (0109)
 ];
 
 const TENANT_TABLES = `

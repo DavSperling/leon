@@ -17,7 +17,7 @@ import { dropTeams, newTeam, seedIndexed } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
 import { listPartages, ouvrirPartage, readSharing, refermerPartage, TAMPON_LOT } from './partages';
 
-// Ouvrir et refermer (0108, docs/specs/2026-12-01-partage-memoire.md) : en trois temps, la clé, le tamponnage par lots,
+// Ouvrir et refermer (0109, docs/specs/2026-12-01-partage-memoire.md) : en trois temps, la clé, le tamponnage par lots,
 // puis le partage ; à un membre actif ou à un groupe de l'organisation, jamais à soi ; le code, dépôt GitHub par dépôt.
 
 const PROJET = 'github.com/acme/leon';
@@ -43,7 +43,7 @@ const equipe = async () => {
 };
 
 // Hors RLS : les sources de l'auteur sur ce dépôt, et leurs tours, passages et vecteurs, qui n'ont pas la clé de leur
-// source ou pas de clé (un vecteur n'en porte pas : celle de son passage, 0108 variante B).
+// source ou pas de clé (un vecteur n'en porte pas : celle de son passage, 0109 variante B).
 const sansCleDetail = async (owner: TenantContext, projet: string) =>
   (
     await adminPool.query<{ sources: number; tours: number; passages: number; vecteurs: number }>(

@@ -239,7 +239,7 @@ export async function deleteGroupAction(id: string): Promise<{ ok: boolean }> {
 
 const SHARING_ERRORS = { invalide: 'sharingInvalid', refuse: 'sharingRefused' } as const;
 
-// Ouvrir une famille de sa mémoire (un dépôt GitHub pour le code) à un membre ou à un groupe (0108) : le module valide
+// Ouvrir une famille de sa mémoire (un dépôt GitHub pour le code) à un membre ou à un groupe (0109) : le module valide
 // l'entrée, la base le destinataire ; l'action dit le refus. Une panne se journalise sans recopier l'entrée.
 export async function openShareAction(input: {
   famille: string;

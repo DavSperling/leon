@@ -64,7 +64,7 @@ async function answer<T extends ReadBody>(
   if (!parsed.success) return c.json({ error: 'Invalid request' }, 400);
   if (!parsed.data.usages.includes('lecture')) return c.json({ error: 'Reading not allowed' }, 403);
   const { outil, session } = parsed.data;
-  // Toutes ces routes lisent pour le porteur du jeton, ce qu'on lui a ouvert compris (0108) : un contexte à elles, pas
+  // Toutes ces routes lisent pour le porteur du jeton, ce qu'on lui a ouvert compris (0109) : un contexte à elles, pas
   // celui de la requête.
   const lecteur = { ...c.var.ctx, partages: true };
   const texte = await read(

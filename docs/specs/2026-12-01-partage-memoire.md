@@ -117,7 +117,7 @@ Teams et Teams Chat ne s'ouvrent jamais : une conversation Teams n'existe qu'une
 
 ## Conception
 
-### Données (migration 0108)
+### Données (migration 0109)
 
 - **`cles_partage`** `(id, tenant_id, owner_user_id, famille, projet null)`, une seule par `(tenant_id, owner_user_id, famille, projet)`, un projet nul comptant comme une valeur.
   - `famille` : `code`, `conversations`, `documents`, ou une des familles d'outils de `src/lib/providers.ts`.

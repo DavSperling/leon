@@ -65,7 +65,7 @@ describe('les détails d’une citation', () => {
     expect((await citationDetails(alice, [])).size).toBe(0);
   });
 
-  // Une ligne qu'on m'a ouverte (0108) s'ouvre dans l'aperçu, mais ses détails ne disent rien de qui la voit :
+  // Une ligne qu'on m'a ouverte (0109) s'ouvre dans l'aperçu, mais ses détails ne disent rien de qui la voit :
   // « Vous et vos managers » y serait faux, et le panneau n'affiche alors aucune ligne « Visible par ».
   it('ne disent rien d’une ligne qu’on m’a ouverte : l’aperçu la montre, sans « qui la voit »', async () => {
     const { members } = await newTeam(['Amos', 'David'], tenantIds);

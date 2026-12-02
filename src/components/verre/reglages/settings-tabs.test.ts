@@ -35,7 +35,7 @@ describe('tabOf', () => {
     expect(tabOf('#memoire')).toBe('memoire');
   });
 
-  // L'onglet Partage (0108) : ouvrir sa mémoire à un coéquipier, entre Mémoire et Ma fiche.
+  // L'onglet Partage (0109) : ouvrir sa mémoire à un coéquipier, entre Mémoire et Ma fiche.
   it('ouvre Partage pour #partage', () => {
     expect(tabOf('#partage')).toBe('partage');
   });

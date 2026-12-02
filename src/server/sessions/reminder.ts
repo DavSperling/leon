@@ -14,7 +14,7 @@ import { FIL, has, mienOuOuvert } from './threads';
 // cite un ou deux fils de l'auteur sur ce projet que le message touche et qui n'ont pas encore été rappelés dans la
 // session ; sinon un texte vide. Sans modèle ni vecteur, sous les droits du porteur (withTenant), le filtre
 // mienOuOuvert en plus de la sécurité par ligne (la politique equipe_lit de 0057 ouvre les fils aux managers) : ses
-// fils, et ceux qu'on lui a ouverts (0108), avec le drapeau `partages` de la route.
+// fils, et ceux qu'on lui a ouverts (0109), avec le drapeau `partages` de la route.
 //
 // - Sans l'usage `rappel` : vide, avant toute requête.
 // - Le message, masqué de nouveau, est réduit à ses mots utiles (sans les mots outils de query-terms.ts, 24 au plus),
@@ -101,7 +101,7 @@ export async function reminderText(ctx: TenantContext, input: RappelRequest): Pr
           and (s.metadata->>'clos_le' is null${branche === null ? sql`` : sql` or ${has('branches', branche)}`})
           and not exists (select 1 from rappels_cites r where r.tenant_id = ${ctx.tenantId}
             and r.owner_user_id = ${ctx.userId} and r.session = ${input.session} and r.fil_id = s.id)
-        -- Mes fils d'abord (0108) : ceux qu'on m'a ouverts ne les poussent pas hors des candidats.
+        -- Mes fils d'abord (0109) : ceux qu'on m'a ouverts ne les poussent pas hors des candidats.
         order by mien desc, courante desc, date desc, s.id
         limit ${FILS_MAX}
       ),
@@ -155,7 +155,7 @@ export async function reminderText(ctx: TenantContext, input: RappelRequest): Pr
   count('cite', input.outil);
   // filLine rend une ligne de liste (« - … ») : sans le tiret, les fils se suivent sur une seule ligne.
   const cites = fils.map(({ keys }) => filLine(input.projet, keys).slice(2)).join(' ; ');
-  // Un fil ouvert par un coéquipier (0108) n'est pas « un de tes fils ».
+  // Un fil ouvert par un coéquipier (0109) n'est pas « un de tes fils ».
   const tiens = fils.every(({ keys }) => keys.auteur === undefined);
   const combien =
     fils.length > 1

@@ -178,7 +178,7 @@ const CONSENT_LINES = [
 // redemander l'accord : le résumé se lit comme la session (l'auteur, et ses managers sur le site) ; l'état d'un fil,
 // lui, n'a pas la lecture d'équipe (`versions_memoire`).
 // Amendé le 01/12 (partage de la mémoire), décision d'Amos, sans redemander l'accord : ceux à qui l'auteur ouvre ses
-// sessions lisent le résumé, et l'état de ses fils de code qu'il leur ouvre (0108).
+// sessions lisent le résumé, et l'état de ses fils de code qu'il leur ouvre (0109).
 export const RESUME_LINES = [
   'Session summaries (usage "resume", optional, asked separately):',
   "  - A summary of each session is written by Leon's model provider: once a session with at least 6 of your messages has ended, the Leon server sends its actions, the state of its pull requests and the end of its exchanges (40,000 characters at most, secrets already masked) to Leon's model provider, which writes the summary. If the session goes on later, a new summary replaces the old one.",

@@ -209,7 +209,7 @@ export async function writeLists(
 export const has = (name: Liste, item: unknown) =>
   sql`s.metadata->${name}::text @> ${JSON.stringify([item])}::jsonb`;
 
-// Une ligne du lecteur, ou d'un auteur qui la lui a ouverte (0108), sous cet alias. Sans le drapeau `partages` de
+// Une ligne du lecteur, ou d'un auteur qui la lui a ouverte (0109), sous cet alias. Sans le drapeau `partages` de
 // withTenant (le rangement, la liaison, l'état), app_partages() est vide : seulement les siennes.
 export const mienOuOuvert = (alias: string, ctx: TenantContext): SQL =>
   sql`(${sql.identifier(alias)}.owner_user_id = ${ctx.userId} or ${sql.identifier(alias)}.cle_partage = any(app_partages()))`;

@@ -265,7 +265,7 @@ async function keySources(
 }
 
 // Les mots d'une source entrent dans `mots_cles` si l'équipe la lit ou si elle est de la famille code. Même règle que
-// mots_cles_ouvrables (0108), qui a nettoyé les fils existants : thread-links.db.test.ts compare les deux.
+// mots_cles_ouvrables (0109), qui a nettoyé les fils existants : thread-links.db.test.ts compare les deux.
 export const motsOuvrables = (source: Pick<Source, 'kind' | 'acl'>, tenantId: string): boolean =>
   source.acl.includes(tenantId) || familleDe(source.kind as SourceKind) === 'code';
 
@@ -409,7 +409,7 @@ export async function linkSource(
   for (const userId of isFil || isSession ? [job.ownerUserId] : await memberIds(job.tenantId)) {
     const ctx = await resolveTenantContext(userId, job.tenantId);
     if (!ctx) continue;
-    // Un interblocage (une version qui tient son fil, un tamponnage, 0108) refait la transaction de ce membre.
+    // Un interblocage (une version qui tient son fil, un tamponnage, 0109) refait la transaction de ce membre.
     const fils = await enReprise('thread_links.liaison', ['40P01'], () =>
       withTenant(ctx, async (tx) => {
         const set = new Set<string>();

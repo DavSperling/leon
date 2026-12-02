@@ -1,4 +1,4 @@
--- 0108-partage-memoire.sql : ouvrir sa mémoire à un coéquipier (docs/specs/2026-12-01-partage-memoire.md). Chaque ligne
+-- 0109-partage-memoire.sql : ouvrir sa mémoire à un coéquipier (docs/specs/2026-12-01-partage-memoire.md). Chaque ligne
 -- de l'auteur porte, dans `cle_partage`, la clé de sa famille (et de son dépôt GitHub pour le code) si elle existe ;
 -- ouvrir, c'est donner cette clé à un membre ou à un groupe. partage_lit ne vaut que pour select, et seulement quand
 -- withTenant pose app.partages (drapeau `partages` : une lecture faite pour une personne, jamais un travail de fond).
@@ -10,7 +10,7 @@
 -- - un tour la recopie de sa source en la verrouillant en écriture (deux captures d'une session passent l'une après
 --   l'autre) ; un passage, sous son verrou partagé, comme l'accès (lockSources) ;
 -- - un vecteur n'en porte pas : sa règle lit celle de son passage. Poser la clé sur les 40 000 vecteurs d'Amos prenait
---   21 s (mesure de 0108-partage-memoire.mesure.db.test.ts), au-delà des 10 s admises pour une ouverture ;
+--   21 s (mesure de 0109-partage-memoire.mesure.db.test.ts), au-delà des 10 s admises pour une ouverture ;
 -- - une version prend celle de son fil ou de sa note si chacune de ses entrées est lisible de l'équipe ou porte la même
 --   clé (cle_de_version), recalculée quand la clé ou l'accès d'une de ses entrées change.
 -- Ouvrir se fait en trois transactions (ouvrirPartage, src/server/memory/partages.ts) : creer_cle_partage, puis
@@ -224,7 +224,7 @@ create function partages_ouverts() returns uuid[] language sql stable set search
    where p.tenant_id = app_tenant() and p.destinataire = any(app_principals()) and u.deleted_at is null
 $$;
 
--- La famille d'une source d'après son outil ; familleDe (src/lib/partage.ts) dit la même chose, le test 0108 compare.
+-- La famille d'une source d'après son outil ; familleDe (src/lib/partage.ts) dit la même chose, le test 0109 compare.
 -- teams et teamschats n'en ont pas.
 create function famille_de(p_kind text) returns text language sql immutable as $$
   select case

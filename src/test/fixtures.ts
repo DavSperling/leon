@@ -114,7 +114,7 @@ export async function seedThread(ctx: TenantContext, id?: string): Promise<strin
   return thread.id;
 }
 
-// Ouvre une famille de l'auteur (un dépôt pour le code) à un membre ou à un groupe, comme le bouton « Ouvrir » (0108).
+// Ouvre une famille de l'auteur (un dépôt pour le code) à un membre ou à un groupe, comme le bouton « Ouvrir » (0109).
 export async function ouvrir(
   owner: TenantContext,
   famille: string,

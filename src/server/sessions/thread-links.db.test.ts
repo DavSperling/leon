@@ -848,7 +848,7 @@ describe('une liaison pendant une fusion', () => {
   });
 });
 
-// La règle est écrite deux fois : motsOuvrables ici, mots_cles_ouvrables dans 0108 (le nettoyage des fils existants).
+// La règle est écrite deux fois : motsOuvrables ici, mots_cles_ouvrables dans 0109 (le nettoyage des fils existants).
 describe('les mots d’une source reliée : TypeScript et mots_cles_ouvrables décident pareil', () => {
   // Les sources posées dans l'organisation de Paul, ce que TypeScript en décide, et ce que la base en garde.
   async function decisions(paul: TenantContext, cases: Array<{ kind: SourceKind; acl: string[] }>) {

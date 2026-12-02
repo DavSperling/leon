@@ -183,6 +183,7 @@ describe('la page d’options, en français', () => {
     );
     expect(document.byId('switch-account').hidden).toBe(false);
     expect(document.byId('signed-out').hidden).toBe(true);
+    expect(document.byId('connection-refused').hidden).toBe(true);
     expect(document.byId('token').value).toBe('');
     await document.click('show-token');
     expect(document.byId('token').type).toBe('text');
@@ -228,6 +229,7 @@ describe('la page d’options, en français', () => {
     expect(document.byId('account').hidden).toBe(true);
     expect(document.byId('signed-out').hidden).toBe(false);
     expect(document.byId('no-account').hidden).toBe(false);
+    expect(document.byId('connection-refused').hidden).toBe(true);
     expect(document.byId('signed-in').hidden).toBe(true);
   });
 
@@ -239,6 +241,8 @@ describe('la page d’options, en français', () => {
     expect(document.byId('signed-out').hidden).toBe(false);
     expect(document.byId('signed-in').hidden).toBe(false);
     expect(document.byId('account').hidden).toBe(true);
+    expect(document.byId('connection-refused').hidden).toBe(false);
+    expect(document.byId('no-account').hidden).toBe(true);
     await document.submit();
     expect(document.byId('token-message').textContent).toBe(
       'Le champ est vide : rien n’a changé. Leon refuse la connexion de « Se connecter » : cliquez sur « Se connecter » pour reconnecter l’extension, ou sur « Se déconnecter » pour la retirer.',
@@ -386,12 +390,28 @@ describe('la page d’options, en français', () => {
     await changed(STATUS_KEY);
     expect(document.byId('account').hidden).toBe(true);
     expect(document.byId('signed-out').hidden).toBe(false);
+    expect(document.byId('connection-refused').hidden).toBe(false);
+    expect(document.byId('no-account').hidden).toBe(true);
     expect(document.byId('token').value).toBe('leon_en-cours-de-frappe');
     // Un autre onglet colle un jeton : le champ le montre.
     await saveSettings(store, { token: PASTED, signedIn: false, account: null });
     await changed('leon.settings');
     expect(document.byId('token').value).toBe(PASTED);
     expect(document.byId('signed-in').hidden).toBe(true);
+    expect(document.byId('connection-refused').hidden).toBe(true);
+    expect(document.byId('no-account').hidden).toBe(false);
+  });
+
+  // Le document simulé ne traduit pas : le texte exact se lit dans le HTML, français et anglais.
+  it('le paragraphe de la connexion refusée porte son français et son anglais', () => {
+    const start = HTML.indexOf('id="connection-refused"');
+    const block = HTML.slice(start, HTML.indexOf('</p>', start)).replace(/\s+/g, ' ');
+    expect(block).toContain(
+      'data-en="Leon no longer accepts this connection: it was cut, for example in Leon\'s Settings. Click “Sign in” to connect the extension again, or “Sign out” to remove it."',
+    );
+    expect(block).toContain(
+      "Leon n'accepte plus cette connexion : elle a été coupée, par exemple dans les Réglages de Leon. Cliquez sur « Se connecter » pour reconnecter l'extension, ou sur « Se déconnecter » pour la retirer.",
+    );
   });
 });
 

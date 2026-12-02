@@ -187,16 +187,19 @@ async function render(): Promise<void> {
   // Un accord donné sur un texte plus ancien : on dit pourquoi l'écran revient.
   byId('consent-changed').hidden = consented || settings.consentAt === null;
   byId('settings').hidden = !consented;
+  const status = await loadStatus(browserStore);
   // Le compte vient du serveur : textContent seulement.
-  const account = accountToShow(settings, await loadStatus(browserStore));
+  const account = accountToShow(settings, status);
   byId('account').hidden = account === null;
   byId('account').textContent = account ? accountText(account) : '';
+  // Un jeton tiré que Leon refuse (« Déconnecter » dans les Réglages du site) : on dit pourquoi les deux boutons sont là.
+  byId('connection-refused').hidden = !(settings.signedIn && status.connection === 'unauthorized');
   // « Se déconnecter » ne vaut que pour un jeton tiré, gardé même refusé, à côté de « Se connecter » revenu. Un jeton
   // collé se retire par son champ : « Se connecter » reste, pour passer à la connexion par le bouton.
   byId('signed-in').hidden = !settings.signedIn;
   byId('switch-account').hidden = account === null;
   byId('signed-out').hidden = settings.signedIn && account !== null;
-  byId('no-account').hidden = account !== null;
+  byId('no-account').hidden = account !== null || settings.signedIn;
   byId('server-url').textContent = SERVER_URL;
   if (settings.token !== filledFor) {
     filledFor = settings.token;

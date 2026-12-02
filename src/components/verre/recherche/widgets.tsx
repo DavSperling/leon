@@ -31,7 +31,7 @@ import { Btn, EASE, rise, Sheet, SPRING } from './look';
 // « Personnaliser » passe en mode édition : on les déplace (à la souris, au doigt, ou au clavier par la poignée), on
 // change leur taille, on les retire, on en ajoute, « Par défaut » remet la disposition d'origine.
 
-export type WidgetId = 'mails' | 'agenda' | 'point' | 'apropos';
+export type WidgetId = 'mails' | 'agenda' | 'point' | 'apropos' | 'docs' | 'agents' | 'outils';
 export type Span = 1 | 2 | 3;
 type Widget = { id: WidgetId; span: Span };
 
@@ -40,14 +40,23 @@ const DOT: Record<WidgetId, string> = {
   agenda: 'bg-f3',
   point: 'bg-f4',
   apropos: 'bg-f2',
+  docs: 'bg-f3',
+  agents: 'bg-f2',
+  outils: 'bg-f4',
 };
+// Tous les widgets, dans l'ordre du catalogue « Ajouter un widget » ; les trois derniers ne sont pas dans la disposition
+// d'origine, et arrivent petits.
+const ALL = Object.keys(DOT) as WidgetId[];
 const DEFAULT: Widget[] = [
   { id: 'mails', span: 2 },
   { id: 'agenda', span: 1 },
   { id: 'point', span: 2 },
   { id: 'apropos', span: 1 },
 ];
-const SPAN_OF = Object.fromEntries(DEFAULT.map((w) => [w.id, w.span])) as Record<WidgetId, Span>;
+const SPAN_OF: Record<WidgetId, Span> = {
+  ...(Object.fromEntries(ALL.map((id) => [id, 1])) as Record<WidgetId, Span>),
+  ...Object.fromEntries(DEFAULT.map((w) => [w.id, w.span])),
+};
 // Une taille ne vaut que sur trois colonnes : plus étroit, chaque widget prend toute la largeur.
 const COLS: Record<Span, string> = {
   1: '',
@@ -241,9 +250,7 @@ export function HomeGrid({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
   const shown = layout.filter((w) => widgets[w.id] != null);
-  const hidden = DEFAULT.map((w) => w.id).filter(
-    (id) => widgets[id] != null && !layout.some((w) => w.id === id),
-  );
+  const hidden = ALL.filter((id) => widgets[id] != null && !layout.some((w) => w.id === id));
   const name = (id: unknown) => t(`list.${id as WidgetId}.title`);
   const announcements: Announcements = {
     onDragStart: ({ active }) => t('drag.start', { title: name(active.id) }),

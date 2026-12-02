@@ -3,11 +3,11 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
-import type { RendezVous } from '@/lib/agenda';
+import { type RendezVous, shownDays } from '@/lib/agenda';
 import { cn } from '@/lib/verre/cn';
 import { SPRING } from './look';
 
-// Le widget « Cette semaine » de l'Accueil (la maquette) : les jours en pastilles (le jour choisi prend l'encre, un point
+// Le widget « Cette semaine » de l'Accueil (la maquette) : les cinq jours ouvrés en pastilles (le jour choisi prend l'encre, un point
 // par rendez-vous dessous), puis les rendez-vous du jour choisi, l'heure à gauche. Un rendez-vous qui a un lien s'ouvre
 // dans son outil. Tout est à l'heure de Paris, calculé par le serveur (src/lib/agenda.ts) : rien ne dépend du fuseau du
 // navigateur.
@@ -36,9 +36,10 @@ export function WeekCalendar({
   const t = useTranslations('welcome.agenda');
   const locale = useLocale();
   const today = now.slice(0, 10);
-  const [day, setDay] = useState(days.includes(today) ? today : (days[0] ?? today));
+  const five = shownDays(days, today);
+  const [day, setDay] = useState(five.includes(today) ? today : (five[0] ?? today));
   const byDay = new Map(
-    days.map((one) => [one, rendezVous.filter((r) => r.debut.startsWith(one))]),
+    five.map((one) => [one, rendezVous.filter((r) => r.debut.startsWith(one))]),
   );
   const isPast = (r: RendezVous) => (r.fin ?? r.debut) < (hourOf(r.debut) ? now : today);
   const short = dayFormat(locale, { weekday: 'short' });
@@ -47,8 +48,8 @@ export function WeekCalendar({
 
   return (
     <div>
-      <ol className="grid grid-cols-7 gap-1">
-        {days.map((one) => {
+      <ol className="grid grid-cols-5 gap-1.5">
+        {five.map((one) => {
           const count = byDay.get(one)?.length ?? 0;
           const on = one === day;
           return (

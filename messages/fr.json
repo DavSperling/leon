@@ -444,7 +444,10 @@
     "preferenceYes": "Oui, en tenir compte",
     "draftLabel": "Votre brouillon",
     "relanceLabel": "Votre relance",
-    "depositedIn": "déposé dans vos brouillons {tool}"
+    "editable": "modifiable",
+    "editLabel": "Votre brouillon, modifiable",
+    "editedHere": "Modifié ici seulement : copiez-le, ou retouchez-le dans {tool} avant de l’envoyer.",
+    "known": "Ce que Leon sait déjà"
   },
   "search": {
     "memoryLabel": "Recherche dans la mémoire de l’équipe",
@@ -556,8 +559,35 @@
         "apropos": {
           "title": "À propos de vous",
           "desc": "Ce que Leon a compris de votre rôle."
+        },
+        "docs": {
+          "title": "Documents récents",
+          "desc": "Les derniers documents ajoutés."
+        },
+        "agents": {
+          "title": "Vos agents",
+          "desc": "Ce que vos agents ont fait pour vous."
+        },
+        "outils": {
+          "title": "Vos outils",
+          "desc": "Les outils branchés et ceux à reconnecter."
         }
       }
+    },
+    "more": {
+      "docsEmpty": "Aucun document pour l’instant.",
+      "untitled": "Sans titre",
+      "agentsEmpty": "Rien de prêt pour l’instant.",
+      "draftReady": "{named, select, yes {Brouillon prêt pour {name}} other {Brouillon prêt}}",
+      "relanceReady": "{named, select, yes {Relance prête pour {name}} other {Relance prête}}",
+      "seeAgents": "Voir les agents",
+      "toolsEmpty": "Aucun outil branché.",
+      "toolState": {
+        "ok": "{tool}, branché",
+        "paused": "{tool}, en pause",
+        "error": "{tool}, en panne"
+      },
+      "reconnect": "{tool} est à reconnecter"
     }
   },
   "filters": {

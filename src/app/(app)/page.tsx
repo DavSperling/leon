@@ -14,6 +14,7 @@ import {
 } from '@/components/search/view-model';
 import { AboutWidget } from '@/components/verre/recherche/about-widget';
 import { AskChips, Greeting, HomeAsk, PointWidget } from '@/components/verre/recherche/home';
+import { AgentsWidget, DocsWidget, ToolsWidget } from '@/components/verre/recherche/more-widgets';
 import { ReplyDrafts } from '@/components/verre/recherche/reply-drafts';
 import { SearchBar } from '@/components/verre/recherche/search-bar';
 import { SearchResults } from '@/components/verre/recherche/search-results';
@@ -21,6 +22,8 @@ import { WeekCalendar } from '@/components/verre/recherche/week-calendar';
 import { HomeGrid } from '@/components/verre/recherche/widgets';
 import { parisTime } from '@/lib/agenda';
 import { dayLabel, dayPart } from '@/lib/day-part';
+import { linesOf } from '@/lib/fiche-view';
+import { toolStates } from '@/lib/home-tools';
 import { agendaIsStale, readWeek } from '@/server/agenda/agenda';
 import { readOnboardingMember } from '@/server/auth/onboarding';
 import { requireUserContext } from '@/server/auth/session';
@@ -30,11 +33,14 @@ import { ABOUT_MAX_CHARS } from '@/server/briefing/about';
 import { readAboutSuggestion } from '@/server/briefing/about-suggestion';
 import { refreshShownBriefing } from '@/server/briefing/briefings';
 import { enqueueAgendaRefresh } from '@/server/briefing/queue';
+import { listConnections } from '@/server/connectors/connections';
 import { type HomeBriefing, homeBriefings } from '@/server/discussion/citation-sources';
+import { listDocuments } from '@/server/documents/documents';
 import { env } from '@/server/env';
 import { getLlm } from '@/server/llm/get-llm';
 import { logError } from '@/server/log';
 import { REPONSE_MAX_CHARS } from '@/server/portrait/brouillon-prompt';
+import { readFiche } from '@/server/portrait/fiche';
 import { readHomeBrouillons, readHomeSansReponse } from '@/server/portrait/screen';
 import { parseQuery } from '@/server/search/parse-query';
 
@@ -112,12 +118,24 @@ const optional = <T,>(what: string, read: Promise<T>) =>
 /**
  * L'Accueil (la maquette du 02/12) : le bonjour et sa date, « Personnaliser », le champ où l'on demande et ses questions
  * à essayer, puis la grille des widgets : ses mails (les agents « Brouillons de réponse » et « Relances »), sa semaine,
- * le point du matin (un dossier par carte) et la proposition « À propos de vous » quand Leon en a une.
+ * le point du matin (un dossier par carte) et la proposition « À propos de vous » quand Leon en a une ; et, à ajouter,
+ * ses documents récents, ce que ses agents ont préparé et ses outils.
  */
 async function Home({ ctx }: { ctx: TenantContext }) {
   const locale = await getLocale();
   const modelAvailable = getLlm(env) !== null;
-  const [profile, member, suggestion, points, week, brouillons, sansReponse] = await Promise.all([
+  const [
+    profile,
+    member,
+    suggestion,
+    points,
+    week,
+    brouillons,
+    sansReponse,
+    documents,
+    connections,
+    fiche,
+  ] = await Promise.all([
     optional('accueil.profil', getViewerProfile(ctx)),
     readOnboardingMember(ctx),
     optional('apropos.lecture', readAboutSuggestion(ctx)),
@@ -126,8 +144,17 @@ async function Home({ ctx }: { ctx: TenantContext }) {
     optional('accueil.brouillons', readHomeBrouillons(ctx)),
     // ses mails jugés sans réponse à donner, à part : leur lecture en panne n'emporte pas la pile
     optional('accueil.sans-reponse', readHomeSansReponse(ctx)),
+    // les widgets à ajouter : ce que lisent déjà Documents et Connexions, et sa fiche (ce que Leon sait d'elle)
+    // shortcut: tous ses documents sont lus pour en montrer quatre ; une borne dans listDocuments s'il y en a des milliers
+    optional('accueil.documents', listDocuments(ctx)),
+    optional('accueil.outils', listConnections(ctx)),
+    optional('accueil.fiche', readFiche(ctx)),
   ]);
   const { demandes, prets } = brouillons ?? { demandes: [], prets: [] };
+  // « Ce que Leon sait déjà » : ses préférences d'écriture acceptées, celles dont ses brouillons tiennent compte
+  const known = linesOf(fiche ?? [], 'preference')
+    .filter((line) => line.valeur.etat === 'acceptee')
+    .map((line) => line.valeur.texte);
   const [questions] = await Promise.all([
     modelAvailable ? askSuggestions(member) : [],
     // un point montré a vieilli : il sera à jour à la prochaine visite (le plafond du jour borne la dépense)
@@ -177,6 +204,7 @@ async function Home({ ctx }: { ctx: TenantContext }) {
             prets={prets}
             sansReponse={sansReponse ?? []}
             max={REPONSE_MAX_CHARS}
+            known={known}
           />
         ),
         agenda: (
@@ -190,6 +218,23 @@ async function Home({ ctx }: { ctx: TenantContext }) {
         apropos: suggestion && (
           <AboutWidget text={suggestion.text} kinds={suggestion.kinds} max={ABOUT_MAX_CHARS} />
         ),
+        docs: (
+          <DocsWidget
+            docs={(documents ?? []).slice(0, 4).map(({ id, title }) => ({ id, title }))}
+          />
+        ),
+        // ce que ses agents ont préparé : les brouillons et relances prêts du widget « Vos mails »
+        agents: (
+          <AgentsWidget
+            done={prets.slice(0, 3).map((pret) => ({
+              id: pret.id,
+              from: pret.from,
+              relance: pret.relance,
+              kind: pret.source.kind,
+            }))}
+          />
+        ),
+        outils: <ToolsWidget tools={toolStates(connections ?? [])} />,
       }}
     />
   );

@@ -526,11 +526,12 @@ function Confirm({
  * mail resté sans réponse : « Votre mail à Léa est resté sans réponse. Voulez-vous une relance ? », ses indications,
  * « Préparer la relance » ou « Non merci ». Une préférence d'écriture tirée de sa retouche : Leon la dit, telle quelle,
  * puis « Oui, en tenir compte » et « Non ». Un mail jugé sans réponse à donner : ses indications, « Préparer une réponse »
- * ou « Retirer de l'accueil ». Un brouillon prêt : son texte, tel quel (rien ne s'y modifie : c'est celui de ses
- * brouillons Gmail), « Envoyer » s'il y est déposé, « Ouvrir dans Gmail », « Copier », « Écarter ». Une réponse que Leon
- * écrit : la phrase qui le dit, « Actualiser » et « Écarter ». Un mail reçu relevé par Gmail ou Outlook se supprime
- * d'ici, à chaque étape. La pastille prend le focus quand le mail se montre ; ce que font ses gestes, c'est le panneau
- * qui le tient (ReplyDrafts). `confirm` : la question d'un geste, qui prend la place de ses boutons.
+ * ou « Retirer de l'accueil ». Un brouillon prêt : son texte, modifiable sur place (la retouche reste ici : « Copier »
+ * la prend, « Envoyer » se retire), « Envoyer » s'il est déposé dans sa boîte, « Ouvrir dans Gmail », « Copier »,
+ * « Écarter ». Avant ce qu'attend un mail (sauf un brouillon prêt), « Ce que Leon sait déjà » (`known`). Une réponse
+ * que Leon écrit : la phrase qui le dit, « Actualiser » et « Écarter ». Un mail reçu relevé par Gmail ou Outlook se
+ * supprime d'ici, à chaque étape. La pastille prend le focus quand le mail se montre ; ce que font ses gestes, c'est le
+ * panneau qui le tient (ReplyDrafts). `confirm` : la question d'un geste, qui prend la place de ses boutons.
  */
 export function MailView({
   mail,
@@ -551,6 +552,7 @@ export function MailView({
   onTrash,
   onPrepare,
   confirm,
+  known = [],
 }: {
   mail: PanelMail;
   // L'identifiant de sa place (« Mail 2 sur 4 »), que la pastille rappelle, et la place elle-même avec ses flèches.
@@ -574,6 +576,8 @@ export function MailView({
   // « Préparer une réponse » à un mail jugé sans réponse à donner, avec ses indications.
   onPrepare?: (indications: string) => void;
   confirm?: ReactNode;
+  // Ce que Leon sait déjà d'elle et dont il tient compte en écrivant : ses préférences d'écriture acceptées.
+  known?: string[];
 }) {
   const t = useTranslations('draftQuestions');
   const f = useTranslations('fiche');
@@ -584,6 +588,10 @@ export function MailView({
   const tool = toolOf(source.kind);
   // Un mail jugé sans réponse se montre déplié : c'est lui qu'elle vient voir.
   const [read, setRead] = useState(mail.sorte === 'sansReponse');
+  // Le brouillon retouché sur place : il reste ici (aucune route n'écrit le texte d'un brouillon), « Copier » prend
+  // celui-ci, et « Envoyer », qui enverrait celui de sa boîte, se retire.
+  const [edited, setEdited] = useState<string | null>(null);
+  const changed = mail.sorte === 'pret' && edited !== null && edited !== mail.mail.texte;
   const text = source.mailText || source.extrait;
   const trash = onTrash && canTrash(mail) && (
     <Btn
@@ -637,6 +645,25 @@ export function MailView({
         <Notice tone="error" live="alert" className="mb-4">
           {nb(failed === 'bouge' ? t('sendDraft.moved') : f('errorFailed'))}
         </Notice>
+      )}
+
+      {known.length > 0 && mail.sorte !== 'pret' && mail.sorte !== 'preference' && (
+        <section aria-labelledby={`${words}-sait`} className="mb-5 rounded-2xl bg-desk p-4">
+          <h3
+            id={`${words}-sait`}
+            className="mb-2 text-[12px] font-semibold tracking-[0.04em] text-muted uppercase"
+          >
+            {t('known')}
+          </h3>
+          <ul>
+            {known.map((line) => (
+              <li key={line} dir="auto" className="flex items-center gap-2.5 py-1 text-ui text-fg">
+                <LeonMark className="size-4 rounded-full" logo="size-2.5" />
+                {line}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
       {mail.sorte !== 'preference' && (
@@ -776,27 +803,39 @@ export function MailView({
           animate={{ opacity: 1, y: 0 }}
           transition={{ ease: EASE }}
         >
-          <p className="mb-2 flex items-center gap-2 text-label font-semibold text-fg">
+          <p
+            id={`${words}-brouillon`}
+            className="mb-2 flex items-center gap-2 text-label font-semibold text-fg"
+          >
             {t(relance ? 'relanceLabel' : 'draftLabel')}
-            {mail.mail.depose && (
-              <span className="font-normal text-muted">· {t('depositedIn', { tool })}</span>
-            )}
+            <span className="font-normal text-muted">· {t('editable')}</span>
           </p>
           <div className="relative rounded-2xl">
             <BorderBeam size={80} duration={7} />
-            <p
+            {/* biome-ignore lint/a11y/useSemanticElements: un texte de plusieurs paragraphes qui garde son dessin (la maquette), nommé par son titre */}
+            <div
+              role="textbox"
+              aria-multiline="true"
+              aria-labelledby={`${words}-brouillon`}
+              tabIndex={0}
+              // figé pendant une question (« Envoyer ? ») : ce qui part est le texte qu'elle a vu
+              contentEditable={confirm ? 'false' : 'plaintext-only'}
+              aria-readonly={confirm ? true : undefined}
+              suppressContentEditableWarning
               dir="auto"
+              spellCheck
+              onInput={(event) => setEdited(event.currentTarget.innerText)}
               className={cn(
-                'min-h-[180px] whitespace-pre-wrap rounded-2xl border border-line bg-sheet p-5 text-[15px] leading-[1.65] [overflow-wrap:anywhere] text-fg',
+                'min-h-[180px] whitespace-pre-wrap rounded-2xl border border-line bg-sheet p-5 text-[15px] leading-[1.65] [overflow-wrap:anywhere] text-fg outline-none focus:border-fg',
                 PARAGRAPHS,
               )}
             >
               {mail.mail.texte}
-            </p>
+            </div>
           </div>
           {confirm ?? (
             <div className="mt-4 flex flex-wrap items-center gap-2">
-              {mail.mail.depose && onSendDraft && (
+              {mail.mail.depose && onSendDraft && !changed && (
                 <Btn
                   id={`${words}-envoyer`}
                   tone="ink"
@@ -813,7 +852,7 @@ export function MailView({
                   'h-10 rounded-xl border border-line bg-sheet px-3.5 text-ui no-underline hover:border-line-strong',
                 )}
               <CopyButton
-                value={mail.mail.texte}
+                value={edited ?? mail.mail.texte}
                 aria-describedby={words}
                 className="h-10 rounded-xl border-line px-3.5 text-ui"
               />
@@ -829,6 +868,11 @@ export function MailView({
                 {t('discard')}
               </Btn>
             </div>
+          )}
+          {changed && mail.mail.depose && (
+            <p role="status" className="mt-2 text-label text-muted">
+              {t('editedHere', { tool })}
+            </p>
           )}
         </motion.div>
       ) : (
@@ -1005,7 +1049,15 @@ const NO_GESTURES = {
  * de la liste pour de bon, sans que rien ne bouge dans sa boîte), ou « Supprimer le mail » (la corbeille de sa boîte,
  * après confirmation). Un geste passe au mail suivant ; plus rien, le panneau le dit. Rien quand il n'y en a aucun.
  */
-function QuietMails({ sansReponse, max }: { sansReponse: HomeSansReponse[]; max: number }) {
+function QuietMails({
+  sansReponse,
+  max,
+  known,
+}: {
+  sansReponse: HomeSansReponse[];
+  max: number;
+  known?: string[];
+}) {
   const t = useTranslations('draftQuestions');
   const f = useTranslations('fiche');
   const locale = useLocale();
@@ -1131,6 +1183,7 @@ function QuietMails({ sansReponse, max }: { sansReponse: HomeSansReponse[]; max:
                 failed={failed}
                 sending={sending}
                 discarding={discarding}
+                known={known}
                 {...NO_GESTURES}
                 onDiscard={() => seen(shown)}
                 onPrepare={(indications) =>
@@ -1195,12 +1248,15 @@ export function ReplyDrafts({
   prets,
   sansReponse = [],
   max,
+  known,
 }: {
   demandes: Array<HomeDemande | HomePreference | HomeRelance>;
   prets: HomeBrouillon[];
   // Ses mails que Leon a jugés sans réponse à donner : le pied du widget, à part de la liste.
   sansReponse?: HomeSansReponse[];
   max: number;
+  // « Ce que Leon sait déjà », montré dans le panneau d'un mail (MailView).
+  known?: string[];
 }) {
   const t = useTranslations('draftQuestions');
   const f = useTranslations('fiche');
@@ -1558,7 +1614,7 @@ export function ReplyDrafts({
         </motion.p>
       )}
       {/* à une place fixe, que la liste soit vide ou non : son panneau ouvert ne se referme pas quand elle change */}
-      <QuietMails sansReponse={sansReponse} max={max} />
+      <QuietMails sansReponse={sansReponse} max={max} known={known} />
 
       <Sheet
         open={open}
@@ -1598,6 +1654,7 @@ export function ReplyDrafts({
                 sending={sending}
                 discarding={discarding}
                 confirm={confirm}
+                known={known}
                 {...gestures(shown)}
               />
             </motion.div>

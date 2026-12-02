@@ -195,7 +195,7 @@ const GESTURES = {
 const mailView = (
   one: HomeDemande | HomePreference | HomeRelance | HomeBrouillon,
   locale: 'en' | 'fr' = 'fr',
-  over: { done?: Done; failed?: boolean; send?: boolean; trash?: boolean } = {},
+  over: { done?: Done; failed?: boolean; send?: boolean; trash?: boolean; known?: string[] } = {},
 ) => {
   const [mail] = panelMails(
     'texte' in one ? [] : [one],
@@ -211,6 +211,7 @@ const mailView = (
       failed: over.failed,
       onSendDraft: over.send ? () => {} : undefined,
       onTrash: over.trash ? () => {} : undefined,
+      known: over.known,
     }),
     locale,
   ).replace(/^(<link [^>]*>)+/, '');
@@ -378,18 +379,30 @@ describe('MailView : un mail du panneau', () => {
     expect(html).toMatch(/<a href="https:\/\/mail.google.test\/2" target="_blank"/);
   });
 
-  it('un brouillon prêt : son texte, tel quel, « Copier » et « Écarter » ; sans dépôt, pas d’« Envoyer »', () => {
+  it('un brouillon prêt : son texte, modifiable sur place, « Copier » et « Écarter » ; sans dépôt, pas d’« Envoyer »', () => {
     const html = mailView(PRET);
 
-    expect(text(html)).toContain('Votre brouillon Bonjour Léa,');
+    expect(text(html)).toContain('Votre brouillon · modifiable Bonjour Léa,');
+    expect(html).toMatch(/role="textbox" aria-multiline="true" aria-labelledby="[^"]+-brouillon"/);
+    expect(html).toContain('contentEditable="plaintext-only"');
     expect(html).toContain('Voici le devis [à compléter : le montant] &lt;b&gt;.');
     expect(buttons(html)).toEqual(['Copier', 'Écarter']);
   });
 
-  it('un brouillon déposé dans Gmail le dit, et s’envoie ou s’ouvre dans Gmail', () => {
+  it('« Ce que Leon sait déjà » : avant ses questions, pas sur un brouillon prêt, rien sans rien à dire', () => {
+    const known = ['Signer « Bien à vous ».'];
+
+    expect(text(mailView(DEVIS, 'fr', { known }))).toContain(
+      'Ce que Leon sait déjà Signer « Bien à vous ».',
+    );
+    expect(text(mailView(PRET, 'fr', { known }))).not.toContain('Ce que Leon sait déjà');
+    expect(text(mailView(DEVIS))).not.toContain('Ce que Leon sait déjà');
+  });
+
+  it('un brouillon déposé dans Gmail s’envoie ou s’ouvre dans Gmail', () => {
     const html = mailView(DEPOSE, 'fr', { send: true });
 
-    expect(text(html)).toContain('Votre brouillon · déposé dans vos brouillons Gmail');
+    expect(text(html)).toContain('Votre brouillon · modifiable');
     expect(buttons(html)).toEqual(['Envoyer', 'Copier', 'Écarter']);
     expect(count(text(html), 'Ouvrir dans Gmail')).toBe(2);
   });
@@ -509,7 +522,9 @@ describe('MailView : son mail resté sans réponse, et la relance', () => {
   it('la relance prête : comme un brouillon, sous « Votre relance »', () => {
     const html = mailView(RELANCE_PRETE, 'fr', { send: true });
 
-    expect(text(html)).toContain('Votre relance Bonjour Léa, Avez-vous pu regarder le devis ?');
+    expect(text(html)).toContain(
+      'Votre relance · modifiable Bonjour Léa, Avez-vous pu regarder le devis ?',
+    );
   });
 });
 

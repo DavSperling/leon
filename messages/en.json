@@ -444,7 +444,10 @@
     "preferenceYes": "Yes, keep it in mind",
     "draftLabel": "Your draft",
     "relanceLabel": "Your follow-up",
-    "depositedIn": "saved in your {tool} drafts"
+    "editable": "editable",
+    "editLabel": "Your draft, editable",
+    "editedHere": "Changed here only: copy it, or edit it in {tool} before sending.",
+    "known": "What Leon already knows"
   },
   "search": {
     "memoryLabel": "Search the team’s memory",
@@ -556,8 +559,35 @@
         "apropos": {
           "title": "About you",
           "desc": "What Leon understood about your role."
+        },
+        "docs": {
+          "title": "Recent documents",
+          "desc": "The latest documents added."
+        },
+        "agents": {
+          "title": "Your agents",
+          "desc": "What your agents did for you."
+        },
+        "outils": {
+          "title": "Your tools",
+          "desc": "Connected tools, and those to reconnect."
         }
       }
+    },
+    "more": {
+      "docsEmpty": "No documents yet.",
+      "untitled": "Untitled",
+      "agentsEmpty": "Nothing ready yet.",
+      "draftReady": "{named, select, yes {Draft ready for {name}} other {Draft ready}}",
+      "relanceReady": "{named, select, yes {Follow-up ready for {name}} other {Follow-up ready}}",
+      "seeAgents": "See agents",
+      "toolsEmpty": "No tools connected.",
+      "toolState": {
+        "ok": "{tool}, connected",
+        "paused": "{tool}, paused",
+        "error": "{tool}, broken"
+      },
+      "reconnect": "{tool} needs reconnecting"
     }
   },
   "filters": {

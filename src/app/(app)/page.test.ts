@@ -43,6 +43,9 @@ vi.mock('@/components/search/run-search', () => ({ runSearch: vi.fn() }));
 vi.mock('@/server/env', () => ({ env: {} }));
 vi.mock('@/server/llm/get-llm', () => ({ getLlm: vi.fn(() => null) }));
 vi.mock('@/server/log', () => ({ logError: vi.fn() }));
+vi.mock('@/server/documents/documents', () => ({ listDocuments: vi.fn(async () => []) }));
+vi.mock('@/server/connectors/connections', () => ({ listConnections: vi.fn(async () => []) }));
+vi.mock('@/server/portrait/fiche', () => ({ readFiche: vi.fn(async () => []) }));
 vi.mock('@/server/portrait/screen', () => ({
   readHomeBrouillons: vi.fn(),
   readHomeSansReponse: vi.fn(async () => []),

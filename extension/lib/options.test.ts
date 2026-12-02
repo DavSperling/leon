@@ -244,9 +244,7 @@ describe('la page d’options, en français', () => {
     expect(document.byId('connection-refused').hidden).toBe(false);
     expect(document.byId('no-account').hidden).toBe(true);
     await document.submit();
-    expect(document.byId('token-message').textContent).toBe(
-      'Le champ est vide : rien n’a changé. Leon refuse la connexion de « Se connecter » : cliquez sur « Se connecter » pour reconnecter l’extension, ou sur « Se déconnecter » pour la retirer.',
-    );
+    expect(document.byId('token-message').textContent).toBe('Le champ est vide : rien n’a changé.');
     expect((await loadSettings(store)).token).toBe(DRAWN);
   });
 
@@ -343,6 +341,11 @@ describe('la page d’options, en français', () => {
     await document.click('sign-out');
     expect(document.byId('token-message').textContent).toBe('');
     expect(document.byId('sign-in-message').textContent).toBe('Extension déconnectée.');
+    // Un jeton collé change le jeton enregistré : « Extension déconnectée. » ne vaut plus.
+    document.byId('token').value = PASTED;
+    await document.submit();
+    expect(document.byId('token-message').textContent).toBe('Jeton enregistré.');
+    expect(document.byId('sign-in-message').textContent).toBe('');
   });
 
   it.each([
@@ -407,10 +410,10 @@ describe('la page d’options, en français', () => {
     const start = HTML.indexOf('id="connection-refused"');
     const block = HTML.slice(start, HTML.indexOf('</p>', start)).replace(/\s+/g, ' ');
     expect(block).toContain(
-      'data-en="Leon no longer accepts this connection: it was cut, for example in Leon\'s Settings. Click “Sign in” to connect the extension again, or “Sign out” to remove it."',
+      'data-en="Leon no longer accepts this connection: it was cut, for example in Leon\'s Settings. Click “Sign in” to connect the extension again, or “Sign out” to remove this connection."',
     );
     expect(block).toContain(
-      "Leon n'accepte plus cette connexion : elle a été coupée, par exemple dans les Réglages de Leon. Cliquez sur « Se connecter » pour reconnecter l'extension, ou sur « Se déconnecter » pour la retirer.",
+      "Leon n'accepte plus cette connexion : elle a été coupée, par exemple dans les Réglages de Leon. Cliquez sur « Se connecter » pour reconnecter l'extension, ou sur « Se déconnecter » pour retirer cette connexion.",
     );
   });
 });

@@ -167,12 +167,9 @@ const PASTE_TEXTS: Record<PasteOutcome, { text: string; tone: Tone }> = {
   },
 };
 
-// Champ vide avec un jeton tiré que Leon refuse : « Se connecter » est revenu à côté de « Se déconnecter ».
+// Champ vide avec un jeton tiré que Leon refuse : #connection-refused, au-dessus, dit déjà pourquoi et que faire.
 const KEPT_REFUSED = {
-  text: t(
-    'Le champ est vide : rien n’a changé. Leon refuse la connexion de « Se connecter » : cliquez sur « Se connecter » pour reconnecter l’extension, ou sur « Se déconnecter » pour la retirer.',
-    'The field is empty: nothing changed. Leon refuses the “Sign in” connection: click “Sign in” to connect the extension again, or “Sign out” to remove it.',
-  ),
+  text: t('Le champ est vide : rien n’a changé.', 'The field is empty: nothing changed.'),
   tone: 'muted',
 } as const;
 
@@ -204,8 +201,10 @@ async function render(): Promise<void> {
   if (settings.token !== filledFor) {
     filledFor = settings.token;
     tokenInput.value = pastedTokenField(settings);
-    // « Jeton enregistré. » parlait du jeton d'avant : il ne sert plus. Les gestionnaires redessinent avant de dire.
+    // « Jeton enregistré. » et « Extension déconnectée. » parlaient du jeton d'avant : ils ne servent plus. Les
+    // gestionnaires redessinent avant de dire.
     message.textContent = '';
+    signInMessage.textContent = '';
   }
   showSiteSwitches(document, settings);
 }

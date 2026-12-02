@@ -226,70 +226,38 @@ export function ambient(env: Env) {
     });
   }
 
-  /* ---------- 5. Les développeurs : l'arrivée, puis le terminal s'imprime ligne à ligne (40 ms) et les trois logos sortent ---------- */
-  const dev = $('[data-home="developers"]');
-  if (dev) {
-    const side = $('div[data-rv]', dev);
-    const term = $('[data-term]', dev);
-    const parts = [
-      ...(side ? Array.from(side.children) : []).flatMap((el) =>
-        el.matches('ul') ? Array.from(el.children) : [el],
-      ),
-    ];
-    const figure = term ? Array.from(term.children) : [];
-    const lines = term ? $$('.s-term__body > p', term) : [];
-    // la feuille des originaux : elle sort du terminal quand il a fini d'imprimer, et se pose sur son coin
-    const docs = term && $('[data-term-docs]', term);
-    rise(env, side ?? term, [...parts, ...figure], {
-      prepare: () => gsap.set(docs ? [...lines, docs] : lines, { opacity: 0 }),
-      after: (delay) => {
-        const tl = gsap.timeline({ delay: delay + STEP * (parts.length + 1) + 0.3 });
-        lines.forEach((line, i) => {
-          tl.set(line, { opacity: 1, clearProps: 'opacity' }, i * 0.04);
-        });
-        $$('.s-logo', term ?? dev).forEach((logo, i) => {
-          const pop = flagPop(logo);
-          if (pop) tl.add(pop, lines.length * 0.04 + 0.1 + i * 0.12);
-        });
-        if (docs)
-          tl.fromTo(
-            docs,
-            { opacity: 0, x: 56, y: -40, rotate: 7 },
-            {
-              opacity: 1,
-              x: 0,
-              y: 0,
-              rotate: 1.4,
-              duration: dur.slow,
-              ease: ease.out,
-              clearProps: 'transform,opacity',
-            },
-            lines.length * 0.04 + 0.46,
-          );
-      },
+  /* ---------- 5. L'assistant, sur l'encre : le titre (son trait se trace), puis la feuille au crayon et la feuille posée ---------- */
+  const ai = $('[data-home="assistant"]');
+  if (ai) {
+    const head = $('[data-rv="1"]', ai);
+    const duo = $('[data-rv="2"]', ai);
+    const markEl = head && $('.s-mark', head);
+    rise(env, head, [head], {
+      prepare: () => hideMark(markEl),
+      after: (delay) => drawMark(markEl, delay + 0.3),
+    });
+    rise(env, duo, duo ? [...$$('.s-duo > div', duo), $('figcaption', duo)] : [], {
+      start: 'top 80%',
+      delay: STEP,
     });
   }
 
-  /* ---------- 6. La sécurité : le titre, les listes, puis les trois coches et les trois demi-anneaux se tracent ---------- */
-  const sec = $('[data-home="security"]');
-  if (sec) {
-    const head = $('div[data-rv="1"]', sec);
-    const lists = $('[data-checks]', sec);
-    const marks = lists ? $$('.s-check path', lists) : [];
-    rise(env, head, [head], { start: 'top 88%' });
-    rise(env, lists, [lists], {
-      start: 'top 88%',
-      delay: STEP,
-      prepare: () => gsap.set(marks, { strokeDashoffset: 1 }),
-      after: (delay) => {
-        const tl = gsap.timeline({
-          delay: delay + 0.22,
-          onComplete: () => void gsap.set(marks, { clearProps: 'strokeDashoffset' }),
-        });
-        marks.forEach((path, i) => {
-          tl.to(path, { strokeDashoffset: 0, duration: dur.base, ease: ease.inOut }, i * STEP);
-        });
-      },
+  /* ---------- 6. La phrase : elle arrive, puis les trois traits se tracent de la gauche, l'un après l'autre ---------- */
+  const say = $('[data-home="statement"]');
+  if (say) {
+    const strokes = $$('.s-say__strokes > i', say);
+    rise(env, say, [$('.s-say__line', say), $('.s-say__foot', say)], {
+      start: 'top 68%',
+      prepare: () => gsap.set(strokes, { scaleX: 0 }),
+      after: (delay) =>
+        gsap.to(strokes, {
+          scaleX: 1,
+          duration: dur.slow,
+          ease: ease.out,
+          stagger: 0.12,
+          delay: delay + 0.25,
+          clearProps: 'transform',
+        }),
     });
   }
 

@@ -1283,6 +1283,106 @@ html:has(.s-nav) {
     outline-offset: -1.5px;
   }
 
+  /* Deux feuilles l'une sous l'autre sur le bureau : l'assistant seul (au crayon), puis avec Leon (posée). Sert aussi
+     au brouillon de réponse, seul sur son bureau. */
+  .s-duo {
+    display: grid;
+    gap: 28px;
+    padding: 32px;
+    border-radius: var(--s-r);
+    background: var(--s-desk);
+  }
+  .s-duo--pair {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+  }
+  .s-duo h3 {
+    margin-bottom: 12px;
+    font: 600 15px / 1.3 var(--font);
+  }
+  .s-duo .s-sheet--draft .s-answer__text {
+    color: var(--muted);
+  }
+  .s-mail__head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 4px 16px;
+    padding: 22px 28px 0;
+    font: 400 15px / 1.35 var(--font);
+  }
+  .s-mail__foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 28px 16px;
+    border-top: 1px solid var(--line);
+  }
+  /* Sur l'encre : pas de bureau sous les feuilles ; le crayon, le chapeau et la légende prennent les tons de la bande */
+  .s-ink .s-head .s-lead,
+  .s-ink .s-fict,
+  .s-ink .s-duo .s-sheet--draft .s-answer__text {
+    color: var(--s-on-band-2);
+  }
+  .s-ink .s-duo {
+    padding: 0;
+    background: none;
+  }
+  .s-ink .s-sheet--draft {
+    outline-color: var(--s-band-line);
+  }
+
+  /* La phrase de Leon, en très grand, soulignée des trois traits de la marque */
+  .s-say__line {
+    font: 600 clamp(48px, 9vw, 128px) / 1 var(--font);
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+  .s-say__strokes {
+    display: grid;
+    gap: clamp(6px, 0.8vw, 12px);
+    margin-top: clamp(24px, 3vw, 44px);
+  }
+  .s-say__strokes > i {
+    height: clamp(6px, 0.8vw, 12px);
+    border-radius: 999px;
+    transform-origin: 0 50%;
+  }
+  .s-say__strokes > i:nth-child(1) {
+    width: 58%;
+    background: var(--m1);
+  }
+  .s-say__strokes > i:nth-child(2) {
+    background: var(--m2);
+  }
+  .s-say__strokes > i:nth-child(3) {
+    width: 74%;
+    margin-left: 12%;
+    background: var(--m3);
+  }
+  .s-say__foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px 40px;
+    margin-top: clamp(28px, 3vw, 44px);
+  }
+  .s-say__foot .s-lead {
+    color: var(--s-on-band-2);
+  }
+
+  /* « Le voir avec votre assistant d'IA » : sous le titre, sur la ligne du bouton (la démo ne descend pas) */
+  .s-top__more {
+    grid-column: 1 / 9;
+    grid-row: 2;
+    justify-self: start;
+    align-self: center;
+    margin-top: 20px;
+  }
+
   /* La fin : la dernière feuille de la pile, ses trois drapeaux qui dépassent, « consigné » sous les trois traits */
   .s-end::before {
     translate: 10px -10px;
@@ -1464,9 +1564,13 @@ html:has(.s-nav) {
     .s-top {
       padding-top: calc(var(--s-nav-h) + 48px);
     }
+    .s-duo--pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
     .s-top__h1,
     .s-top__lead,
     .s-top__cta,
+    .s-top__more,
     .s-top--solo .s-top__h1 {
       grid-column: 1 / 13;
       grid-row: auto;
@@ -1725,6 +1829,19 @@ html:has(.s-nav) {
     }
     .s-ledger > div {
       padding: 18px 18px 4px;
+    }
+    .s-duo {
+      margin-inline: calc(-1 * var(--s-margin));
+      padding: 20px var(--s-margin);
+      border-radius: 0;
+    }
+    .s-ink .s-duo {
+      margin-inline: 0;
+      padding: 0;
+    }
+    .s-mail__head,
+    .s-mail__foot {
+      padding-inline: 18px;
     }
     .s-end::after {
       display: none;

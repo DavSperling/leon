@@ -3,10 +3,9 @@ import type { ReactNode } from 'react';
 import type { ProviderId } from '@/capture/turn';
 import { Logo } from '@/components/verre/shell/brand';
 import { nb } from '@/lib/verre/nb';
-import { ALL_TOOLS, DOCS_HREF, TOOL_COUNT, toolLabel, useSiteContent } from '../content';
+import { ALL_TOOLS, TOOL_COUNT, toolLabel, useSiteContent } from '../content';
 import { AnswerSheet, DemoScene } from '../demo-card';
 import { HomeMotion } from '../motion/home-motion';
-import { CheckMark, ProgressMark } from '../pages/page-hero';
 import { ArrowLink, CtaButtons, CtaLink, Marked, order, pick, ToolLogo, tone } from '../parts';
 import { HeroTabs } from './hero-demo';
 import { RightsSwitch } from './rights-switch';
@@ -45,6 +44,9 @@ function Hero() {
           <CtaLink href="/sign-up">{cta('create')}</CtaLink>
           <p className="s-small">{t('betaNote')}</p>
         </div>
+        <ArrowLink href="#votre-ia" className="s-top__more s-arrive">
+          {t('heroAssistant')}
+        </ArrowLink>
       </div>
       <div className="s-arrive mt-6" style={order(4)}>
         <HeroTabs demos={demos.filter((d) => d.id !== 'inconnu')} />
@@ -219,170 +221,162 @@ function Connectors() {
           </div>
         </div>
       </div>
-      <div className="s-wrap mt-10 flex flex-wrap items-center gap-x-8 gap-y-2">
+      <div className="s-wrap mt-10">
         <ArrowLink href="/connectors">{t('seeConnectors', { count: TOOL_COUNT })}</ArrowLink>
-        <p className="s-small">{nb(t('connExtension'))}</p>
       </div>
     </section>
   );
 }
 
-function Briefing() {
-  const t = useTranslations('site.home');
-  const common = useTranslations('site.common');
-  const { briefing } = useSiteContent();
-  return (
-    <section aria-labelledby="point" className="s-band s-desk" data-home="briefing">
-      <div className="s-wrap s-grid items-center gap-y-12">
-        <figure className="col-[1/13] s-rv min-[1100px]:col-[1/7]" data-rv="1" data-memo>
-          <div className="s-memo s-sheet">
-            <p className="flex items-center gap-2.5 font-semibold">
-              <span aria-hidden="true" className="strokes">
-                <i />
-                <i />
-                <i />
-              </span>
-              {common('briefing')}
-            </p>
-            {briefing.map((part) => (
-              <div key={part.title} className="mt-5">
-                <h3 className="s-small mb-1 font-medium">{nb(part.title)}</h3>
-                <ul>
-                  {part.items.map((it) => (
-                    <li key={it.text}>
-                      <span className="min-w-0 flex-1">{nb(it.text)}</span>
-                      <span className={`num ${tone(it.n)}`}>
-                        <span className="sr-only">source </span>
-                        {it.n}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-          <figcaption className="s-fict mt-4">{common('fictional')}</figcaption>
-        </figure>
-        <div className="col-[1/13] s-rv min-[1100px]:col-[8/13]" data-rv="2">
-          <h2 id="point" className="s-h2">
-            <Marked text={t('briefTitle')} mark={t('briefMark')} tone={4} />
-          </h2>
-          <p className="s-lead mt-5">{nb(t('briefLead'))}</p>
-          <p className="s-small mt-4">{nb(t('briefSmall'))}</p>
-          <ArrowLink href={DOCS_HREF} className="mt-6">
-            {t('readDocs')}
-          </ArrowLink>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-function Developers() {
+/** L'assistant d'IA de la personne, seul puis branché à Leon, sur la bande d'encre : la même question que le haut de
+ *  page. Seul, sa réponse reste au crayon (rien n'est consigné) ; avec Leon, c'est la feuille de la réponse. */
+function Assistant() {
   const t = useTranslations('site.home');
   const common = useTranslations('site.common');
   const { demos } = useSiteContent();
-  // ce que la recherche du terminal rend : les trois originaux de la question du haut de page
-  const found = demos[0]?.sources ?? [];
+  const demo = demos[0];
+  if (!demo) return null;
   return (
-    <section aria-labelledby="assistant" className="s-band s-ink" data-home="developers">
-      <div className="s-wrap s-grid items-center gap-y-12">
-        <div className="col-[1/13] s-rv min-[1100px]:col-[1/6]" data-rv="1">
-          <h2 id="assistant" className="s-h2">
-            {t('assistantTitle')}
+    <section aria-labelledby="votre-ia" className="s-band s-ink" data-home="assistant">
+      <div className="s-wrap">
+        <div className="s-grid s-head" data-rv="1">
+          <h2 id="votre-ia" className="s-h2">
+            <Marked text={t('aiTitle')} mark={t('aiMark')} tone={3} />
           </h2>
-          <p className="s-lead mt-5 text-[var(--s-on-band-2)]">{nb(t('assistantLead'))}</p>
-          <ul className="mt-8 grid border-b border-[var(--s-band-line)]">
-            {(['briefing', 'sessions', 'log'] as const).map((k) => (
-              <li key={k} className="s-body border-t border-[var(--s-band-line)] py-3.5">
-                {nb(t(`assistantPoints.${k}`))}
-              </li>
-            ))}
-          </ul>
-          <ArrowLink href="/product#discute" className="mt-6">
-            {t('assistantLink')}
-          </ArrowLink>
+          <p className="s-lead">{nb(t('aiLead'))}</p>
         </div>
-        <figure className="col-[1/13] s-rv min-[1100px]:col-[7/13]" data-rv="2" data-term>
-          <div className="s-termwrap">
-            <div className="s-term">
-              <p className="s-term__bar">{t('terminal')}</p>
-              <div aria-hidden="true" className="s-term__body">
-                <p>
-                  <span className="s-term__dim">›</span> search {t('terminalSearch')}
-                </p>
-                <p className="flex flex-wrap items-center gap-2 pl-4 s-term__dim">
-                  {t('terminalSources')}
-                  <ToolLogo id="linear" size={18} />
-                  <ToolLogo id="hubspot" size={18} />
-                  <ToolLogo id="granola" size={18} />
-                </p>
-                <p className="mt-3">
-                  <span className="s-term__dim">›</span> fetch ticket ACME-214
-                </p>
-                <p className="mt-3">
-                  <span className="s-term__dim">›</span> remember {t('terminalRemember')}
-                </p>
-                <p className="pl-4 s-term__dim">{t('terminalSaved')}</p>
+        <figure className="mt-12" data-rv="2">
+          <div className="s-duo s-duo--pair">
+            <div>
+              <h3>{t('aiAlone')}</h3>
+              <div className="s-sheet--draft">
+                <p className="s-answer__q">{nb(demo.query)}</p>
+                <p className="s-answer__text">{nb(t('aiAloneAnswer'))}</p>
               </div>
             </div>
-            {/* les originaux sortent du terminal : une feuille posée sur son coin, une ligne par source */}
-            <ol aria-hidden="true" className="s-sheet s-termdocs" data-term-docs>
-              {found.map((src, i) => (
-                <li key={src.title} className="s-note">
-                  <span className={`num ${tone(i + 1)}`}>{i + 1}</span>
-                  <ToolLogo id={src.tool} size={20} />
-                  <span className="min-w-0">
-                    <span className="s-note__t truncate">{nb(src.title)}</span>
-                    <span className="s-note__m">
-                      {toolLabel(src.tool)} · {src.kind}
-                    </span>
-                  </span>
-                  <span />
-                </li>
-              ))}
-            </ol>
+            <div>
+              <h3>{t('aiWith')}</h3>
+              <AnswerSheet demo={demo} />
+            </div>
           </div>
-          <figcaption className="s-small mt-4">{common('fictional')}</figcaption>
+          <figcaption className="s-fict mt-4">{common('fictional')}</figcaption>
         </figure>
+        <ArrowLink href="/product#discute" className="mt-8">
+          {t('aiLink')}
+        </ArrowLink>
       </div>
     </section>
   );
 }
 
-function Security() {
+/** Leon agit : le point du matin et le brouillon de réponse à un mail, côte à côte sur le bureau. Le brouillon attend
+ *  le clic de la personne. */
+function Acts() {
   const t = useTranslations('site.home');
-  const { securityFacts, notYet } = useSiteContent();
-  const lists = [
-    { key: 'inPlace', items: securityFacts.slice(0, 3), progress: false },
-    { key: 'inProgress', items: notYet, progress: true },
-  ] as const;
+  const common = useTranslations('site.common');
+  const { briefing, demos } = useSiteContent();
+  const sources = (demos[0]?.sources ?? []).slice(0, 2);
   return (
-    <section aria-labelledby="securite" className="s-sec" data-home="security">
-      <div className="s-wrap s-grid gap-y-10">
-        <div className="col-[1/13] s-rv min-[1100px]:col-[1/6]" data-rv="1">
-          <h2 id="securite" className="s-h2">
-            {t('secTitle')}
+    <section aria-labelledby="agit" className="s-band" data-home="briefing">
+      <div className="s-wrap">
+        <div className="s-grid s-head" data-rv="1">
+          <h2 id="agit" className="s-h2">
+            <Marked text={t('actTitle')} mark={t('actMark')} tone={2} />
           </h2>
-          <ArrowLink href="/security" className="mt-6">
-            {t('securityLink')}
-          </ArrowLink>
+          <p className="s-lead">{nb(t('actLead'))}</p>
         </div>
-        {/* le bureau : ce qui est en place est une feuille posée ; ce qui est en cours, la même encore au crayon */}
-        <div className="col-[1/13] s-ledger s-rv min-[1100px]:col-[6/13]" data-rv="2" data-checks>
-          {lists.map((l) => (
-            <div key={l.key} className={l.progress ? 's-sheet--draft' : 's-sheet'}>
-              <h3>{t(l.key)}</h3>
-              <ul className="s-facts">
-                {l.items.map((f) => (
-                  <li key={f.title}>
-                    {l.progress ? <ProgressMark /> : <CheckMark />}
-                    <span className="s-body">{nb(f.title)}</span>
+        <div className="s-duo s-duo--pair mt-12">
+          <figure aria-labelledby="agit-point" data-memo>
+            <h3 id="agit-point">{t('actBriefing')}</h3>
+            <div className="s-memo s-sheet">
+              <p className="flex items-center gap-2.5 font-semibold">
+                <span aria-hidden="true" className="strokes">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                {common('briefing')}
+              </p>
+              {briefing.map((part) => (
+                <div key={part.title} className="mt-5">
+                  <h4 className="s-small mb-1 font-medium">{nb(part.title)}</h4>
+                  <ul>
+                    {part.items.map((it) => (
+                      <li key={it.text}>
+                        <span className="min-w-0 flex-1">{nb(it.text)}</span>
+                        <span className={`num ${tone(it.n)}`}>
+                          <span className="sr-only">source </span>
+                          {it.n}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </figure>
+          <figure aria-labelledby="agit-brouillon" data-mail>
+            <h3 id="agit-brouillon">{t('actDraft')}</h3>
+            <div className="s-sheet s-mail">
+              <p className="s-mail__head">
+                <span className="font-semibold">{t('draftSheet.label')}</span>
+                <span className="s-small">{t('draftSheet.to')}</span>
+              </p>
+              <p className="s-answer__text">
+                {t.rich('draftSheet.body', {
+                  a: (chunks) => <mark className="hl c1 whitespace-nowrap">{chunks}</mark>,
+                  b: (chunks) => <mark className="hl c2">{chunks}</mark>,
+                })}
+              </p>
+              <p className="s-small px-7 pb-2 max-sm:px-[18px]">{t('draftSheet.from')}</p>
+              <ol>
+                {sources.map((src, i) => (
+                  <li key={src.title} className="s-note">
+                    <span className={`num ${tone(i + 1)}`}>{i + 1}</span>
+                    <ToolLogo id={src.tool} size={20} />
+                    <span className="min-w-0">
+                      <span className="s-note__t truncate">{nb(src.title)}</span>
+                      <span className="s-note__m">
+                        {toolLabel(src.tool)} · {src.kind}
+                      </span>
+                    </span>
+                    <span />
                   </li>
                 ))}
-              </ul>
+              </ol>
+              {/* le bouton de l'appli, en image : ici rien ne s'envoie */}
+              <p aria-hidden="true" className="s-mail__foot">
+                <span className="s-small">{t('draftSheet.waiting')}</span>
+                <span className="s-btn s-btn--ink s-btn--sm">{t('draftSheet.send')}</span>
+              </p>
             </div>
-          ))}
+          </figure>
+        </div>
+        <p className="s-fict mt-4">{common('fictional')}</p>
+      </div>
+    </section>
+  );
+}
+
+/** La phrase de Leon, en très grand sur la bande d'encre, soulignée des trois traits ; dessous, ce qui est en place
+ *  et ce qui est en cours tient en un lien. */
+function Statement() {
+  const t = useTranslations('site.home');
+  const { taglines } = useSiteContent();
+  return (
+    <section aria-labelledby="phrase" className="s-band s-ink s-say" data-home="statement">
+      <div className="s-wrap">
+        <h2 id="phrase" className="s-say__line">
+          {nb(taglines.source)}
+        </h2>
+        <span aria-hidden="true" className="s-say__strokes">
+          <i />
+          <i />
+          <i />
+        </span>
+        <div className="s-say__foot">
+          <p className="s-lead">{nb(t('sayLead'))}</p>
+          <ArrowLink href="/security">{t('secTitle')}</ArrowLink>
         </div>
       </div>
     </section>
@@ -439,11 +433,11 @@ export function HomeSignal() {
   return (
     <>
       <Hero />
+      <Assistant />
       <Rules />
       <Connectors />
-      <Briefing />
-      <Developers />
-      <Security />
+      <Acts />
+      <Statement />
       <Closing />
       <HomeMotion />
     </>

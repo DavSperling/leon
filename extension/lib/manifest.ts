@@ -2,7 +2,7 @@ import type { UserManifest } from 'wxt';
 import { hostPermissionsFor } from './permissions';
 
 // La même pour les deux cibles. Chez Mozilla, un numéro ne sert qu'une fois : on monte d'un cran à chaque envoi.
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 
 // L'identifiant de Leon chez Mozilla, confirmé par Amos le 24/11 et envoyé le 27/11 : il ne change plus.
 const GECKO_ID = 'leon@leonmemory.com';

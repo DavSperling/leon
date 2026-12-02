@@ -104,9 +104,10 @@ const SECTIONS: LegalSection[] = [
         <p>
           Leon uses this data only to provide its features to you: make it searchable, answer your
           questions with citations, and write your summaries and morning briefing. It is private to
-          you in Leon: your colleagues do not see it in search results or in answers. On the Leon
-          website, the managers above you in your organization chart can also read it, as described
-          on our <A href="/security">Security page</A>.
+          you in Leon: your colleagues do not see it in search results or in answers, unless you
+          open it to them in Leon’s settings. On the Leon website, the managers above you in your
+          organization chart can also read it, as described on our{' '}
+          <A href="/security">Security page</A>.
         </p>
         <p>
           We do not sell Google user data and do not use it for advertising. We do not use it to
@@ -284,10 +285,10 @@ const SECTIONS: LegalSection[] = [
         <p>
           Inside your organization, Leon applies the access rules described on our{' '}
           <A href="/security">Security page</A>: what a shared connection brings in is visible to
-          the team, while your email, Google Drive, OneDrive and Slack are visible only to you and,
-          on the Leon website, to the managers above you. Teams chats, channels and meeting
-          transcripts are visible, as in Teams, to the colleagues who are their members, and, on the
-          Leon website, to the managers above them.
+          the team, while your email, Google Drive, OneDrive and Slack are visible only to you, to
+          the people you open them to and, on the Leon website, to the managers above you. Teams
+          chats, channels and meeting transcripts are visible, as in Teams, to the colleagues who
+          are their members, and, on the Leon website, to the managers above them.
         </p>
         <p>These service providers process data for us, only to run Leon:</p>
         <List>

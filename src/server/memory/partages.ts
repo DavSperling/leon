@@ -9,6 +9,8 @@ import { enReprise, pgCode } from '@/server/db/retry';
 import { clesPartage, partages } from '@/server/db/schema/partage';
 import { withTenant } from '@/server/db/with-tenant';
 import { textArray } from '@/server/search/filters-sql';
+import { filTitle } from '@/server/sessions/thread-read';
+import { FIL } from '@/server/sessions/threads';
 import { listMemoryRepos } from './memory-section';
 import { type Lecture, lecturesChezMoi } from './read-log';
 
@@ -90,8 +92,22 @@ export async function readSharing(
       : [destinataire];
   };
   const destinataires = [...new Set(ouverts.map((p) => p.destinataire))];
+  // Un fil n'a pas de titre : sa branche (filTitle), d'après sa metadata, qui ne va pas au client.
   const lectures = await Promise.all(
-    destinataires.map(async (d) => [d, await lecturesChezMoi(ctx, lecteurs(d))] as const),
+    destinataires.map(async (d) => {
+      const lues = await lecturesChezMoi(ctx, lecteurs(d));
+      return [
+        d,
+        lues.map(
+          ({ lecteur, at, titre, kind, sourceId, metadata }): Lecture => ({
+            lecteur,
+            at,
+            titre: kind === FIL ? filTitle({ id: sourceId, metadata: metadata ?? {} }) : titre,
+            kind,
+          }),
+        ),
+      ] as const;
+    }),
   );
   return {
     partages: ouverts,

@@ -11,7 +11,7 @@ import { withTenant } from '@/server/db/with-tenant';
 import { createFakeEmbedder } from '@/server/embeddings/fake-embedder';
 import { indexIngestRun } from '@/server/search/index-run';
 import { adminDb, adminPool } from '@/test/db';
-import { seedSource } from '@/test/fixtures';
+import { seedSource, seedThread } from '@/test/fixtures';
 import { bloquePar, interbloquer, ligne } from '@/test/interblocage';
 import { dropTeams, newTeam, seedIndexed } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
@@ -377,6 +377,35 @@ describe('ouvrirPartage', () => {
 // L'onglet Partage : ce qui est ouvert, les dernières lectures de chaque destinataire (la personne, ou les membres d'un
 // groupe, tous partages confondus) et les seuls dépôts GitHub de l'auteur.
 describe('readSharing', () => {
+  it('la lecture d’un fil montre sa branche, comme la liste des fils', async () => {
+    const { amos, david } = await equipe();
+    const fil = await seedThread(amos);
+    await adminDb
+      .update(sources)
+      .set({ metadata: { project: PROJET, branches: ['amos/paiement'] } })
+      .where(eq(sources.id, fil));
+    expect(
+      await ouvrirPartage(amos, { famille: 'code', projet: PROJET, destinataire: david.userId }),
+    ).toBe('ok');
+    await adminDb.insert(readLog).values({
+      tenantId: amos.tenantId,
+      userId: david.userId,
+      client: 'cli',
+      tool: 'thread',
+      sourceId: fil,
+      acl: [david.userId, amos.userId],
+      parPartage: true,
+    });
+
+    const data = await readSharing(amos, await listMembers(amos), await listGroups(amos));
+
+    expect(data.lectures).toEqual({
+      [david.userId]: [
+        { lecteur: david.userId, at: expect.any(Date), titre: 'amos/paiement', kind: 'leon_fil' },
+      ],
+    });
+  });
+
   it('les partages, les lectures par destinataire, les dépôts GitHub seulement', async () => {
     const { amos, david, groupe } = await equipe();
     const [membre] = await adminDb

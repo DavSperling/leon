@@ -274,6 +274,8 @@ describe('lectures par partage', () => {
         at: expect.any(Date),
         titre: 'Session du paiement',
         kind: 'claude_code',
+        sourceId,
+        metadata: null,
       },
     ]);
     // Ni le lecteur, ni un tiers, qui ne voit pas non plus la ligne du journal.
@@ -314,8 +316,21 @@ describe('lectures par partage', () => {
     expect(await lecturesDe(david)).toHaveLength(2);
   });
 
-  it('lecturesChezMoi : les 20 dernières lectures par partage des lecteurs donnés, les plus récentes d’abord', async () => {
+  it('lecturesChezMoi : les 20 dernières sources lues par partage des lecteurs donnés, les plus récentes d’abord', async () => {
     const { tenantId, amos, david, bob, sourceId, equipe } = await partage();
+    const lues25 = await adminDb
+      .insert(sources)
+      .values(
+        Array.from({ length: 25 }, () => ({
+          tenantId,
+          kind: 'claude_code' as const,
+          externalId: randomUUID(),
+          ownerUserId: amos.userId,
+          metadata: { project: PROJET },
+          acl: [amos.userId],
+        })),
+      )
+      .returning({ id: sources.id });
     const t0 = Date.now();
     const lecture = (ctx: TenantContext, source: string, parPartage: boolean, minutes: number) => ({
       tenantId,
@@ -328,7 +343,7 @@ describe('lectures par partage', () => {
       at: new Date(t0 - minutes * 60_000),
     });
     await adminDb.insert(readLog).values([
-      ...Array.from({ length: 25 }, (_, i) => lecture(david, sourceId, true, i + 1)),
+      ...lues25.map((lue, i) => lecture(david, lue.id, true, i + 1)),
       // La plus récente, une lecture d'équipe : jamais. Celle de Bob : seulement s'il est demandé.
       lecture(david, equipe, false, 0),
       lecture(bob, sourceId, true, 0.5),
@@ -343,6 +358,20 @@ describe('lectures par partage', () => {
     const deux = await lecturesChezMoi(amos, [david.userId, bob.userId]);
     expect(deux).toHaveLength(LECTURES_MAX);
     expect(deux[0]?.lecteur).toBe(bob.userId);
+  });
+
+  it('lecturesChezMoi : trois passages d’une même session lus en une recherche font une seule ligne', async () => {
+    const { amos, david, sourceId } = await partage();
+
+    await recordReads(lecteur(david), {
+      tool: 'search',
+      client: 'cli',
+      reads: [1, 2, 3].map(() => ({ sourceId, passageId: randomUUID() })),
+    });
+
+    expect((await lecturesChezMoi(amos, [david.userId])).map((lue) => lue.sourceId)).toEqual([
+      sourceId,
+    ]);
   });
 
   it('recopier l’accès d’une source ne réécrit pas une lecture par partage', async () => {

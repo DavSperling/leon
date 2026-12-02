@@ -6,9 +6,9 @@ import { lecons, readLog, sources } from '@/server/db/schema/memory';
 import { type Tx, withTenant } from '@/server/db/with-tenant';
 
 // Journal : qui a lu quelle source (et quel passage), ou quelle leçon (0066), avec quel assistant, quel outil, et dans
-// quelle session quand elle est connue. Sous la RLS, une lecture dont l'ACL (celle de la source au moment de la lecture)
-// n'est pas visible est omise. Une lecture faite par un partage (0109) se note au lecteur et à l'auteur, que l'onglet
-// Partage de l'auteur relit (lecturesChezMoi).
+// quelle session quand elle est connue. Sous la RLS, une lecture dont l'ACL (celle de la source au moment de la
+// lecture) n'est pas visible est omise. Une lecture faite par un partage (0109) se note au lecteur et à l'auteur, que
+// l'onglet Partage de l'auteur relit (lecturesChezMoi).
 
 export type ReadTool = (typeof readLog.tool.enumValues)[number];
 
@@ -103,16 +103,27 @@ export const LECTURES_MAX = 20;
 
 export type Lecture = { lecteur: string; at: Date; titre: string | null; kind: SourceKind };
 
-// Les LECTURES_MAX dernières lectures, par partage, des sources de l'auteur courant faites par l'un des `lecteurs`
-// (la personne destinataire, ou les membres d'un groupe destinataire), les plus récentes d'abord.
+// Les LECTURES_MAX dernières sources de l'auteur courant lues par partage par l'un des `lecteurs` (la personne
+// destinataire, ou les membres d'un groupe destinataire), une ligne par lecteur et par source, à sa dernière lecture,
+// les plus récentes d'abord. `metadata` d'un fil seulement, dont le titre est sa branche (filTitle, readSharing).
 export async function lecturesChezMoi(
   ctx: TenantContext,
   lecteurs: readonly string[],
-): Promise<Lecture[]> {
+): Promise<Array<Lecture & { sourceId: string; metadata: Record<string, unknown> | null }>> {
   if (lecteurs.length === 0) return [];
+  // Jamais nul : chaque groupe a au moins une lecture.
+  const derniere = sql<Date>`max(${readLog.at})`.mapWith(readLog.at);
   return withTenant(ctx, (tx) =>
     tx
-      .select({ lecteur: readLog.userId, at: readLog.at, titre: sources.title, kind: sources.kind })
+      .select({
+        lecteur: readLog.userId,
+        at: derniere,
+        titre: sources.title,
+        kind: sources.kind,
+        sourceId: sources.id,
+        metadata: sql<Record<string, unknown> | null>`case when ${sources.kind} = 'leon_fil'
+            then ${sources.metadata} end`,
+      })
       .from(readLog)
       .innerJoin(
         sources,
@@ -127,7 +138,8 @@ export async function lecturesChezMoi(
           eq(sources.ownerUserId, ctx.userId),
         ),
       )
-      .orderBy(desc(readLog.at), desc(readLog.id))
+      .groupBy(readLog.userId, sources.id)
+      .orderBy(desc(derniere), sources.id)
       .limit(LECTURES_MAX),
   );
 }

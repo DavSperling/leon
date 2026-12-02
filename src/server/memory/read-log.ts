@@ -1,8 +1,9 @@
 import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import type { SourceKind } from '@/capture/turn';
 import type { TenantContext } from '@/server/auth/tenant-context';
+import { enReprise } from '@/server/db/retry';
 import { lecons, readLog, sources } from '@/server/db/schema/memory';
-import { withTenant } from '@/server/db/with-tenant';
+import { type Tx, withTenant } from '@/server/db/with-tenant';
 
 // Journal : qui a lu quelle source (et quel passage), ou quelle leçon (0066), avec quel assistant, quel outil, et dans
 // quelle session quand elle est connue. Sous la RLS, une lecture dont l'ACL (celle de la source au moment de la lecture)
@@ -14,10 +15,13 @@ export type ReadTool = (typeof readLog.tool.enumValues)[number];
 // Note qu'un assistant a reçu ces sources (et ces passages), une ligne par lecture distincte, chacune avec l'accès qu'a sa
 // source à cet instant : seuls ceux qui la voient voient la lecture ; une ligne lue par un partage, avec [lecteur,
 // auteur]. Rend les sources notées ; une source que le lecteur ne voit pas (inconnue, privée à un autre, devenue
-// invisible entre sa lecture et ce journal) n'est pas notée, et l'appelant ne rend alors pas ce qu'il en a lu. `whole` :
-// tout ou rien, pour une lecture qui ne se rend qu'entière (le point du matin) ; une seule source invisible et rien
-// n'est noté. `ouvertesSeules` : seules les lectures par partage se notent (et se rendent). Une leçon se note par
-// `lecon_id`, avec son accès ; celle d'un autre n'est pas notée.
+// invisible entre sa lecture et ce journal) n'est pas notée, et l'appelant ne rend alors pas ce qu'il en a lu. Entre la
+// sélection et l'insertion, une source peut encore devenir invisible (privatisée, passée sur un autre dépôt, auteur
+// supprimé) : la base refuse alors sa lecture (poser_acces_lecture, 42501) et la transaction se refait une fois, sans
+// elle ; un refus qui dure échoue au second essai. `whole` : tout ou rien, pour une lecture qui ne se rend qu'entière
+// (le point du matin) ; une seule source invisible et rien n'est noté. `ouvertesSeules` : seules les lectures par
+// partage se notent (et se rendent). Une leçon se note par `lecon_id`, avec son accès ; celle d'un autre n'est pas
+// notée.
 export async function recordReads(
   ctx: TenantContext,
   input: {
@@ -50,7 +54,7 @@ export async function recordReads(
   // états des fils du lecteur (sources_lues_pendant). Le même calcul ici, pour `ouvertesSeules` seulement.
   const parPartage = sql<boolean>`coalesce(${sources.clePartage} = any(app_partages())
     and not (${sources.acl} && app_principals()), false)`;
-  return withTenant(ctx, async (tx) => {
+  const noter = async (tx: Tx): Promise<Set<string>> => {
     const visible = [
       ...(sourceIds.length > 0
         ? await tx
@@ -93,7 +97,8 @@ export async function recordReads(
     });
     if (rows.length > 0) await tx.insert(readLog).values(rows);
     return new Set(noted.keys());
-  });
+  };
+  return enReprise('journal.lecture', ['42501'], () => withTenant(ctx, noter), 2);
 }
 
 export const LECTURES_MAX = 20;

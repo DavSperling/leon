@@ -1,14 +1,40 @@
 import { randomUUID } from 'node:crypto';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { readLog, sources } from '@/server/db/schema/memory';
 import { withTenant } from '@/server/db/with-tenant';
-import { adminDb } from '@/test/db';
+import { adminDb, adminPool } from '@/test/db';
 import { createTestTenant, ouvrir, seedSource } from '@/test/fixtures';
 import { dropTeams, newTeam } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
 import { LECTURES_MAX, lecturesChezMoi, recordReads } from './read-log';
+
+// withTenant reste celui de l'app ; `entreDeux.avant`, s'il est posé, s'exécute une fois juste avant la première
+// insertion qui suit : une source qui change entre la sélection et l'insertion de recordReads.
+const entreDeux = vi.hoisted(() => ({ avant: null as null | (() => Promise<unknown>) }));
+vi.mock('@/server/db/with-tenant', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/server/db/with-tenant')>();
+  const withTenant: typeof original.withTenant = (ctx, fn) =>
+    original.withTenant(ctx, (tx) =>
+      fn(
+        new Proxy(tx, {
+          get(target, prop, receiver) {
+            const avant = entreDeux.avant;
+            if (prop !== 'insert' || avant === null) return Reflect.get(target, prop, receiver);
+            entreDeux.avant = null;
+            return (table: Parameters<typeof target.insert>[0]) => ({
+              values: async (rows: unknown) => {
+                await avant();
+                return target.insert(table).values(rows as never);
+              },
+            });
+          },
+        }),
+      ),
+    );
+  return { ...original, withTenant };
+});
 
 async function seedRead(
   ctx: TenantContext,
@@ -423,5 +449,40 @@ describe('lectures par partage', () => {
     );
 
     expect(rows).toEqual([{ id: sienne }]);
+  });
+
+  describe('une source qui se ferme pendant la lecture', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+      entreDeux.avant = null;
+    });
+
+    it('la base refuse sa lecture, recordReads se refait une fois sans elle, et la reprise se note', async () => {
+      const { david, sourceId } = await partage();
+      const sienne = (await seedRun(david, { kind: 'slack', status: 'done' })).sourceId;
+      const info = vi.spyOn(console, 'info');
+      // Entre la sélection et l'insertion, la session d'Amos passe sur un autre dépôt : elle perd la clé ouverte à David.
+      entreDeux.avant = () =>
+        adminPool.query(
+          `update sources set metadata = jsonb_set(metadata, '{project}', '"github.com/acme/autre"')
+            where id = $1`,
+          [sourceId],
+        );
+
+      const noted = await recordReads(lecteur(david), {
+        tool: 'fetch',
+        client: 'cli',
+        reads: [{ sourceId }, { sourceId: sienne }],
+      });
+
+      expect(entreDeux.avant).toBeNull();
+      expect([...noted]).toEqual([sienne]);
+      expect(await lecturesDe(david)).toEqual([
+        { sourceId: sienne, acl: [david.userId], parPartage: false },
+      ]);
+      expect(info.mock.calls.filter(([, quoi]) => quoi === 'reprise')).toEqual([
+        ['[leon]', 'reprise', { label: 'journal.lecture', code: '42501', essai: 1 }],
+      ]);
+    });
   });
 });

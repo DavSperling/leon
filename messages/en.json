@@ -269,6 +269,7 @@
   },
   "shell": {
     "skipToContent": "Skip to content",
+    "askLeonButton": "Ask Leon",
     "askOrSearch": "Ask or search…",
     "searchPlaceholder": "Ask Leon, or find a tool, a person, a document",
     "openMenu": "Open menu",
@@ -313,6 +314,7 @@
     "recent": "Recent",
     "discussionMenu": "Options for “{title}”",
     "delete": "Delete",
+    "deleteDiscussionNamed": "Delete “{title}”",
     "deleteDiscussionTitle": "Delete “{title}”?",
     "deleteDiscussionText": "The discussion and all its messages are deleted for good.",
     "deleteDiscussionFailed": "Couldn’t delete this discussion. Please try again.",

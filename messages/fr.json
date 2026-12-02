@@ -269,6 +269,7 @@
   },
   "shell": {
     "skipToContent": "Aller au contenu",
+    "askLeonButton": "Demander à Leon",
     "askOrSearch": "Demander ou chercher…",
     "searchPlaceholder": "Demandez à Leon, ou trouvez un outil, une personne, un document",
     "openMenu": "Ouvrir le menu",
@@ -313,6 +314,7 @@
     "recent": "Récentes",
     "discussionMenu": "Options de « {title} »",
     "delete": "Supprimer",
+    "deleteDiscussionNamed": "Supprimer « {title} »",
     "deleteDiscussionTitle": "Supprimer « {title} » ?",
     "deleteDiscussionText": "La discussion et tous ses messages sont supprimés définitivement.",
     "deleteDiscussionFailed": "Impossible de supprimer cette discussion. Réessayez.",

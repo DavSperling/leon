@@ -100,7 +100,7 @@ export function AppShell({ recents, reconnect, stale, children, ...viewer }: App
       }
     };
     // La barre du haut reste collée : un filet la sépare de la page dès que celle-ci a défilé.
-    const onScroll = () => setStuck(window.scrollY > 8);
+    const onScroll = () => setStuck(window.scrollY > 8); // sous 861 px : la fenêtre défile
     onScroll();
     // une ancre (#jetons) s'arrête sous la barre du haut, pas dessous
     document.documentElement.style.scrollPaddingTop = 'calc(var(--top-h) + 20px)';
@@ -126,10 +126,7 @@ export function AppShell({ recents, reconnect, stale, children, ...viewer }: App
     const delta = aside.getBoundingClientRect().width - width(collapsed ? '--rail-w' : '--side-w');
     if (!delta) return;
     const { paddingLeft, paddingRight } = getComputedStyle(main);
-    const final = Math.min(
-      width('--page-max'),
-      main.clientWidth + delta - parseFloat(paddingLeft) - parseFloat(paddingRight),
-    );
+    const final = main.clientWidth + delta - parseFloat(paddingLeft) - parseFloat(paddingRight);
     if (!final) return;
     page.style.width = `${final}px`;
     const release = () => {
@@ -149,6 +146,7 @@ export function AppShell({ recents, reconnect, stale, children, ...viewer }: App
     if (shownPath.current === pathname) return;
     shownPath.current = pathname;
     window.scrollTo(0, 0);
+    mainRef.current?.scrollTo(0, 0);
     // sous un calque, <main> est aria-hidden : la barre de commande ou le menu mobile y mettent le focus en se fermant ;
     // une page qui a déjà posé le curseur chez elle (le champ de l'Accueil) le garde
     if (!layerOpen() && !mainRef.current?.contains(document.activeElement))
@@ -166,32 +164,33 @@ export function AppShell({ recents, reconnect, stale, children, ...viewer }: App
         {t('skipToContent')}
       </a>
       <Sidebar {...viewer} {...side} className="max-shell:hidden" />
+      {/* La page, dessin de la maquette du 02/12 : une carte posée à côté de la barre, qui défile d'elle-même. Sous
+          861 px, la fenêtre défile et la bande du haut porte le bouton du menu et la barre où l'on demande. */}
       <main
         ref={mainRef}
         id="contenu"
         tabIndex={-1}
         className={cn(
-          'min-h-dvh overflow-x-clip px-[var(--gut)] pb-6 outline-none transition-[margin-left]',
+          'outline-none max-shell:min-h-dvh max-shell:overflow-x-clip max-shell:px-[var(--gut)] max-shell:pb-6',
+          'shell:fixed shell:top-2 shell:right-2 shell:bottom-2 shell:z-10 shell:overflow-y-auto shell:overscroll-contain shell:rounded-[22px] shell:border shell:border-line shell:bg-sheet shell:shadow-[0_1px_3px_rgba(15,15,13,0.05)] shell:transition-[left]',
           EASE,
-          collapsed
-            ? cn('shell:ml-[calc(var(--inset)+var(--rail-w))]', EASE_FOLD)
-            : 'shell:ml-[calc(var(--inset)+var(--side-w))]',
+          collapsed ? cn('shell:left-[var(--rail-w)]', EASE_FOLD) : 'shell:left-[var(--side-w)]',
         )}
       >
-        {/* La bande du haut : le bouton du menu (sous 861 px) et la barre où l'on demande. Sur un écran qui a son
-            propre champ, il ne reste d'elle que sa marge, et le bouton du menu au doigt. */}
         <div
           className={cn(
-            'sticky top-0 z-20 -mx-[var(--gut)] flex justify-center gap-2 bg-desk px-[var(--gut)] pt-[var(--inset)] pb-3 transition-shadow duration-150 max-shell:justify-start max-shell:pb-2 shell:[&:not(:has(#demander))]:hidden',
+            'sticky top-0 z-20 -mx-[var(--gut)] flex gap-2 bg-desk px-[var(--gut)] pt-[var(--inset)] pb-2 transition-shadow duration-150 shell:hidden',
             stuck && 'shadow-[0_1px_0_var(--line)]',
           )}
         >
           <MobileMenu {...viewer} {...side} />
           <AskBar />
         </div>
+        {/* Les pages ont la marge de la maquette ; une page « pleine » (data-page="pleine", une discussion) prend
+            toute la carte et défile elle-même. */}
         <div
           ref={wrapRef}
-          className="mx-auto max-w-[var(--page-max)] pt-6 pb-[52px] max-shell:pt-4"
+          className="pt-4 pb-[52px] has-[[data-page=pleine]]:h-full has-[[data-page=pleine]]:p-0 shell:px-12 shell:pt-9 shell:pb-12"
         >
           {children}
         </div>

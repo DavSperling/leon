@@ -71,8 +71,8 @@
 
   /* La coque : barre latérale, rail, gouttière, bande de la barre de question, largeur de page. */
   --inset: 12px;
-  --side-w: 256px;
-  --rail-w: 60px;
+  --side-w: 248px;
+  --rail-w: 68px;
   --gut: 32px;
   --top-h: 76px;
   --page-max: 1348px;

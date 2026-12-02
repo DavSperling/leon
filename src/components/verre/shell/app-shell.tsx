@@ -70,14 +70,8 @@ export function AppShell({ recents, reconnect, stale, children, ...viewer }: App
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        // Un seul endroit où demander : sur un écran qui a son propre champ (data-ask), ⌘K y met le curseur.
-        const field = document.getElementById(ASK_ID)
-          ? null
-          : document.querySelector<HTMLInputElement | HTMLTextAreaElement>(
-              '#contenu [data-ask]:not(:disabled)',
-            );
-        if (field && !layerOpen()) field.focus();
-        else setPaletteOpen((o) => !o);
+        // Comme dans la maquette : ⌘K ouvre toujours la barre de commande, sur tous les écrans.
+        setPaletteOpen((o) => !o);
       } else if (
         e.key === '[' &&
         !e.repeat &&
@@ -190,7 +184,7 @@ export function AppShell({ recents, reconnect, stale, children, ...viewer }: App
             toute la carte et défile elle-même. */}
         <div
           ref={wrapRef}
-          className="pt-4 pb-[52px] has-[[data-page=pleine]]:h-full has-[[data-page=pleine]]:p-0 shell:px-12 shell:pt-9 shell:pb-12"
+          className="pt-4 pb-[52px] has-[[data-page=pleine]]:h-full has-[[data-page=pleine]]:p-0 shell:px-12 shell:pt-9 shell:pb-12 max-shell:has-[[data-page=pleine]]:h-[calc(100dvh-var(--top-h))]"
         >
           {children}
         </div>

@@ -12,6 +12,7 @@ import {
   isSoleMember,
   readOnboardingMember,
   spaceRole,
+  websitePages,
 } from '@/server/auth/onboarding';
 import { getSession, getUserContext } from '@/server/auth/session';
 import { createOrganizationForUser, OrganizationNameSchema } from '@/server/auth/sign-up';
@@ -113,4 +114,10 @@ export async function chooseToolsAction(formData: FormData): Promise<void> {
     secure: process.env.NODE_ENV === 'production',
   });
   redirect('/welcome/tools?etape=brancher');
+}
+
+// L'écran de fin redemande où en est la lecture du site, le temps qu'elle se fasse. Sans espace : rien.
+export async function websitePagesAction(): Promise<string[]> {
+  const ctx = await getUserContext();
+  return ctx ? websitePages(ctx) : [];
 }

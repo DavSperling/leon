@@ -171,7 +171,12 @@ export function AboutStep({
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-20 gap-y-10 lg:grid-cols-[minmax(0,520px)_minmax(0,1fr)]">
         {/* Les réponses s'écrivent à même le bureau ; la feuille, c'est ce qu'elles remplissent, à droite. gap-4 : à
             1512 × 771, « Continuer » tient dans la fenêtre. */}
-        <form ref={formRef} noValidate onSubmit={submit} className="grid min-w-0 gap-4">
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={submit}
+          className="door-stagger grid min-w-0 gap-4"
+        >
           <h1 className="text-h1 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere] text-fg">
             {mode === 'member' ? t('memberTitle', { organization: orgName }) : t('title')}
           </h1>
@@ -281,7 +286,11 @@ export function AboutStep({
             </>
           )}
 
-          {errors.form && <AuthNote tone="error">{errorOf('form') ?? ''}</AuthNote>}
+          {errors.form && (
+            <AuthNote tone="error" className="animate-none">
+              {errorOf('form') ?? ''}
+            </AuthNote>
+          )}
 
           <Button
             type="submit"

@@ -146,7 +146,7 @@ export function AboutPreview({
       }
       className="min-w-0 lg:sticky lg:top-6"
     >
-      <div className="overflow-hidden rounded-card border border-line bg-sheet shadow-lift">
+      <div className="door-sheet overflow-hidden rounded-card border border-line bg-sheet shadow-lift [animation-delay:140ms]">
         <div className="grid justify-items-center gap-2 border-b border-line bg-desk px-7 pt-5 pb-6 max-[599px]:px-5">
           <p
             className={cn(
@@ -156,11 +156,19 @@ export function AboutPreview({
           >
             {host === null ? t('preview.connect') : t('preview.reads', { host })}
           </p>
-          {/* Le site d'abord : dès qu'il est saisi, son trait passe à l'encre et rejoint le point de Leon. */}
+          {/* Le site d'abord : dès qu'il est saisi, son trait passe à l'encre et rejoint le point de Leon, puis une
+              feuille le parcourt trois fois (ce que Leon ira lire). Un autre site, une autre feuille. */}
           <Converge
             className="ob-conv--offer"
             items={[
-              ...(website === undefined ? [] : [siteItem(host !== null)]),
+              ...(website === undefined
+                ? []
+                : [
+                    {
+                      ...siteItem(host !== null),
+                      pages: host === null ? [] : [{ key: host, at: 560, repeat: 3 }],
+                    },
+                  ]),
               ...tools.map((tool) => ({ id: tool, on: false })),
             ]}
           />

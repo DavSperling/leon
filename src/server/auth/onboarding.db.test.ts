@@ -1,6 +1,7 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { members, organizations, users } from '@/server/db/schema/auth';
+import { sources } from '@/server/db/schema/memory';
 import { adminDb } from '@/test/db';
 import { createTestTenant, createTestUser } from '@/test/fixtures';
 import {
@@ -10,6 +11,7 @@ import {
   organizationWebsite,
   readOnboardingMember,
   spaceRole,
+  websitePages,
 } from './onboarding';
 import type { TenantContext } from './tenant-context';
 
@@ -144,5 +146,32 @@ describe('isSoleMember', () => {
 
     await adminDb.update(users).set({ deletedAt: new Date() }).where(eq(users.id, second.userId));
     expect(await isSoleMember(solo)).toBe(true);
+  });
+});
+
+describe('websitePages', () => {
+  // Ce que range website/worker.ts : une source par page, dans un dossier au nom du site, à celui qui l'a donné.
+  const page = (ctx: TenantContext, title: string, second: number, site = 'exemple.fr') =>
+    adminDb.insert(sources).values({
+      tenantId: ctx.tenantId,
+      kind: 'document',
+      externalId: crypto.randomUUID(),
+      ownerUserId: ctx.userId,
+      title,
+      acl: [ctx.tenantId],
+      metadata: { nature: 'fichier', folder: { id: crypto.randomUUID(), name: site } },
+      createdAt: new Date(Date.UTC(2026, 11, 2, 9, 0, second)),
+    });
+
+  it("les pages du site, dans l'ordre de lecture, l'accueil en « / » ; ni un autre site ni le dossier d'un autre", async () => {
+    expect(await websitePages(ana)).toEqual([]);
+
+    await completeOwnerStep(ana, step);
+    await page(ana, 'exemple.fr/a-propos.txt', 2);
+    await page(ana, 'exemple.fr/index.txt', 1);
+    await page(ana, 'ailleurs.fr/index.txt', 3, 'ailleurs.fr');
+    await page(bob, 'exemple.fr/tarifs.txt', 4);
+
+    expect(await websitePages(ana)).toEqual(['/', '/a-propos']);
   });
 });

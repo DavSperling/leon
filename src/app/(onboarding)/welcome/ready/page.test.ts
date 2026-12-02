@@ -7,6 +7,7 @@ import {
   type OnboardingMember,
   organizationWebsite,
   readOnboardingMember,
+  websitePages,
 } from '@/server/auth/onboarding';
 import { getSession, getUserContext } from '@/server/auth/session';
 import DonePage, { generateMetadata } from './page';
@@ -16,6 +17,7 @@ vi.mock('@/server/auth/onboarding', async (importOriginal) => ({
   spaceRole: (await importOriginal<typeof import('@/server/auth/onboarding')>()).spaceRole,
   readOnboardingMember: vi.fn(),
   organizationWebsite: vi.fn(),
+  websitePages: vi.fn(),
 }));
 vi.mock('@/components/verre/onboarding/done-step', () => ({ DoneStep: vi.fn() }));
 vi.mock('@/server/connectors/catalog', () => ({
@@ -84,6 +86,7 @@ beforeEach(() => {
   vi.mocked(getUserContext).mockResolvedValue(CTX);
   vi.mocked(readOnboardingMember).mockResolvedValue(member());
   vi.mocked(organizationWebsite).mockResolvedValue(null);
+  vi.mocked(websitePages).mockResolvedValue([]);
 });
 
 describe('page de fin de l’onboarding', () => {
@@ -126,18 +129,25 @@ describe('page de fin de l’onboarding', () => {
       expect(element.props).toEqual({
         reading: [{ id: 'github', label: 'GitHub' }],
         website: null,
+        pages: [],
       });
     }
   });
 
-  it('le site donné par le propriétaire se dit par son nom ; pas à un membre', async () => {
+  it('le site donné par le propriétaire se dit par son nom, avec les pages déjà lues ; pas à un membre', async () => {
     vi.mocked(organizationWebsite).mockResolvedValue('https://exemple.fr/a-propos');
+    vi.mocked(websitePages).mockResolvedValue(['/', '/tarifs']);
+    type Props = { website: string | null; pages: string[] };
 
-    expect(((await DonePage()) as ReactElement<{ website: string }>).props.website).toBe(
-      'exemple.fr',
-    );
+    expect(((await DonePage()) as ReactElement<Props>).props).toMatchObject({
+      website: 'exemple.fr',
+      pages: ['/', '/tarifs'],
+    });
     vi.mocked(readOnboardingMember).mockResolvedValue(member({ role: 'member' }));
-    expect(((await DonePage()) as ReactElement<{ website: string }>).props.website).toBeNull();
+    expect(((await DonePage()) as ReactElement<Props>).props).toMatchObject({
+      website: null,
+      pages: [],
+    });
   });
 
   it('le titre de l’onglet vient de onboarding.done', async () => {

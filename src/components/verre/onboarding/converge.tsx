@@ -6,8 +6,20 @@ import './onboarding.css';
 /** Le dessin de l'onboarding : chaque outil, un trait jusqu'au point de Leon (le geste du logo, et celui de Connexions). */
 export const CONVERGE = { w: 360, h: 176, chip: 36, max: 8 } as const;
 
-/** `icon` : ce qui n'est pas un outil du catalogue (le site de l'entreprise) apporte son dessin. */
-export type ConvergeItem = { id: string; on: boolean; icon?: ReactNode };
+/**
+ * `icon` : ce qui n'est pas un outil du catalogue (le site de l'entreprise) apporte son dessin. `pages` : des feuilles
+ * qui voyagent le long de son trait jusqu'au point de Leon (le geste du graphe de l'accueil), chacune partie à `at` ms ;
+ * `repeat` : rejouée, sans le cercle d'arrivée (une annonce, pas une lecture).
+ */
+export type ConvergeItem = {
+  id: string;
+  on: boolean;
+  icon?: ReactNode;
+  pages?: { key: string; at: number; repeat?: number }[];
+};
+
+/** Le temps d'un voyage, du départ au point (60 % de l'animation `ob-send`). */
+export const SEND_MS = 960;
 
 const round = (v: number) => Math.round(v * 10) / 10;
 
@@ -73,15 +85,49 @@ export function Converge({
           className={cn('ob-conv__dot', lit && 'is-on')}
           style={{ '--n': lines.length } as CSSProperties}
         />
+        {shown.flatMap((item, i) =>
+          (item.pages ?? []).map((page, k) => {
+            const d = lines[i]?.d;
+            return (
+              d && (
+                <g key={`${item.id}:${page.key}`}>
+                  <g
+                    className={cn('ob-conv__page', `c${(k % 4) + 1}`)}
+                    style={{
+                      offsetPath: `path('${d}')`,
+                      animationDelay: `${page.at}ms`,
+                      animationIterationCount: page.repeat ?? 1,
+                    }}
+                  >
+                    <rect x={-7} y={-9} width={14} height={18} rx={2} />
+                    <rect className="ob-conv__bar" x={-10} y={-5} width={9} height={4} rx={1} />
+                  </g>
+                  {!page.repeat && (
+                    <circle
+                      cx={w - 14}
+                      cy={h / 2}
+                      r={12}
+                      className="ob-conv__ring"
+                      style={{ animationDelay: `${page.at + SEND_MS - 60}ms` }}
+                    />
+                  )}
+                </g>
+              )
+            );
+          }),
+        )}
       </svg>
       {shown.map((item, i) => (
         <span
           key={item.id}
           className={cn('ob-conv__chip', item.on && 'is-on')}
-          style={{
-            left: `${((lines[i]?.cx ?? 0) / w) * 100}%`,
-            top: `${((lines[i]?.cy ?? 0) / h) * 100}%`,
-          }}
+          style={
+            {
+              left: `${((lines[i]?.cx ?? 0) / w) * 100}%`,
+              top: `${((lines[i]?.cy ?? 0) / h) * 100}%`,
+              '--i': i,
+            } as CSSProperties
+          }
         >
           {item.icon ?? <ToolLogo kind={item.id} size={20} />}
         </span>

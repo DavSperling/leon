@@ -386,7 +386,8 @@ export function AuthForm({
             )}
             {rules}
             {formError && (
-              <div className="grid justify-items-start gap-2">
+              // Un refus se dit tout de suite : il n'attend pas le rythme d'arrivée de la feuille.
+              <div className="grid animate-none justify-items-start gap-2">
                 <AuthNote tone="error">{formError}</AuthNote>
                 {formError === signedUpNotIn && (
                   <Button asChild size="xs" className="ml-4">

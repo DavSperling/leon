@@ -1,4 +1,4 @@
-import { and, count, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
 import { cache } from 'react';
 import { z } from 'zod';
 import {
@@ -10,6 +10,8 @@ import {
 } from '@/lib/onboarding';
 import { db } from '@/server/db/client';
 import { members, organizations, users } from '@/server/db/schema/auth';
+import { sources } from '@/server/db/schema/memory';
+import { withTenant } from '@/server/db/with-tenant';
 import type { TenantContext } from './tenant-context';
 
 // L'étape 1 de l'onboarding (docs/specs/2026-10-28-onboarding.md). Le propriétaire n'y donne que le site de
@@ -118,4 +120,34 @@ export async function organizationWebsite(ctx: TenantContext): Promise<string | 
     .from(organizations)
     .where(eq(organizations.id, ctx.tenantId));
   return row?.website ?? null;
+}
+
+/** Le chemin lisible d'une page rangée par la lecture du site (`exemple.fr/tarifs.txt` → `/tarifs`, l'accueil → `/`). */
+export const websitePagePath = (title: string, host: string): string => {
+  const slug = title.replace(`${host}/`, '').replace(/\.txt$/, '');
+  return slug === 'index' ? '/' : `/${slug}`;
+};
+
+// Les pages du site que Leon a déjà rangées pour cette personne (website/worker.ts : un dossier au nom du site, à son
+// nom), dans l'ordre de lecture. L'écran de fin les montre arriver pendant que la lecture se fait.
+export async function websitePages(ctx: TenantContext): Promise<string[]> {
+  const website = await organizationWebsite(ctx);
+  if (!website) return [];
+  const host = new URL(website).hostname;
+  const rows = await withTenant(ctx, (tx) =>
+    tx
+      .select({ title: sources.title })
+      .from(sources)
+      .where(
+        and(
+          eq(sources.tenantId, ctx.tenantId),
+          eq(sources.kind, 'document'),
+          eq(sources.ownerUserId, ctx.userId),
+          sql`${sources.metadata}->'folder'->>'name' = ${host}`,
+        ),
+      )
+      .orderBy(asc(sources.createdAt))
+      .limit(8),
+  );
+  return rows.map((row) => websitePagePath(row.title ?? '', host));
 }

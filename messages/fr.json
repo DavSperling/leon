@@ -2473,7 +2473,10 @@
       "website": "Leon lit {site}. Demandez dans le Chat ce que votre site dit de votre entreprise.",
       "connect": "Brancher un outil",
       "openChat": "Ouvrir le Chat",
-      "sources": "Les sources que Leon lit"
+      "sources": "Les sources que Leon lit",
+      "pagesLabel": "Les pages de {site} que Leon a lues",
+      "pagesRead": "{count, plural, one {# page lue} other {# pages lues}}",
+      "readingSite": "Leon lit {site}…"
     },
     "pending": {
       "title": "Votre demande est bien reçue",

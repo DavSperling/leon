@@ -2473,7 +2473,10 @@
       "website": "Leon is reading {site}. Ask in Chat what your website says about your company.",
       "connect": "Connect a tool",
       "openChat": "Open Chat",
-      "sources": "The sources Leon is reading"
+      "sources": "The sources Leon is reading",
+      "pagesLabel": "The pages of {site} Leon has read",
+      "pagesRead": "{count, plural, one {# page read} other {# pages read}}",
+      "readingSite": "Leon is reading {site}…"
     },
     "pending": {
       "title": "We’ve got your request",

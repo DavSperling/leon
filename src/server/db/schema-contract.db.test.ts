@@ -314,13 +314,15 @@ describe('passages et vecteurs (0011)', () => {
         order by tablename, policyname`,
     );
     // equipe_lit (0057) : le privé des gens sous le lecteur ; partage_lit (0108) : ce qu'on a ouvert au lecteur. En
-    // lecture seulement.
+    // lecture seulement. passage_accessible et source_accessible (0108) : des règles restrictives d'insertion.
     expect(rows).toEqual([
       { tablename: 'passage_vectors', policyname: 'equipe_lit', cmd: 'SELECT' },
       { tablename: 'passage_vectors', policyname: 'partage_lit', cmd: 'SELECT' },
+      { tablename: 'passage_vectors', policyname: 'passage_accessible', cmd: 'INSERT' },
       { tablename: 'passage_vectors', policyname: 'tenant_acl', cmd: 'ALL' },
       { tablename: 'passages', policyname: 'equipe_lit', cmd: 'SELECT' },
       { tablename: 'passages', policyname: 'partage_lit', cmd: 'SELECT' },
+      { tablename: 'passages', policyname: 'source_accessible', cmd: 'INSERT' },
       { tablename: 'passages', policyname: 'tenant_acl', cmd: 'ALL' },
     ]);
   });

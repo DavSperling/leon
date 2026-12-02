@@ -32,7 +32,8 @@ create table cles_partage (
   unique (tenant_id, id)
 );
 alter table cles_partage enable row level security;
--- Ses clés, à l'auteur seul ; seule creer_cle_partage les crée, aucune ne se supprime (sans partage, une clé ne donne rien).
+-- Ses clés, à l'auteur seul ; seule creer_cle_partage les crée, aucune ne se supprime (sans partage, une clé ne donne
+-- rien).
 create policy auteur_lit on cles_partage for select to leon_app
   using (tenant_id = app_tenant() and owner_user_id = app_user());
 grant select on cles_partage to leon_app;
@@ -159,13 +160,28 @@ language sql stable security definer set search_path = public, pg_temp as $$
    where l.source_id is not null and not l.par_partage
 $$;
 
--- Personne n'écrit chez l'autre, quoi qu'en dise tenant_acl : une source s'écrit au nom de son auteur, un tour dans une
--- source que l'écrivain voit par son accès (jamais par un partage). relever_source_lieu (0097) écrit en propriétaire.
+-- Personne n'écrit chez l'autre, quoi qu'en dise tenant_acl, sinon les déclencheurs plus bas y recopieraient la clé de
+-- l'autre : une source s'écrit au nom de son auteur ; un tour ou un passage dans une source, un vecteur sur un passage,
+-- que l'écrivain voit par son accès (jamais par un partage) ; une version d'un fil ou d'une note à lui. Une ligne ne
+-- change ensuite ni d'auteur ni de source (garder_cle_partage). relever_source_lieu (0097) écrit en propriétaire.
 create policy auteur_insere on sources as restrictive for insert to leon_app
   with check (owner_user_id = app_user());
 create policy source_accessible on turns as restrictive for insert to leon_app
   with check (exists (select 1 from sources s
                        where s.tenant_id = turns.tenant_id and s.id = turns.source_id and s.acl && app_principals()));
+create policy source_accessible on passages as restrictive for insert to leon_app
+  with check (exists (select 1 from sources s
+                       where s.tenant_id = passages.tenant_id and s.id = passages.source_id
+                         and s.acl && app_principals()));
+create policy passage_accessible on passage_vectors as restrictive for insert to leon_app
+  with check (exists (select 1 from passages p
+                       where p.tenant_id = passage_vectors.tenant_id and p.id = passage_vectors.passage_id
+                         and p.acl && app_principals()));
+create policy cible_a_soi on versions_memoire as restrictive for insert to leon_app
+  with check (source_id is null
+              or exists (select 1 from sources s
+                          where s.tenant_id = versions_memoire.tenant_id and s.id = versions_memoire.source_id
+                            and s.owner_user_id = app_user()));
 
 -- Les clés ouvertes à la personne courante ou à l'un de ses groupes, par un auteur encore membre actif (sous la RLS de
 -- partages), que withTenant pose dans app.partages avec le drapeau `partages` ; sans lui, aucune.
@@ -191,7 +207,8 @@ create function famille_de(p_kind text) returns text language sql immutable as $
     when p_kind in ('jira', 'confluence', 'asana', 'clickup', 'trello', 'monday', 'shortcut', 'plane', 'airtable',
                     'basecamp', 'miro', 'productboard', 'drive', 'onedrive') then 'projet'
     when p_kind in ('hubspot', 'attio', 'folk', 'pipedrive', 'close') then 'crm'
-    when p_kind in ('intercom', 'zendesk', 'freshdesk', 'helpscout', 'front', 'plain', 'crisp', 'missive') then 'support'
+    when p_kind in ('intercom', 'zendesk', 'freshdesk', 'helpscout', 'front', 'plain', 'crisp', 'missive')
+      then 'support'
     when p_kind in ('outlook', 'gmail', 'slack', 'whatsapp') then 'mails'
   end
 $$;
@@ -209,8 +226,8 @@ revoke all on function destinataire_valide(uuid) from public;
 -- La clé que doit porter une source de l'auteur : celle de sa famille (et de son dépôt GitHub pour le code), si elle
 -- existe. Sous le verrou partagé du partage de l'auteur : une clé créée en même temps attend la fin de cette écriture,
 -- ou est déjà validée et lue ici. Sauf pendant le tamponnage (app.tamponnage), dont la clé est validée : il attendrait
--- sinon, sous ses verrous de ligne, derrière une ouverture en attente du verrou exclusif, elle-même derrière une capture
--- qui peut attendre une de ces lignes.
+-- sinon, sous ses verrous de ligne, derrière une ouverture en attente du verrou exclusif, elle-même derrière une
+-- capture qui peut attendre une de ces lignes.
 create function cle_attendue(p_tenant uuid, p_owner uuid, p_kind text, p_projet text) returns uuid
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
@@ -251,7 +268,8 @@ end
 $$;
 create trigger cle_partage_insert before insert on sources
   for each row execute function poser_cle_source();
--- Une valeur écrite par l'app est recalculée, comme un changement d'outil, d'auteur ou de dépôt.
+-- Une valeur écrite par l'app est recalculée, comme un changement d'outil ou de dépôt, ou d'auteur (que seul le
+-- propriétaire fait, garder_cle_partage).
 create trigger cle_partage_update before update on sources for each row
   when (old.kind is distinct from new.kind or old.owner_user_id is distinct from new.owner_user_id
         or old.metadata->>'project' is distinct from new.metadata->>'project'
@@ -281,8 +299,10 @@ $$;
 create trigger cle_partage_insert before insert on passages
   for each row execute function poser_cle_passage();
 
--- Une version verrouille son fil et ses entrées, dans l'ordre des id, avant de calculer sa clé : un tamponnage ou un
--- changement d'accès d'une entrée attend la fin de l'écriture, ou est déjà validé.
+-- Une version verrouille son fil et ses entrées avant de calculer sa clé : un tamponnage ou un changement d'accès d'une
+-- entrée attend la fin de l'écriture, ou est déjà validé. Le fil est déjà verrouillé (for update, lockTarget de
+-- writeVersion), les entrées le sont ensuite dans l'ordre des id : un tamponnage qui tient une entrée et attend le fil
+-- s'interbloque avec elle, et Postgres annule l'une des deux (40P01). L'écriture de l'état d'un fil reprend alors.
 create function poser_cle_version() returns trigger
 language plpgsql security definer set search_path = public, pg_temp as $$
 begin
@@ -317,19 +337,28 @@ create trigger cle_partage_suit after update on sources for each row
   execute function suivre_cle_source();
 
 -- L'app ne pose jamais la clé d'un tour ou d'un passage : seule suivre_cle_source la recopie, avec les droits du
--- propriétaire.
+-- propriétaire. Elle ne fait non plus passer aucune ligne chez un autre : ni une source à un autre auteur
+-- (cle_attendue lui donnerait sa clé), ni un tour ou un passage dans une autre source (le tamponnage suivant la lui
+-- donnerait), ni un vecteur sur un autre passage (sa règle lit la clé du passage). Aucun code ne le fait.
 create function garder_cle_partage() returns trigger language plpgsql as $$
 begin
   if current_user = 'leon_app' then
-    raise exception 'cle_partage se pose en base' using errcode = 'insufficient_privilege';
+    raise exception 'la clé de partage, l''auteur et la source d''une ligne se posent en base'
+      using errcode = 'insufficient_privilege';
   end if;
   return new;
 end
 $$;
+create trigger cle_partage_gardee before update on sources for each row
+  when (old.owner_user_id is distinct from new.owner_user_id) execute function garder_cle_partage();
 create trigger cle_partage_gardee before update on turns for each row
-  when (old.cle_partage is distinct from new.cle_partage) execute function garder_cle_partage();
+  when (old.cle_partage is distinct from new.cle_partage or old.source_id is distinct from new.source_id)
+  execute function garder_cle_partage();
 create trigger cle_partage_gardee before update on passages for each row
-  when (old.cle_partage is distinct from new.cle_partage) execute function garder_cle_partage();
+  when (old.cle_partage is distinct from new.cle_partage or old.source_id is distinct from new.source_id)
+  execute function garder_cle_partage();
+create trigger cle_partage_gardee before update on passage_vectors for each row
+  when (old.passage_id is distinct from new.passage_id) execute function garder_cle_partage();
 
 -- Lire, jamais écrire : comme equipe_lit (0057), ces règles ne valent que pour select et s'ajoutent à tenant_acl.
 create policy partage_lit on sources for select to leon_app
@@ -376,15 +405,16 @@ grant execute on function creer_cle_partage(text, text, uuid) to leon_app;
 
 -- Ouvrir, 2/3 : pose la clé sur `p_lot` sources de l'auteur de cette famille qui ne l'ont pas encore, verrouillées dans
 -- l'ordre des id comme lockSources, sans verrou consultatif (app.tamponnage, le temps de la mise à jour) ; leurs tours,
--- passages et versions suivent (suivre_cle_source). Rend le nombre de sources tamponnées : ouvrirPartage relance jusqu'à 0, à chaque « Ouvrir », même
--- quand la clé existait déjà (un passage interrompu se répare).
+-- passages et versions suivent (suivre_cle_source). Rend le nombre de sources tamponnées : ouvrirPartage relance
+-- jusqu'à 0, à chaque « Ouvrir », même quand la clé existait déjà (un passage interrompu se répare).
 create function tamponner_cle(p_cle uuid, p_lot integer) returns integer
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   v_cle cles_partage%rowtype;
   v_ids uuid[];
 begin
-  select * into v_cle from cles_partage where id = p_cle and tenant_id = app_tenant() and owner_user_id = app_user();
+  select * into v_cle from cles_partage
+   where id = p_cle and tenant_id = app_tenant() and owner_user_id = app_user();
   if not found then
     raise exception 'clé refusée' using errcode = 'insufficient_privilege';
   end if;
@@ -423,14 +453,14 @@ revoke all on function donner_partage(uuid, uuid) from public;
 grant execute on function donner_partage(uuid, uuid) to leon_app;
 
 -- Le numéro de la dernière version d'un fil ou d'une note, lisible ou non : la lecture d'un fil ouvert ne rend jamais
--- une version plus ancienne (D33). Seulement pour son auteur, ou pour une cible qu'on lui a ouverte.
+-- une version plus ancienne (D33). Seulement pour son auteur, ou pour une cible qu'on lui a ouverte ; seules comptent
+-- les versions de l'auteur de la cible.
 create function derniere_version(p_source uuid) returns integer
 language sql stable security definer set search_path = public, pg_temp as $$
   select max(v.n) from versions_memoire v
-   where v.tenant_id = app_tenant() and v.source_id = p_source
-     and exists (select 1 from sources s
-                  where s.tenant_id = app_tenant() and s.id = p_source
-                    and (s.owner_user_id = app_user() or s.cle_partage = any(app_partages())))
+    join sources s on s.tenant_id = v.tenant_id and s.id = v.source_id
+   where v.tenant_id = app_tenant() and v.source_id = p_source and v.owner_user_id = s.owner_user_id
+     and (s.owner_user_id = app_user() or s.cle_partage = any(app_partages()))
 $$;
 revoke all on function derniere_version(uuid) from public;
 grant execute on function derniere_version(uuid) to leon_app;

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { and, eq, sql } from 'drizzle-orm';
 import type { PoolClient } from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -182,6 +183,31 @@ const contexte = (client: PoolClient, ctx: TenantContext) =>
     [ctx.tenantId, ctx.userId, `{${ctx.principals.join(',')}}`],
   );
 
+// Une demande en attente sur le verrou consultatif du partage d'un auteur, dans ce mode (ExclusiveLock, ShareLock) :
+// vrai dès qu'elle paraît dans pg_locks, faux si `arret()` devient vrai avant, ou au bout de 5 s.
+const enAttente = async (owner: TenantContext, mode: string, arret = () => false) => {
+  const fin = Date.now() + 5_000;
+  while (!arret() && Date.now() < fin) {
+    const { rowCount } = await adminPool.query(
+      `with k as (select cle_verrou_partage($1, $2) as v)
+       select 1 from pg_locks l, k
+        where l.locktype = 'advisory' and l.objsubid = 1 and not l.granted and l.mode = $3
+          and l.database = (select oid from pg_database where datname = current_database())
+          and l.classid::bigint = (k.v >> 32) & 4294967295 and l.objid::bigint = k.v & 4294967295`,
+      [owner.tenantId, owner.userId, mode],
+    );
+    if (rowCount) return true;
+    await pause(10);
+  }
+  return false;
+};
+
+// L'instruction de 0108 qui retire des fils existants les mots d'une source fermée, telle qu'elle est écrite.
+const NETTOYAGE_MOTS = readFileSync(
+  new URL('./0108-partage-memoire.sql', import.meta.url),
+  'utf8',
+).match(/update sources set metadata = jsonb_set\(metadata, '\{mots_cles\}'[^;]*/)?.[0];
+
 const NO_PRIVILEGE = { cause: { code: '42501' } };
 
 describe('partage_lit : lire ce qui est ouvert, rien d’autre', () => {
@@ -253,6 +279,70 @@ describe('partage_lit : lire ce qui est ouvert, rien d’autre', () => {
       ),
     ).rejects.toMatchObject(NO_PRIVILEGE);
     expect(await vus(amos, session)).toEqual(TOUT);
+  });
+
+  it('le destinataire n’insère chez l’auteur ni passage, ni vecteur, ni version, même sous son nom', async () => {
+    const { amos, david } = await equipe();
+    const session = await sessionDe(amos, PROJET);
+    const fil = await filDe(amos, 1);
+    await ouvrirSql(amos, 'code', PROJET, david.userId);
+    const { rows } = await adminPool.query<{ passage: string; tour: string }>(
+      'select id as passage, turn_id as tour from passages where source_id = $1',
+      [session],
+    );
+    const { passage, tour } = rows[0] as { passage: string; tour: string };
+
+    // Chacune d'accès [david] : tenant_acl les laisserait passer, et la clé d'Amos y serait recopiée.
+    for (const requete of [
+      sql`insert into passages (tenant_id, source_id, turn_id, ord, text, char_start, char_end, ts, acl)
+          values (${david.tenantId}, ${session}, ${tour}, 99, 'Glissé.', 0, 7, now(),
+                  array[${david.userId}]::uuid[])`,
+      sql`insert into passage_vectors (passage_id, tenant_id, model, embedding, acl)
+          values (${passage}, ${david.tenantId}, 'glisse', array_fill(0.01::real, array[1024])::halfvec,
+                  array[${david.userId}]::uuid[])`,
+      sql`insert into versions_memoire (tenant_id, owner_user_id, source_id, n, texte, ecrit_par, motif, acl)
+          values (${david.tenantId}, ${david.userId}, ${fil}, 9, 'Glissé.', 'humain', 'note',
+                  array[${david.userId}]::uuid[])`,
+    ])
+      await expect(withTenant(lecteur(david), (tx) => tx.execute(requete))).rejects.toMatchObject(
+        NO_PRIVILEGE,
+      );
+    expect(await numero(amos, fil)).toBe(1);
+  });
+
+  it('une ligne du destinataire ne passe pas chez l’auteur : ni sa source à Amos, ni son tour, son passage ou son vecteur dans une session d’Amos', async () => {
+    const { amos, david } = await equipe();
+    const session = await sessionDe(amos, PROJET);
+    await ouvrirSql(amos, 'code', PROJET, david.userId);
+    const sienne = await sessionDe(david, PROJET);
+    const passageAmos = (
+      await adminPool.query<{ id: string }>('select id from passages where source_id = $1', [
+        session,
+      ])
+    ).rows[0]?.id;
+
+    // Sinon la clé d'Amos s'y poserait : par cle_attendue (l'auteur), au prochain tamponnage (la source), ou par la règle
+    // des vecteurs (le passage).
+    for (const requete of [
+      sql`update sources set owner_user_id = ${amos.userId} where id = ${sienne}`,
+      sql`update turns set source_id = ${session}, external_id = 'deplace' where source_id = ${sienne}`,
+      sql`update passages set source_id = ${session} where source_id = ${sienne}`,
+      sql`update passage_vectors set passage_id = ${passageAmos}, model = 'deplace'
+           where passage_id in (select id from passages where source_id = ${sienne})`,
+    ])
+      await expect(withTenant(david, (tx) => tx.execute(requete))).rejects.toMatchObject(
+        NO_PRIVILEGE,
+      );
+    expect(await vus(amos, session)).toEqual(TOUT);
+  });
+
+  it('une session écrite après l’ouverture porte déjà la clé, avec son tour, son passage et son vecteur', async () => {
+    const { amos, david } = await equipe();
+    await ouvrirSql(amos, 'code', PROJET, david.userId);
+
+    const session = await sessionDe(amos, PROJET);
+
+    expect(await vus(lecteur(david), session)).toEqual(TOUT);
   });
 
   it('sources_lues_pendant ignore une lecture par partage : l’état d’un fil du destinataire ne la cite pas', async () => {
@@ -327,13 +417,24 @@ describe('partage_lit : lire ce qui est ouvert, rien d’autre', () => {
     expect(await partagesDuGroupe()).toBe(0);
   });
 
-  it('un auteur parti de l’organisation n’ouvre plus rien', async () => {
+  it.each([
+    [
+      'son compte supprimé',
+      (amos: TenantContext) =>
+        adminDb.update(users).set({ deletedAt: new Date() }).where(eq(users.id, amos.userId)),
+    ],
+    [
+      'retiré de l’organisation',
+      async (amos: TenantContext) =>
+        adminDb.delete(members).where(eq(members.id, await memberOf(amos))),
+    ],
+  ])('un auteur parti de l’organisation (%s) n’ouvre plus rien', async (_depart, partir) => {
     const { amos, david } = await equipe();
     const session = await sessionDe(amos, PROJET);
     await ouvrirSql(amos, 'code', PROJET, david.userId);
     expect(await vus(lecteur(david), session)).toEqual(TOUT);
 
-    await adminDb.update(users).set({ deletedAt: new Date() }).where(eq(users.id, amos.userId));
+    await partir(amos);
 
     expect(await vus(lecteur(david), session)).toEqual(RIEN);
   });
@@ -362,6 +463,14 @@ describe('partage_lit : lire ce qui est ouvert, rien d’autre', () => {
     expect(await numero(lecteur(david), fil)).toBe(2);
     expect(await numero(david, fil)).toBeNull();
     expect(await numero(lecteur(carla), fil)).toBeNull();
+    // Une version d'un autre auteur sur ce fil (que les règles d'insertion refusent à l'app) ne compte pas.
+    await adminPool.query(
+      `insert into versions_memoire (tenant_id, owner_user_id, source_id, n, texte, ecrit_par, motif, acl)
+       values ($1, $2, $3, 9, 'Glissé.', 'humain', 'note', array[$2::uuid])`,
+      [david.tenantId, david.userId, fil],
+    );
+    expect(await numero(amos, fil)).toBe(2);
+    expect(await numero(lecteur(david), fil)).toBe(2);
   });
 });
 
@@ -380,7 +489,7 @@ describe('la clé se pose en base', () => {
       );
       const ouverture = ouvrirSql(amos, 'code', PROJET, david.userId);
       ouverture.catch(() => {});
-      await pause(300);
+      expect(await enAttente(amos, 'ExclusiveLock')).toBe(true);
       await capture.query(
         `insert into turns (tenant_id, source_id, external_id, role, text, ts, capture_mode, acl)
          values ($1, $2, 'tour', 'user', 'Tour.', now(), 'file', array[$3::uuid])`,
@@ -395,9 +504,10 @@ describe('la clé se pose en base', () => {
     expect(await sansCle(amos, PROJET)).toBe(0);
   });
 
-  it('un tamponnage pendant qu’une capture écrit une autre source du même auteur ne l’attend pas, sans 40P01', async () => {
+  it('un tamponnage pendant qu’une capture écrit une autre source du même auteur ne l’attend pas', async () => {
     // La capture tient le verrou partagé du partage d'Amos, une ouverture des conversations attend le verrou exclusif :
-    // un tamponnage qui demanderait le verrou partagé attendrait derrière elle, sous ses verrous de ligne.
+    // un tamponnage qui demanderait le verrou partagé attendrait derrière elle, sous ses verrous de ligne, jusqu'à ce que
+    // Postgres réordonne la file au bout de deadlock_timeout.
     const { amos, david } = await equipe();
     const session = await sessionDe(amos, PROJET);
     const cle = (
@@ -420,15 +530,20 @@ describe('la clé se pose en base', () => {
         tx.execute(sql`select creer_cle_partage('conversations', null, ${david.userId}::uuid)`),
       );
       ouverture.catch(() => {});
-      await pause(300);
+      expect(await enAttente(amos, 'ExclusiveLock')).toBe(true);
+      let fini = false;
       const tamponnage = withTenant(amos, (tx) =>
         tx.execute<{ n: number }>(sql`select tamponner_cle(${cle}, 50) as n`),
       );
-      tamponnage.catch(() => {});
-      const issue = await Promise.race([
-        tamponnage.then(() => 'fini'),
-        pause(1000).then(() => 'en attente'),
-      ]);
+      tamponnage.then(
+        () => {
+          fini = true;
+        },
+        () => {
+          fini = true;
+        },
+      );
+      const attendu = await enAttente(amos, 'ShareLock', () => fini);
       await capture.query(
         `insert into turns (tenant_id, source_id, external_id, role, text, ts, capture_mode, acl)
          values ($1, $2, 'tour', 'user', 'Tour.', now(), 'network', array[$3::uuid])`,
@@ -436,7 +551,7 @@ describe('la clé se pose en base', () => {
       );
       await capture.query('commit');
 
-      expect(issue).toBe('fini');
+      expect(attendu).toBe(false);
       expect((await tamponnage).rows).toEqual([{ n: 1 }]);
       await expect(ouverture).resolves.toBeDefined();
     } finally {
@@ -445,7 +560,7 @@ describe('la clé se pose en base', () => {
     expect((await clesDe(session)).source).toBe(cle);
   });
 
-  it('l’app ne pose pas la clé : celle d’une source se recalcule, celle d’un tour est refusée', async () => {
+  it('l’app ne pose pas la clé : celle d’une source se recalcule, celle d’un tour ou d’un passage est refusée', async () => {
     const { amos, david } = await equipe();
     const session = await sessionDe(amos, PROJET);
     const cle = await ouvrirSql(amos, 'code', PROJET, david.userId);
@@ -455,11 +570,12 @@ describe('la clé se pose en base', () => {
     );
 
     expect((await clesDe(session)).source).toBe(cle);
-    await expect(
-      withTenant(amos, (tx) =>
-        tx.execute(sql`update turns set cle_partage = null where source_id = ${session}`),
-      ),
-    ).rejects.toMatchObject(NO_PRIVILEGE);
+    for (const table of [sql`turns`, sql`passages`])
+      await expect(
+        withTenant(amos, (tx) =>
+          tx.execute(sql`update ${table} set cle_partage = null where source_id = ${session}`),
+        ),
+      ).rejects.toMatchObject(NO_PRIVILEGE);
   });
 
   it('partager_document et aligner_sources_github laissent la clé, et l’accès d’une lecture par partage', async () => {
@@ -521,43 +637,49 @@ describe('la clé se pose en base', () => {
     expect(await vus(lecteur(david), session)).toEqual(RIEN);
   });
 
-  it('une version dont une entrée est un mail n’a pas la clé du fil ; celle des seules sessions l’a', async () => {
-    const { amos, david } = await equipe();
-    const fil = await filDe(amos, 0);
-    const session = (
-      await seedIndexed(amos, {
-        kind: 'claude_code',
-        metadata: { project: PROJET, usages: ['resume'] },
-      })
-    ).sourceId;
-    const gmail = (await seedIndexed(amos, { kind: 'gmail' })).sourceId;
-    await withTenant(amos, async (tx) => {
-      for (const [attendue, entrees] of [
-        [0, [session]],
-        [1, [session, gmail]],
-      ] as const) {
-        expect(
-          await writeVersion(tx, amos, {
-            sourceId: fil,
-            attendue,
-            texte: `État ${attendue + 1}.`,
-            entrees: [...entrees],
-            ecritPar: 'modele',
-            motif: 'rangement',
-          }),
-        ).toEqual({ n: attendue + 1 });
-      }
-    });
-    await ouvrirSql(amos, 'code', PROJET, david.userId);
+  it.each(['après', 'avant'] as const)(
+    'une version dont une entrée est un mail n’a pas la clé du fil ; celle des seules sessions l’a (ouvert %s l’écriture)',
+    async (quand) => {
+      const { amos, david } = await equipe();
+      const fil = await filDe(amos, 0);
+      if (quand === 'avant') await ouvrirSql(amos, 'code', PROJET, david.userId);
+      const session = (
+        await seedIndexed(amos, {
+          kind: 'claude_code',
+          metadata: { project: PROJET, usages: ['resume'] },
+        })
+      ).sourceId;
+      const gmail = (await seedIndexed(amos, { kind: 'gmail' })).sourceId;
+      await withTenant(amos, async (tx) => {
+        for (const [attendue, entrees] of [
+          [0, [session]],
+          [1, [session, gmail]],
+        ] as const) {
+          expect(
+            await writeVersion(tx, amos, {
+              sourceId: fil,
+              attendue,
+              texte: `État ${attendue + 1}.`,
+              entrees: [...entrees],
+              ecritPar: 'modele',
+              motif: 'rangement',
+            }),
+          ).toEqual({ n: attendue + 1 });
+        }
+      });
+      if (quand === 'après') await ouvrirSql(amos, 'code', PROJET, david.userId);
 
-    expect(
-      (
-        await withTenant(lecteur(david), (tx) =>
-          tx.execute(sql`select n from versions_memoire where source_id = ${fil}`),
-        )
-      ).rows,
-    ).toEqual([{ n: 1 }]);
-  });
+      expect(
+        (
+          await withTenant(lecteur(david), (tx) =>
+            tx.execute(sql`select n from versions_memoire where source_id = ${fil}`),
+          )
+        ).rows,
+      ).toEqual([{ n: 1 }]);
+      // La dernière est la 2, fermée : la lecture du fil rend l'état simple, jamais la 1 (D33).
+      expect(await numero(lecteur(david), fil)).toBe(2);
+    },
+  );
 
   it('Teams ne s’ouvre jamais : une source teams ne porte aucune clé', async () => {
     const { amos, david } = await equipe();
@@ -593,6 +715,31 @@ describe('la clé se pose en base', () => {
       { id: slackEquipe, mots: 'dev 06 11 2026' },
       { id: session, mots: 'Refonte' },
     ]);
+  });
+
+  it('le nettoyage de 0108 retire d’un fil existant les mots d’un mail privé et garde les autres, sous la même forme', async () => {
+    const { amos } = await equipe();
+    const mail = (await seedIndexed(amos, { kind: 'gmail' })).sourceId;
+    const session = await sessionDe(amos, PROJET);
+    const fil = await seedThread(amos);
+    await adminPool.query(
+      `update sources set metadata = jsonb_build_object('project', $2::text, 'mots_cles', $3::jsonb) where id = $1`,
+      [
+        fil,
+        PROJET,
+        JSON.stringify([
+          { id: mail, mots: 'Contrat Dupont' },
+          { id: session, mots: 'Refonte' },
+        ]),
+      ],
+    );
+    expect(NETTOYAGE_MOTS).toBeDefined();
+
+    await adminPool.query(`${NETTOYAGE_MOTS} and id = $1`, [fil]);
+
+    expect(
+      (await adminPool.query('select metadata from sources where id = $1', [fil])).rows[0].metadata,
+    ).toEqual({ project: PROJET, mots_cles: [{ id: session, mots: 'Refonte' }] });
   });
 
   it('famille_de en base vaut familleDe du code, pour chaque kind', async () => {

@@ -7,7 +7,7 @@ import { withTenant } from '@/server/db/with-tenant';
 import { createFakeEmbedder } from '@/server/embeddings/fake-embedder';
 import { indexIngestRun } from '@/server/search/index-run';
 import { adminDb, adminPool } from '@/test/db';
-import { bloquePar } from '@/test/interblocage';
+import { bloquePar, interbloquer, ligne } from '@/test/interblocage';
 import { dropTeams, newTeam, seedIndexed } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
 import { listPartages, ouvrirPartage, refermerPartage, TAMPON_LOT } from './partages';
@@ -274,6 +274,35 @@ describe('ouvrirPartage', () => {
 
     expect(await listPartages(amos)).toHaveLength(1);
     expect((await sansCleDetail(amos, PROJET))?.sources).toBe(0);
+  });
+
+  // Le partage (étape 3) tient le compte du destinataire (for share) et vérifie la clé ; une suppression d'organisation
+  // tient la clé (sa cascade) et demande ce compte. Le partage, qui attendait la clé, est annulé (40P01) et se refait.
+  it('un interblocage pendant le partage : il se refait, un seul partage', async () => {
+    const { amos, david, groupe } = await equipe();
+    expect(
+      await ouvrirPartage(amos, { famille: 'documents', projet: null, destinataire: groupe }),
+    ).toBe('ok');
+    const [ligneGroupe] = await listPartages(amos);
+    const info = vi.spyOn(console, 'info');
+
+    expect(
+      await interbloquer(
+        ligne('cles_partage', ligneGroupe?.cleId ?? ''),
+        ligne('"user"', david.userId),
+        () =>
+          ouvrirPartage(amos, { famille: 'documents', projet: null, destinataire: david.userId }),
+      ),
+    ).toBe('ok');
+
+    expect((await listPartages(amos)).map((partage) => partage.destinataire).sort()).toEqual(
+      [groupe, david.userId].sort(),
+    );
+    expect(info).toHaveBeenCalledWith('[leon]', 'reprise', {
+      label: 'partage.donner',
+      code: '40P01',
+      essai: 1,
+    });
   });
 
   // Une capture tient le verrou partagé du partage de l'auteur (cle_attendue) : creer_cle_partage attend le verrou

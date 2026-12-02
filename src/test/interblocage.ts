@@ -6,7 +6,7 @@ export type Verrou = readonly [texte: string, valeurs: readonly unknown[]];
 
 // Une ligne, verrouillée dans ce mode.
 export const ligne = (
-  table: 'sources' | 'api_tokens',
+  table: 'sources' | 'api_tokens' | 'cles_partage' | '"user"' | 'member' | 'organization',
   id: string,
   mode: 'for update' | 'for no key update' = 'for update',
 ): Verrou => [`select 1 from ${table} where id = $1 ${mode}`, [id]];
@@ -38,8 +38,8 @@ export async function bloquePar(pid: number, arret = () => false): Promise<numbe
 }
 
 // Un interblocage provoqué : un client du propriétaire prend `premier`, attend que `ecrire` bute dessus, puis demande
-// `second`, que `ecrire` tient déjà. `ecrire` attendait le premier : c'est elle que Postgres annule (40P01), au bout de
-// deadlock_timeout (1 s). Le client valide ensuite ; rend ce que rend `ecrire`. Exemple : poser_cle_version (0108) verrouille
+// `second`, que `ecrire` tient déjà. `ecrire` cherche l'interblocage la première (1 s, contre 1 min pour le client) :
+// c'est elle que Postgres annule (40P01). Le client valide ensuite ; rend ce que rend `ecrire`. Exemple : poser_cle_version (0108) verrouille
 // les entrées d'une version après son fil, et un tamponnage tient une entrée en attendant le fil.
 export async function interbloquer<T>(
   premier: Verrou,
@@ -49,15 +49,15 @@ export async function interbloquer<T>(
   const client = await adminPool.connect();
   try {
     await client.query('begin');
+    // Le client ne cherche l'interblocage qu'au bout d'une minute ; `ecrire` garde le délai de la base (1 s) : c'est
+    // toujours elle qui le trouve et qui est annulée, quel que soit l'ordonnancement. leon_owner a ce droit
+    // (docker/postgres/init.sql).
+    await client.query(`set local deadlock_timeout = '1min'`);
     await client.query(premier[0], [...premier[1]]);
     const { rows } = await client.query<{ pid: number }>('select pg_backend_pid() as pid');
     const ecrit = ecrire();
     ecrit.catch(() => {}); // rejetée pendant l'attente : lue plus bas, pas « non gérée »
     await bloquePar(rows[0]?.pid ?? 0);
-    // Chacun cherche l'interblocage deadlock_timeout après le début de son attente, et le premier qui le trouve est
-    // annulé. Sans cet écart, les deux recherches tombent à quelques ms l'une de l'autre, et un retard d'ordonnancement
-    // fait parfois annuler le client (vu dans le journal du serveur).
-    await new Promise((resolve) => setTimeout(resolve, 300));
     await client.query(second[0], [...second[1]]);
     await client.query('commit');
     return await ecrit;

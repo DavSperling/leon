@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { PipedreamConfig } from '@/server/connectors/pipedream';
 import { members, organizations, users } from '@/server/db/schema/auth';
 import { connections } from '@/server/db/schema/connections';
@@ -24,7 +24,7 @@ import {
   seedSource,
   seedThread,
 } from '@/test/fixtures';
-import { bloquePar } from '@/test/interblocage';
+import { bloquePar, interbloquer, ligne } from '@/test/interblocage';
 import { createApiToken, verifyApiToken } from './api-tokens';
 import { auth } from './auth';
 import {
@@ -1089,6 +1089,35 @@ describe('deleteOrganization', () => {
     expect(
       await adminDb.select().from(organizations).where(eq(organizations.id, otherOwner.tenantId)),
     ).toHaveLength(1);
+  });
+
+  // La suppression tient l'organisation (lockMembers) et attend un membre qu'un autre tient ; cet autre demande
+  // l'organisation. La suppression, qui attendait la première, est annulée (40P01) et se refait entière.
+  it('un interblocage pendant la suppression de l’organisation : elle se refait, et aboutit', async () => {
+    const { tenantId, people } = await team(['owner', 'member']);
+    const [owner, member] = people as [TenantContext, TenantContext];
+    const [adhesion] = await adminDb
+      .select({ id: members.id })
+      .from(members)
+      .where(and(eq(members.organizationId, tenantId), eq(members.userId, member.userId)));
+    const info = vi.spyOn(console, 'info');
+
+    const result = await interbloquer(
+      ligne('member', adhesion?.id ?? ''),
+      ligne('organization', tenantId),
+      () => deleteOrganization(owner),
+    );
+
+    expect(result.organizationDeleted).toBe(true);
+    expect(
+      await adminDb.select().from(organizations).where(eq(organizations.id, tenantId)),
+    ).toEqual([]);
+    expect(info).toHaveBeenCalledWith('[leon]', 'reprise', {
+      label: 'organisation.suppression',
+      code: '40P01',
+      essai: 1,
+    });
+    info.mockRestore();
   });
 
   it("passe avec des leçons et leurs versions, restaurations comprises, et n'en laisse aucune ligne", async () => {

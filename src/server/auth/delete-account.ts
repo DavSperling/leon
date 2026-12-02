@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, isNull, ne, type SQL, sql } from 'drizzle-orm';
+import { enReprise } from '@/server/db/retry';
 import { apiTokens } from '@/server/db/schema/api-tokens';
 import { members, organizations, users } from '@/server/db/schema/auth';
 import { connections } from '@/server/db/schema/connections';
@@ -271,10 +272,14 @@ export async function deleteAccount(
 }
 
 // Réservé au propriétaire actif : tout part, pour tout le monde.
+// Tout se fait dans la transaction (Pipedream et les e-mails sont à l'appelant) : un interblocage avec un partage qui
+// verrouille un compte (donner_partage, 0108) la refait entière, sans rien doubler.
 export async function deleteOrganization(ctx: TenantContext): Promise<DeletionResult> {
-  return withTenant(ctx, async (tx) => {
-    // L'organisation, puis ses fils par la cascade : l'ordre de writeVersion (lockTarget).
-    await lockMembers(tx, ctx.tenantId);
-    return removeOrganization(tx, ctx, await readState(tx, ctx));
-  });
+  return enReprise('organisation.suppression', ['40P01'], () =>
+    withTenant(ctx, async (tx) => {
+      // L'organisation, puis ses fils par la cascade : l'ordre de writeVersion (lockTarget).
+      await lockMembers(tx, ctx.tenantId);
+      return removeOrganization(tx, ctx, await readState(tx, ctx));
+    }),
+  );
 }

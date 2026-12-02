@@ -665,6 +665,9 @@ describe('structuredContent des lectures des fils', () => {
     ).toBe('Paul');
     expect(threadStructured(thread())).not.toHaveProperty('auteur');
     expect(threadsStructured(dossier()).threads[0]).not.toHaveProperty('auteur');
+    // La présence marque un fil ouvert, pas la valeur : un auteur vide reste un auteur.
+    expect(threadStructured(thread({ auteur: '' }))).toHaveProperty('auteur', '');
+    expect(threadsStructured(dossier({ auteur: '' })).threads[0]).toHaveProperty('auteur', '');
   });
 
   it('versions : le numéro, la date et qui a écrit chaque version', () => {

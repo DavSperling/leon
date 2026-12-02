@@ -380,7 +380,7 @@ export function threadsStructured(dossier: Dossier): ThreadsOutput {
     threads: dossier.fils.map((fil) => ({
       id: fil.id,
       titre: fil.titre,
-      ...(fil.auteur ? { auteur: fil.auteur } : {}),
+      ...(fil.auteur !== undefined ? { auteur: fil.auteur } : {}),
       date: fil.derniereDate === null ? null : iso(fil.derniereDate),
       prs: prKeys(fil.prs),
     })),
@@ -391,7 +391,7 @@ export function threadStructured(read: ThreadRead): ThreadOutput {
   return {
     id: read.id,
     titre: read.titre,
-    ...(read.auteur ? { auteur: read.auteur } : {}),
+    ...(read.auteur !== undefined ? { auteur: read.auteur } : {}),
     version: read.version === null ? null : { n: read.version.n, date: iso(read.version.creeLe) },
     sessions: read.sessions.items.map((one) => ({ id: one.id, date: iso(one.date) })),
     prs: prKeys(read.prs.items),

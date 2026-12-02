@@ -743,6 +743,8 @@ describe('un fil ouvert', () => {
     ['vide', ''],
     ['de caractères de contrôle', '\u0001\u0002'],
     ['de caractères de format', '\u200b\u2060'],
+    ['de format et de blancs', '\u200b \u200b'],
+    ['de format et de contrôle', '\u200b\u0001\u200b'],
   ])('un nom %s : « un coéquipier », jamais un fil sans auteur', async (_cas, name) => {
     const [paul, marie] = await team();
     await adminDb.update(users).set({ name }).where(eq(users.id, paul.userId));

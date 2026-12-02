@@ -97,7 +97,8 @@ const AUTEUR_MAX = 80;
 const AUTEUR_REPLI = 'un coéquipier';
 const auteurDe = (name: string) => {
   const nom = oneLine(name).slice(0, AUTEUR_MAX).toWellFormed();
-  return nom.replace(/\p{Cf}/gu, '') === '' ? AUTEUR_REPLI : nom;
+  // Décidé sans les \p{Cf}, les contrôles ni les blancs : « \u200b \u200b » n'est pas un nom.
+  return oneLine(nom.replace(/\p{Cf}/gu, '')) === '' ? AUTEUR_REPLI : nom;
 };
 // L'usage `resume`, sur une session envoyée par une CLI qui dit ses retraits au serveur : seule celle-là marque les
 // tours (`turns.injecte` non null, PR 3b du lot 12).

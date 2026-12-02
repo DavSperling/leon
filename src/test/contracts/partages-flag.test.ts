@@ -51,6 +51,11 @@ describe('le drapeau partages', () => {
     expect(fond.filter((path) => readText(path).match(POSE) !== null)).toEqual([]);
   });
 
+  it('les routes de lecture de la CLI posent le drapeau sur un contexte à elles, pas sur celui de la requête', () => {
+    // Un `c.set('ctx', ...)` laisserait le drapeau au contexte que la suite de la requête relirait.
+    expect(readText('src/server/api/read-routes.ts')).not.toMatch(/\bc\.set\(/);
+  });
+
   it('au MCP, briefing, remember et lessons gardent le contexte de la personne, sans le drapeau', () => {
     const server = readText('src/server/mcp/server.ts');
 

@@ -134,6 +134,14 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* Dans une carte, une légende longue (« Vous, vos managers et ceux à qui vous l'ouvrez ») passe sur deux lignes au
+     plus ; la tuile de 52 px n'a de place que pour une. */
+  .card .tl__sub {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    white-space: normal;
+  }
   .tl.is-err .tl__sub {
     color: var(--destructive);
   }

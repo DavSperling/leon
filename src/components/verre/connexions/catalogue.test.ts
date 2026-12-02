@@ -96,7 +96,7 @@ describe('Connexions : le bureau', () => {
 
   it('la légende dit qui voit, ou ce qui ne va pas ; jamais un compte, une date ni la raison', () => {
     expect(cards.find((c) => c.includes('Gmail'))).toContain(
-      '<span class="tl__sub">You, your managers and the people you open it to</span>',
+      '<span class="tl__sub" title="You, your managers and the people you open it to">You, your managers and the people you open it to</span>',
     );
     expect(cards.find((c) => c.includes('Github'))).toContain('Stopped');
     expect(cards.find((c) => c.includes('Github'))).toContain('is-err');
@@ -112,7 +112,7 @@ describe('Connexions : le bureau', () => {
     const out = render([conn('gmail')], true, ['slack']);
     const tiles = out.match(/<button[^>]*class="tl tile[^"]*"[\s\S]*?<\/button>/g) ?? [];
     expect(tiles[0]).toContain('aria-label="Connect Slack"');
-    expect(tiles[0]).toContain('<span class="tl__sub">Recommended</span>');
+    expect(tiles[0]).toContain('<span class="tl__sub" title="Recommended">Recommended</span>');
     expect(tiles.slice(1).join('')).not.toContain('Recommended');
     expect(out.match(/<section/g)).toHaveLength(2);
   });
@@ -150,7 +150,7 @@ describe('Connexions : le bureau', () => {
     expect(card('Gmail')).toContain('cx-dot');
     expect(card('Gmail')).not.toContain('is-paused');
     expect(card('Slack')).toMatch(/class="tl card[^"]*is-paused/);
-    expect(card('Slack')).toContain('<span class="tl__sub">Paused</span>');
+    expect(card('Slack')).toContain('<span class="tl__sub" title="Paused">Paused</span>');
     expect(card('Linear')).not.toContain('cx-dot');
     expect(card('Linear')).toContain('tl__dot');
   });
@@ -180,7 +180,7 @@ describe('Connexions : le bureau', () => {
     expect(at(1)).toMatch(/class="tl card[^"]*cx-fresh/);
     expect(at(30)).not.toContain('Reading…');
     expect(at(30)).toContain(
-      '<span class="tl__sub">You, your managers and the people you open it to</span>',
+      '<span class="tl__sub" title="You, your managers and the people you open it to">You, your managers and the people you open it to</span>',
     );
   });
 });

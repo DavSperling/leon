@@ -90,7 +90,7 @@ export function Thing({
           <span className="mark">{name}</span>
         </span>
         {caption != null && caption !== false && (
-          <span className="tl__sub">
+          <span className="tl__sub" title={typeof caption === 'string' ? caption : undefined}>
             {working ? <span className="mark is-working">{caption}</span> : caption}
           </span>
         )}

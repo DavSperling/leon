@@ -50,6 +50,28 @@ export const tabOf = (hash: string): Tab | undefined => {
 // Les membres, l'organigramme et les groupes vivent dans l'écran Équipe : leurs anciennes ancres y mènent.
 const TEAM_ANCHORS = new Set(['#membres', '#organigramme', '#groupes']);
 
+type Anchored = {
+  location: Pick<Location, 'hash' | 'href' | 'replace'>;
+  history: Pick<History, 'replaceState'>;
+};
+
+/** L'ancre de l'URL ouvre son groupe ; une ancienne ancre d'équipe mène à l'écran Équipe. */
+export function followAnchor(win: Anchored, open: (tab: Tab) => void) {
+  if (TEAM_ANCHORS.has(win.location.hash)) return win.location.replace('/team');
+  const tab = tabOf(win.location.hash);
+  if (tab) open(tab);
+}
+
+/**
+ * Un changement d'ancre (hashchange). Next.js ne le voit pas : après une action serveur (le choix de la langue, un
+ * enregistrement) il remettait l'URL qu'il connaissait, et l'ancre contredisait le groupe affiché. Le replaceState
+ * (sans état à nous : null) la lui apprend.
+ */
+export function onAnchorChange(win: Anchored, open: (tab: Tab) => void) {
+  win.history.replaceState(null, '', win.location.href);
+  followAnchor(win, open);
+}
+
 // L'emplacement de la pastille d'encre, à droite du titre : le groupe qui en a une (« Enregistrer ») l'y pose.
 const HeadSlot = createContext<HTMLElement | null>(null);
 export const useHeadSlot = () => useContext(HeadSlot);
@@ -64,14 +86,10 @@ export function SettingsTabs({ title, panels }: { title: string; panels: Record<
   const [slot, setSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
-    const follow = () => {
-      if (TEAM_ANCHORS.has(window.location.hash)) return window.location.replace('/team');
-      const tab = tabOf(window.location.hash);
-      if (tab) setActive(tab);
-    };
-    follow();
-    window.addEventListener('hashchange', follow);
-    return () => window.removeEventListener('hashchange', follow);
+    const changed = () => onAnchorChange(window, setActive);
+    followAnchor(window, setActive);
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
   }, []);
 
   const choose = (tab: Tab) => {

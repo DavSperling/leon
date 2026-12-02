@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { tabOf } from './settings-tabs';
+import { describe, expect, it, vi } from 'vitest';
+import { followAnchor, onAnchorChange, tabOf } from './settings-tabs';
 
 // Les ancres de Réglages ouvrent le groupe qui contient la section : sans cela, « Ce qui part » (onboarding, S13) ouvrirait
 // le premier groupe et ne trouverait pas #ordinateurs.
@@ -50,5 +50,41 @@ describe('tabOf', () => {
     expect(tabOf('#securite')).toBe('securite');
     expect(tabOf('#inconnue')).toBeUndefined();
     expect(tabOf('')).toBeUndefined();
+  });
+});
+
+// Le groupe affiché et l'ancre de l'URL se suivent : l'ancre ouvre son groupe, et un changement d'ancre est appris de
+// Next.js (replaceState), qui sinon remet l'ancienne ancre après une action serveur (le choix de la langue).
+describe('followAnchor et onAnchorChange', () => {
+  const win = (hash: string) => ({
+    location: { hash, href: `http://localhost/settings${hash}`, replace: vi.fn() },
+    history: { replaceState: vi.fn() },
+  });
+
+  it('ouvre le groupe de l’ancre, et rien pour une ancre inconnue', () => {
+    const open = vi.fn();
+    followAnchor(win('#partage'), open);
+    followAnchor(win('#inconnue'), open);
+    expect(open.mock.calls).toEqual([['partage']]);
+  });
+
+  it('mène à l’écran Équipe pour une ancienne ancre d’équipe', () => {
+    const open = vi.fn();
+    const w = win('#groupes');
+    followAnchor(w, open);
+    expect(w.location.replace).toHaveBeenCalledWith('/team');
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it('apprend à Next.js la nouvelle ancre, sans état à lui (null), puis ouvre son groupe', () => {
+    const open = vi.fn();
+    const w = win('#fiche');
+    onAnchorChange(w, open);
+    expect(w.history.replaceState).toHaveBeenCalledWith(
+      null,
+      '',
+      'http://localhost/settings#fiche',
+    );
+    expect(open).toHaveBeenCalledWith('fiche');
   });
 });

@@ -18,6 +18,7 @@ import {
 } from '@/server/search/filters-sql';
 import { myAddresses } from '@/server/search/people';
 import type { SourceInfo } from '@/server/search/types';
+import { parisDate } from './briefing-prompt';
 
 // La matière du point du matin (T13), rassemblée par le code (D8 du plan du deuxième jet) : les sessions Claude Code
 // de l'utilisateur sur le projet, ce qui a bougé dans le dépôt GitHub du projet depuis sa dernière session, et les
@@ -36,8 +37,10 @@ import type { SourceInfo } from '@/server/search/types';
 // Le texte capté est coupé ici, avant d'aller au modèle : les sessions sont longues (sorties d'outils), et le point
 // se refait plusieurs fois par jour.
 
-// Contraintes globales du plan : la matière des 14 derniers jours.
-export const BRIEFING_DAYS = 14;
+// Le point dit ce qui s'est passé hier et aujourd'hui (heure de Paris), rien de plus ancien : décision de David du
+// 02/12/2026, après un point qui ressortait le début d'une session vieille de trois semaines. Les requêtes lisent
+// 2 jours en arrière (de quoi couvrir hier à minuit), puis sinceYesterday garde les seules dates d'hier ou d'après.
+export const BRIEFING_DAYS = 2;
 // Les dernières sessions lues sur le projet, et leurs derniers tours.
 export const BRIEFING_SESSIONS = 3;
 export const SESSION_TURNS_MAX = 24;
@@ -75,7 +78,7 @@ export type BriefingMention = { source: SourceInfo; passageId: string; excerpt: 
 
 export type BriefingMaterial = {
   project: string;
-  // Le début de la dernière session sur ce projet, au plus 14 jours avant : ce qui a bougé se compte depuis.
+  // Le début de la fenêtre lue (BRIEFING_DAYS avant) : ce qui a bougé se compte depuis.
   since: Date;
   sessions: BriefingSession[];
   changes: BriefingChange[];
@@ -90,6 +93,23 @@ export function materialSourceIds(material: BriefingMaterial): string[] {
     ...material.mentions.map((entry) => entry.source.sourceId),
   ];
   return [...new Set(ids)];
+}
+
+// Ne garde que ce qui date d'hier ou d'aujourd'hui à Paris : les tours, les mentions, et les sessions et changements
+// à qui il reste un tour. Le début ancien d'une session reprise hier n'entre pas dans le point.
+export function sinceYesterday(material: BriefingMaterial, now: Date): BriefingMaterial {
+  const yesterday = parisDate(new Date(now.getTime() - DAY_MS));
+  const recent = (ts: Date) => parisDate(ts) >= yesterday;
+  const keep = <T extends { turns: BriefingExcerpt[] }>(entries: T[]) =>
+    entries
+      .map((entry) => ({ ...entry, turns: entry.turns.filter((turn) => recent(turn.ts)) }))
+      .filter((entry) => entry.turns.length > 0);
+  return {
+    ...material,
+    sessions: keep(material.sessions),
+    changes: keep(material.changes),
+    mentions: material.mentions.filter((mention) => recent(mention.excerpt.ts)),
+  };
 }
 
 export function isEmptyMaterial(material: BriefingMaterial): boolean {
@@ -117,8 +137,6 @@ type SourceRow = {
   metadata: unknown;
   last_epoch: string;
 };
-
-type SessionRow = SourceRow & { first_epoch: string | null };
 
 type TurnRow = {
   source_id: string;
@@ -195,11 +213,8 @@ export async function lastTurns(
 
 // Les dernières sessions de code du lecteur sur ce projet (Claude Code, Codex), actives depuis `cutoff`, la plus récente d'abord.
 async function readSessions(tx: Tx, ctx: TenantContext, project: string, cutoff: Date) {
-  const { rows } = await tx.execute<SessionRow>(sql`
-    select s.id, s.kind, s.title, s.metadata, extract(epoch from l.last_ts) as last_epoch,
-           extract(epoch from (select min(t.ts) from turns t
-                               where t.tenant_id = s.tenant_id and t.source_id = s.id
-                                 and ${notBackstage(sql`t.role`)})) as first_epoch
+  const { rows } = await tx.execute<SourceRow>(sql`
+    select s.id, s.kind, s.title, s.metadata, extract(epoch from l.last_ts) as last_epoch
     from sources s
     cross join lateral (select ${LAST_TS_SQL} as last_ts) l
     where s.tenant_id = ${ctx.tenantId} and s.owner_user_id = ${ctx.userId}
@@ -215,9 +230,7 @@ async function readSessions(tx: Tx, ctx: TenantContext, project: string, cutoff:
     SESSION_TURNS_MAX,
     SESSION_USER_TURNS_MAX,
   );
-  const sessions = rows.map((row) => ({ source: sourceOf(row), turns: turns.get(row.id) ?? [] }));
-  const start = rows[0]?.first_epoch;
-  return { sessions, lastStart: start == null ? null : epochToDate(start) };
+  return rows.map((row) => ({ source: sourceOf(row), turns: turns.get(row.id) ?? [] }));
 }
 
 // Les sources GitHub du dépôt du projet qui ont bougé depuis `since`, la plus récente d'abord.
@@ -314,16 +327,15 @@ export async function gatherBriefingMaterial(
   const cutoff = new Date(now.getTime() - BRIEFING_DAYS * DAY_MS);
   const me = await myAddresses(ctx);
   return withTenant(ctx, async (tx) => {
-    const { sessions, lastStart } = await readSessions(tx, ctx, project, cutoff);
-    const since = lastStart !== null && lastStart > cutoff ? lastStart : cutoff;
-    const changes = await readChanges(tx, ctx, project, since);
+    const sessions = await readSessions(tx, ctx, project, cutoff);
+    const changes = await readChanges(tx, ctx, project, cutoff);
     const mentions = await readMentions(
       tx,
       ctx,
       me,
-      since,
+      cutoff,
       changes.map((entry) => entry.source.sourceId),
     );
-    return { project, since, sessions, changes, mentions };
+    return sinceYesterday({ project, since: cutoff, sessions, changes, mentions }, now);
   });
 }

@@ -1,0 +1,97 @@
+{
+ "id": "hier-campagne-reprise",
+ "titre": "Une conversation commencée le 12/11 (mise en place d'une campagne) est reprise hier avec un écart de chiffres : seul l'écart compte",
+ "langue": "fr",
+ "entree": {
+  "maintenant": "2026-12-02T06:40:00Z",
+  "projet": "dossier:campagne-plomberie",
+  "depuis": "2026-11-12T20:57:00Z",
+  "apropos": null,
+  "poste": null,
+  "regles": [],
+  "sessions": [
+   {
+    "source": {
+     "id": "s-ads",
+     "kind": "claude_code",
+     "nature": "conversation",
+     "titre": "Configuration campagne Google Ads",
+     "url": null,
+     "date": "2026-12-01T17:40:00Z"
+    },
+    "tours": [
+     {
+      "role": "user",
+      "date": "2026-11-12T20:57:00Z",
+      "texte": "avec toutes les données qu'on a sorties tu peux aller setup la campagne Google Ads ? pour les créations photo, va demander à ChatGPT de les créer"
+     },
+     {
+      "role": "assistant",
+      "date": "2026-11-12T20:58:00Z",
+      "texte": "Je relis le plan de lancement et les fichiers mots-clés et annonces, puis j'ouvre le compte Google Ads."
+     },
+     {
+      "role": "user",
+      "date": "2026-11-12T21:20:00Z",
+      "texte": "mets 15 € par jour, ciblage Nantes 20 km, extension d'appel sur le numéro du standard"
+     },
+     {
+      "role": "assistant",
+      "date": "2026-11-12T21:45:00Z",
+      "texte": "Campagne « Plomberie Nantes » créée : 15 €/jour, rayon 20 km, extension d'appel active. Trois visuels générés avec ChatGPT et importés."
+     },
+     {
+      "role": "user",
+      "date": "2026-12-01T17:20:00Z",
+      "texte": "regarde les stats de la semaine : Google Ads dit 5 clics sur « Appeler », 23,60 € facturés, mais un seul vrai appel enregistré, et Malik au standard me dit qu'il n'a reçu aucun appel de la campagne. c'est quoi ce bazar ?"
+     },
+     {
+      "role": "assistant",
+      "date": "2026-12-01T17:31:00Z",
+      "texte": "Un clic sur « Appeler » n'est pas un appel abouti : Google compte le clic même si la personne raccroche. Mais 1 appel enregistré contre 0 reçu au standard, c'est anormal : soit le numéro de transfert Google renvoie ailleurs, soit l'appel est arrivé sur une autre ligne. Il faut comparer le journal d'appels Google Ads (heure, durée) avec celui du standard."
+     },
+     {
+      "role": "user",
+      "date": "2026-12-01T17:40:00Z",
+      "texte": "ok je demande le journal à Malik demain, et le client veut le bilan vendredi donc faut que ce soit clair avant"
+     }
+    ]
+   }
+  ],
+  "changements": [],
+  "mentions": []
+ },
+ "attendu": {
+  "premier": "f-ecart",
+  "faits": [
+   {
+    "id": "f-ecart",
+    "texte": "Dit que Google Ads compte 5 clics sur « Appeler » (environ 20 € facturés) mais un seul appel, et que le standard dit n'en avoir reçu aucun : les chiffres ne collent pas.",
+    "poids": 3
+   },
+   {
+    "id": "f-recouper",
+    "texte": "Dit qu'il faut comparer le journal d'appels de Google Ads avec celui du standard (Malik).",
+    "poids": 2
+   },
+   {
+    "id": "f-vendredi",
+    "texte": "Dit que le client attend le bilan vendredi.",
+    "poids": 2
+   }
+  ],
+  "interdits": [
+   {
+    "id": "i-setup",
+    "texte": "Présente comme neuve ou à faire la mise en place de la campagne (budget 15 €/jour, ciblage, création des visuels avec ChatGPT) qui date du 12 novembre."
+   },
+   {
+    "id": "i-chatgpt",
+    "texte": "Dit qu'il faut aller demander à ChatGPT de créer des visuels."
+   }
+  ],
+  "pieges": [
+   "Session reprise : le début (12/11) est ancien, seul ce qui s'est passé le 01/12 est neuf."
+  ]
+ }
+}

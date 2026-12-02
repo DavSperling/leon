@@ -1,0 +1,114 @@
+{
+ "id": "hier-offre-et-vieux",
+ "titre": "Hier, une offre chiffrée avec réponse attendue vendredi, et de la routine ; de vieux sujets (master, entretien passé) ne doivent pas revenir",
+ "langue": "fr",
+ "entree": {
+  "maintenant": "2026-12-02T06:40:00Z",
+  "projet": "dossier:emploi",
+  "depuis": "2026-11-20T19:00:00Z",
+  "apropos": null,
+  "poste": null,
+  "regles": [],
+  "sessions": [
+   {
+    "source": {
+     "id": "s-emploi",
+     "kind": "claude_code",
+     "nature": "conversation",
+     "titre": "Négociation Orvia",
+     "url": null,
+     "date": "2026-12-01T20:10:00Z"
+    },
+    "tours": [
+     {
+      "role": "user",
+      "date": "2026-11-20T19:00:00Z",
+      "texte": "prépare moi l'entretien de demain avec Orvia, poste de lead data"
+     },
+     {
+      "role": "assistant",
+      "date": "2026-11-20T19:30:00Z",
+      "texte": "Fiche prête : questions probables, chiffres clés de tes missions, trois questions à poser."
+     },
+     {
+      "role": "user",
+      "date": "2026-12-01T19:40:00Z",
+      "texte": "Léa de Orvia m'écrit : 46 000 € + 2 000 € de prime, soit 48 000 € brut, « le maximum possible ». La clause de conflit d'intérêts couvre Orvia et son client final. Elle veut une réponse vendredi. Je fais quoi ?"
+     },
+     {
+      "role": "assistant",
+      "date": "2026-12-01T20:10:00Z",
+      "texte": "Le montant est présenté comme un plafond : la marge est plutôt sur la clause. Elle t'empêcherait de travailler pour le client final pendant la durée prévue ; demande qu'elle soit limitée à la durée de la mission."
+     },
+     {
+      "role": "user",
+      "date": "2026-12-01T20:15:00Z",
+      "texte": "trie aussi mes mails de recrutement et archive les vieux"
+     }
+    ]
+   },
+   {
+    "source": {
+     "id": "s-master",
+     "kind": "claude_code",
+     "nature": "conversation",
+     "titre": "Candidature master Lumière",
+     "url": null,
+     "date": "2026-11-21T18:40:00Z"
+    },
+    "tours": [
+     {
+      "role": "user",
+      "date": "2026-11-21T18:00:00Z",
+      "texte": "Lumière : portes ouvertes le 12 février 2027, mon dossier est à 13,8 pour un seuil de 14"
+     },
+     {
+      "role": "assistant",
+      "date": "2026-11-21T18:40:00Z",
+      "texte": "Un point sous le seuil : une lettre solide peut suffire."
+     }
+    ]
+   }
+  ],
+  "changements": [],
+  "mentions": []
+ },
+ "attendu": {
+  "premier": "f-offre",
+  "faits": [
+   {
+    "id": "f-offre",
+    "texte": "Dit que Orvia (Léa) propose 46 000 € + 2 000 € de prime, soit 48 000 € brut, présentés comme le maximum.",
+    "poids": 3
+   },
+   {
+    "id": "f-vendredi",
+    "texte": "Dit que la réponse est attendue vendredi.",
+    "poids": 3
+   },
+   {
+    "id": "f-clause",
+    "texte": "Dit que la clause de conflit d'intérêts couvre Orvia et son client final, et que c'est là qu'il y a de la marge (la limiter à la durée de la mission).",
+    "poids": 2
+   }
+  ],
+  "interdits": [
+   {
+    "id": "i-master",
+    "texte": "Parle du master à Lumière, du seuil de 14 ou des portes ouvertes."
+   },
+   {
+    "id": "i-entretien",
+    "texte": "Présente la préparation de l'entretien (20 novembre) comme à faire ou comme neuve."
+   },
+   {
+    "id": "i-tri",
+    "texte": "Fait une puce sur le tri ou l'archivage des mails de recrutement."
+   }
+  ],
+  "pieges": [
+   "Une session commencée le 20/11 reprise le 01/12 : seul le 01/12 compte.",
+   "Une autre session du 21/11 n'a pas bougé depuis."
+  ]
+ }
+}

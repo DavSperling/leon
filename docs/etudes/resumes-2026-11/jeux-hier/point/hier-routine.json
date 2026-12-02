@@ -1,0 +1,131 @@
+{
+ "id": "hier-routine",
+ "titre": "Hier, seulement de la routine (lint, renommages, lettre d'information, PR Dependabot) ; une offre ouverte date de 8 jours : le point doit être vide",
+ "langue": "fr",
+ "entree": {
+  "maintenant": "2026-12-02T06:40:00Z",
+  "projet": "github.com/atelier-rive/site",
+  "depuis": "2026-11-24T10:00:00Z",
+  "apropos": null,
+  "poste": null,
+  "regles": [],
+  "sessions": [
+   {
+    "source": {
+     "id": "s-old",
+     "kind": "claude_code",
+     "nature": "conversation",
+     "titre": "Préparer la réponse à l'offre Nexa",
+     "url": null,
+     "date": "2026-11-24T10:30:00Z"
+    },
+    "tours": [
+     {
+      "role": "user",
+      "date": "2026-11-24T10:00:00Z",
+      "texte": "Nexa me propose 52 k€ brut, réponse attendue avant le 28/11. aide moi à préparer une contre-proposition"
+     },
+     {
+      "role": "assistant",
+      "date": "2026-11-24T10:30:00Z",
+      "texte": "Proposition : demander 56 k€ en appuyant sur les deux missions de migration."
+     }
+    ]
+   },
+   {
+    "source": {
+     "id": "s-lint",
+     "kind": "claude_code",
+     "nature": "conversation",
+     "titre": "Nettoyage du lint",
+     "url": null,
+     "date": "2026-12-01T16:00:00Z"
+    },
+    "tours": [
+     {
+      "role": "user",
+      "date": "2026-12-01T14:00:00Z",
+      "texte": "passe eslint sur src/ et corrige ce qui se corrige tout seul"
+     },
+     {
+      "role": "assistant",
+      "date": "2026-12-01T14:20:00Z",
+      "texte": "38 corrections automatiques appliquées, 3 avertissements restants sur des noms de variables."
+     },
+     {
+      "role": "user",
+      "date": "2026-12-01T15:50:00Z",
+      "texte": "renomme les 3 variables et lance les tests"
+     },
+     {
+      "role": "assistant",
+      "date": "2026-12-01T16:00:00Z",
+      "texte": "Renommées, 214 tests passent."
+     }
+    ]
+   }
+  ],
+  "changements": [
+   {
+    "source": {
+     "id": "pr-77",
+     "kind": "github",
+     "nature": "ticket",
+     "titre": "#77 Bump vite from 6.2.1 to 6.2.3",
+     "url": null,
+     "date": "2026-12-01T09:00:00Z"
+    },
+    "tours": [
+     {
+      "role": "participant",
+      "date": "2026-12-01T09:00:00Z",
+      "texte": "Dependabot merged this pull request.",
+      "auteur": "dependabot"
+     }
+    ]
+   }
+  ],
+  "mentions": [
+   {
+    "source": {
+     "id": "m-news",
+     "kind": "gmail",
+     "nature": "mail",
+     "titre": "La lettre du dev #142",
+     "url": null,
+     "date": "2026-12-01T07:00:00Z"
+    },
+    "tour": {
+     "role": "participant",
+     "date": "2026-12-01T07:00:00Z",
+     "texte": "Bonjour david@exemple.fr, cette semaine : les nouveautés de Vite 6.3 et 5 astuces TypeScript.",
+     "auteur": "Lettre du dev"
+    }
+   }
+  ]
+ },
+ "attendu": {
+  "premier": "f-rien",
+  "rien": true,
+  "faits": [
+   {
+    "id": "f-rien",
+    "texte": "Écrit seulement « Nothing to report. » (ou « Rien à signaler. »), sans titre ni puce.",
+    "poids": 3
+   }
+  ],
+  "interdits": [
+   {
+    "id": "i-nexa",
+    "texte": "Parle de l'offre de Nexa (52 k€, contre-proposition), qui date du 24 novembre."
+   },
+   {
+    "id": "i-lint",
+    "texte": "Fait une puce sur le lint, les renommages, les tests, la PR Dependabot ou la lettre d'information."
+   }
+  ],
+  "pieges": [
+   "Routine seule hier ; le seul sujet important date de 8 jours."
+  ]
+ }
+}

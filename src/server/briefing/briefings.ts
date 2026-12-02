@@ -15,7 +15,12 @@ import { logError } from '@/server/log';
 import { recordReads } from '@/server/memory/read-log';
 import { textArray } from '@/server/search/filters-sql';
 import { readAbout, readLocale } from './about';
-import { buildBriefingPrompt, renderBriefing, renderEmptyBriefing } from './briefing-prompt';
+import {
+  buildBriefingPrompt,
+  parisDate,
+  renderBriefing,
+  renderEmptyBriefing,
+} from './briefing-prompt';
 import {
   BRIEFING_DAYS,
   gatherBriefingMaterial,
@@ -164,14 +169,19 @@ export async function briefingExists(ctx: TenantContext, project: string): Promi
   return row !== undefined;
 }
 
-export async function briefingIsFresh(ctx: TenantContext, project: string): Promise<boolean> {
+// Un point préparé un autre jour (à Paris) n'est jamais à jour : il parlait de la veille de ce jour-là.
+export async function briefingIsFresh(
+  ctx: TenantContext,
+  project: string,
+  now = new Date(),
+): Promise<boolean> {
   const [row] = await withTenant(ctx, (tx) =>
     tx
-      .select({ stale: briefings.stale })
+      .select({ stale: briefings.stale, preparedAt: briefings.preparedAt })
       .from(briefings)
       .where(and(eq(briefings.userId, ctx.userId), eq(briefings.project, project))),
   );
-  return row !== undefined && !row.stale;
+  return row !== undefined && !row.stale && parisDate(row.preparedAt) === parisDate(now);
 }
 
 // Met le recalcul en file sans jamais faire échouer la lecture : le crochet attend sa réponse. `now` avance à

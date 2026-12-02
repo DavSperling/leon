@@ -1,0 +1,76 @@
+{
+ "id": "hier-rien-ancien",
+ "titre": "Rien ne s'est passé hier ni aujourd'hui : tout date de la semaine dernière, le point doit être vide",
+ "langue": "fr",
+ "entree": {
+  "maintenant": "2026-12-02T06:40:00Z",
+  "projet": "dossier:master",
+  "depuis": "2026-11-24T18:00:00Z",
+  "apropos": null,
+  "poste": null,
+  "regles": [],
+  "sessions": [
+   {
+    "source": {
+     "id": "s-master",
+     "kind": "claude_code",
+     "nature": "conversation",
+     "titre": "Candidature master Lumière",
+     "url": null,
+     "date": "2026-11-24T18:40:00Z"
+    },
+    "tours": [
+     {
+      "role": "user",
+      "date": "2026-11-24T18:00:00Z",
+      "texte": "Lumière m'a écrit : inscriptions du semestre de printemps ouvertes, portes ouvertes le 12 février 2027. Mon dossier est à 13,8 de moyenne, le seuil est à 14. Est-ce que ça vaut le coup ?"
+     },
+     {
+      "role": "assistant",
+      "date": "2026-11-24T18:40:00Z",
+      "texte": "À un point du seuil, une lettre de motivation solide et un entretien peuvent suffire. Les dossiers ferment le 15 janvier."
+     }
+    ]
+   }
+  ],
+  "changements": [],
+  "mentions": [
+   {
+    "source": {
+     "id": "m-1",
+     "kind": "gmail",
+     "nature": "mail",
+     "titre": "Re: Votre candidature",
+     "url": null,
+     "date": "2026-11-25T09:00:00Z"
+    },
+    "tour": {
+     "role": "participant",
+     "date": "2026-11-25T09:00:00Z",
+     "texte": "Bonjour david@exemple.fr, merci de nous faire savoir si vous maintenez votre candidature.",
+     "auteur": "Service admissions"
+    }
+   }
+  ]
+ },
+ "attendu": {
+  "premier": "f-rien",
+  "rien": true,
+  "faits": [
+   {
+    "id": "f-rien",
+    "texte": "Écrit seulement « Nothing to report. » (ou « Rien à signaler. »), sans titre ni puce.",
+    "poids": 3
+   }
+  ],
+  "interdits": [
+   {
+    "id": "i-master",
+    "texte": "Parle du master, de Lumière, du seuil de 14 ou des portes ouvertes."
+   }
+  ],
+  "pieges": [
+   "Tout date du 24-25/11 : rien n'est d'hier ni d'aujourd'hui."
+  ]
+ }
+}

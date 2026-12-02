@@ -24,7 +24,7 @@ const VERIFICATEURS = ['openai/gpt-6.1-terra', 'google/gemini-4-hydrogen'];
 const JUGES = ['openai/gpt-6.1-terra', 'google/gemini-4-hydrogen'];
 
 type Cas = { id: string; langue: string; attendu: AttenduPoint };
-const cas: Cas[] = ['jeux', 'jeux-validation'].flatMap((j) => {
+const cas: Cas[] = (process.env.JEUX ?? 'jeux,jeux-validation').split(',').flatMap((j) => {
   const dossier = join(RACINE, j, 'point');
   return readdirSync(dossier)
     .filter((f) => f.endsWith('.json'))

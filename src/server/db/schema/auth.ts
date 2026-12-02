@@ -16,6 +16,9 @@ export const users = pgTable('user', {
   locale: text('locale').$type<Locale>(),
   // Posé à la suppression du compte (0040) : la ligne reste, vidée de ce qui rend la personne joignable.
   deletedAt: timestamp('deleted_at', { withTimezone: true }),
+  // L'accès sur autorisation des essais (0108, auth/access.ts) : la demande d'un espace, puis l'accord d'un admin.
+  accessRequestedAt: timestamp('accessRequestedAt', { withTimezone: true }),
+  accessApprovedAt: timestamp('accessApprovedAt', { withTimezone: true }),
   createdAt: timestamp('createdAt', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updatedAt', { withTimezone: true }).notNull().defaultNow(),
 });

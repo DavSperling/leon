@@ -54,7 +54,12 @@ const stats: AdminStats = {
 // Le tableau des admins de Leon : en français, chiffres au format fr-FR, rien sous le titre.
 describe('AdminDashboard', () => {
   const html = renderToStaticMarkup(
-    createElement(AdminDashboard, { stats, now: new Date('2026-11-12T08:00:00Z') }),
+    createElement(AdminDashboard, {
+      stats,
+      requests: [],
+      approve: async () => {},
+      now: new Date('2026-11-12T08:00:00Z'),
+    }),
   );
 
   it('garde les huit chiffres, les quatre séries et les listes, en français', () => {

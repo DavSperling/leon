@@ -2476,6 +2476,13 @@
       "connect": "Brancher un outil",
       "openChat": "Ouvrir le Chat",
       "sources": "Les sources que Leon lit"
+    },
+    "pending": {
+      "title": "Votre demande est bien reçue",
+      "lead": "Leon est en test privé : l’équipe ouvre les espaces un par un. Vous recevrez un e-mail à {email} dès que le vôtre pourra être créé.",
+      "emailSubject": "Votre accès à Leon est ouvert",
+      "emailIntro": "Bonne nouvelle : vous pouvez maintenant créer l’espace de votre entreprise sur Leon.",
+      "emailAction": "Créer mon espace"
     }
   },
   "computer": {

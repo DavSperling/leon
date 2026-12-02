@@ -298,7 +298,7 @@ describe('passages et vecteurs (0011)', () => {
     }
   });
 
-  it('leon_app lit, écrit et supprime passages et vecteurs sous tenant_acl, et ne fait que lire sous equipe_lit', async () => {
+  it('leon_app lit, écrit et supprime passages et vecteurs sous tenant_acl, et ne fait que lire sous equipe_lit et partage_lit', async () => {
     for (const table of ['passages', 'passage_vectors']) {
       for (const privilege of ['SELECT', 'INSERT', 'UPDATE', 'DELETE']) {
         const { rows } = await adminPool.query<{ granted: boolean }>(
@@ -313,11 +313,14 @@ describe('passages et vecteurs (0011)', () => {
         where schemaname = 'public' and tablename in ('passages', 'passage_vectors')
         order by tablename, policyname`,
     );
-    // equipe_lit (0057) : le privé des gens sous le lecteur, en lecture seulement.
+    // equipe_lit (0057) : le privé des gens sous le lecteur ; partage_lit (0108) : ce qu'on a ouvert au lecteur. En
+    // lecture seulement.
     expect(rows).toEqual([
       { tablename: 'passage_vectors', policyname: 'equipe_lit', cmd: 'SELECT' },
+      { tablename: 'passage_vectors', policyname: 'partage_lit', cmd: 'SELECT' },
       { tablename: 'passage_vectors', policyname: 'tenant_acl', cmd: 'ALL' },
       { tablename: 'passages', policyname: 'equipe_lit', cmd: 'SELECT' },
+      { tablename: 'passages', policyname: 'partage_lit', cmd: 'SELECT' },
       { tablename: 'passages', policyname: 'tenant_acl', cmd: 'ALL' },
     ]);
   });

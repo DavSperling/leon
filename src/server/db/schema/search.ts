@@ -43,6 +43,8 @@ export const passages = pgTable('passages', {
   ts: timestamp('ts', { withTimezone: true }).notNull(),
   authorName: text('author_name'),
   authorEmail: text('author_email'),
+  // Celle de sa source (0108), posée par la base.
+  clePartage: uuid('cle_partage'),
   acl: acl(),
   createdAt: createdAt(),
 });

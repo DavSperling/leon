@@ -80,8 +80,10 @@ describe('références vers une autre organisation', () => {
     );
   });
 
+  // Depuis 0108, la règle source_accessible (un tour s'écrit dans une source que l'écrivain voit par son accès) le
+  // refuse avant la clé étrangère ; la forme de la clé composée reste vérifiée par COMPOSITE_KEYS.
   it("refuse un tour rattaché à une source de l'autre organisation", async () => {
-    await expect(insertTurn(foreign.sourceId)).rejects.toMatchObject(FOREIGN_KEY_VIOLATION);
+    await expect(insertTurn(foreign.sourceId)).rejects.toMatchObject({ cause: { code: '42501' } });
   });
 });
 

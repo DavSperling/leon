@@ -36,6 +36,8 @@ export const sources = pgTable('sources', {
   connectionId: uuid('connection_id'),
   metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
   lastTurnAt: timestamp('last_turn_at', { withTimezone: true }),
+  // La clé de partage de sa famille (0108), posée par la base : clé étrangère composée (tenant_id, cle_partage) en SQL.
+  clePartage: uuid('cle_partage'),
   createdAt: createdAt(),
 });
 
@@ -62,6 +64,8 @@ export const turns = pgTable('turns', {
   automated: boolean('automated'),
   // Tour `user` injecté (true), tapé par la personne (false), ou inconnu (null : capté avant la marque, T43).
   injecte: boolean('injecte'),
+  // Celle de sa source (0108), posée par la base.
+  clePartage: uuid('cle_partage'),
   acl: acl(),
   createdAt: createdAt(),
 });
@@ -106,6 +110,8 @@ export const readLog = pgTable('read_log', {
   // Passage lu, s'il y en a un. Sans clé étrangère : la table des passages n'arrive qu'en 0011.
   passageId: uuid('passage_id'),
   acl: acl(),
+  // Une lecture faite par un partage (0108) : d'accès [lecteur, auteur], gardé tel quel, hors des états du lecteur.
+  parPartage: boolean('par_partage').notNull().default(false),
   at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -139,6 +145,9 @@ export const versionsMemoire = pgTable('versions_memoire', {
   restaureDe: uuid('restaure_de'),
   creeLe: timestamp('cree_le', { withTimezone: true }).notNull().defaultNow(),
   acl: acl(),
+  // Celle de son fil ou de sa note si chacune de ses entrées est lisible de l'équipe ou la porte (0108), posée par la
+  // base.
+  clePartage: uuid('cle_partage'),
 });
 
 // Les leçons (0066-lecons.sql, C13 du plan de la mémoire à disposition, T55) : privées à leur auteur (acl =

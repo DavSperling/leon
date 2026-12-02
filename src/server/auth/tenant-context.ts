@@ -11,6 +11,8 @@ export type TenantContext = {
   // Lire aussi le privé des gens sous la personne (0057) : seulement pour la recherche, l'aperçu et « Mon équipe »,
   // qui n'écrivent rien.
   readonly equipe?: boolean;
+  // Lire aussi ce qu'on a ouvert à la personne (0108) : seulement pour une lecture faite pour elle.
+  readonly partages?: boolean;
 };
 
 const UuidSchema = z.uuid();

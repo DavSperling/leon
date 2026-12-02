@@ -11,6 +11,7 @@ const TenantContextSchema = z.object({
   userId: z.uuid(),
   principals: z.array(z.uuid()).min(1),
   equipe: z.boolean().optional(),
+  partages: z.boolean().optional(),
 });
 
 // Ouvre une transaction, pose app.tenant, app.user (app_user(), 0055) et app.principals (set_config(…, true) =
@@ -25,6 +26,10 @@ export async function withTenant<T>(ctx: TenantContext, fn: (tx: Tx) => Promise<
     // app.tenant et app.user, posés juste avant.
     if (valid.equipe)
       await tx.execute(sql`select set_config('app.vus', equipe_visible()::text, true)`);
+    // En plus, pour une lecture faite pour une personne : les clés qu'on lui a ouvertes (0108). Jamais pour un travail
+    // de fond : rien d'ouvert ne se range alors chez elle. Lue après app.tenant et app.principals.
+    if (valid.partages)
+      await tx.execute(sql`select set_config('app.partages', partages_ouverts()::text, true)`);
     return fn(tx);
   });
 }

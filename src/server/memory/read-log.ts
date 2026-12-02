@@ -45,17 +45,16 @@ export async function recordReads(
     ...new Set(reads.flatMap((read) => ('leconId' in read ? [] : [read.sourceId]))),
   ];
   const leconIds = [...new Set(reads.flatMap((read) => ('leconId' in read ? [read.leconId] : [])))];
-  // Une ligne lue par un partage (0108), que le lecteur ne voit pas par son accès : la lecture se note au lecteur et à
-  // l'auteur, marquée : tenant_acl laisse écrire la première, l'onglet Partage de l'auteur la relit, et elle n'entre
-  // jamais dans les états des fils du lecteur (sources_lues_pendant).
-  const parPartage = sql<boolean>`(${sources.clePartage} = any(app_partages()) and not (${sources.acl} && app_principals()))`;
-  const acl = sql<string[]>`case when ${parPartage}
-    then array[${ctx.userId}::uuid, ${sources.ownerUserId}] else ${sources.acl} end`;
+  // Une ligne lue par un partage (0108), que le lecteur ne voit pas par son accès : la base (poser_acces_lecture) note la
+  // lecture au lecteur et à l'auteur, marquée : l'onglet Partage de l'auteur la relit, et elle n'entre jamais dans les
+  // états des fils du lecteur (sources_lues_pendant). Le même calcul ici, pour `ouvertesSeules` seulement.
+  const parPartage = sql<boolean>`coalesce(${sources.clePartage} = any(app_partages())
+    and not (${sources.acl} && app_principals()), false)`;
   return withTenant(ctx, async (tx) => {
     const visible = [
       ...(sourceIds.length > 0
         ? await tx
-            .select({ id: sources.id, acl, parPartage })
+            .select({ id: sources.id, acl: sources.acl, parPartage })
             .from(sources)
             .where(inArray(sources.id, sourceIds))
         : []),
@@ -88,7 +87,6 @@ export async function recordReads(
                 ? { leconId: read.leconId }
                 : { sourceId: read.sourceId, passageId: read.passageId ?? null }),
               acl: row.acl,
-              parPartage: row.parPartage,
             },
           ]
         : [];

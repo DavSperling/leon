@@ -342,7 +342,8 @@ describe('lectures par partage', () => {
   });
 
   it('une lecture se note au nom du lecteur seulement', async () => {
-    const { tenantId, amos, david, sourceId } = await partage();
+    // Une source qu'il voit par l'équipe : seul lecteur_insere peut refuser.
+    const { tenantId, amos, david, equipe } = await partage();
 
     await expect(
       withTenant(david, (tx) =>
@@ -351,11 +352,56 @@ describe('lectures par partage', () => {
           userId: amos.userId,
           client: 'cli',
           tool: 'fetch',
-          sourceId,
+          sourceId: equipe,
           acl: [tenantId],
         }),
       ),
     ).rejects.toMatchObject({ cause: { code: '42501' } });
+  });
+
+  // La base pose l'accès et le drapeau d'une lecture de source (0108, poser_acces_lecture), quoi qu'écrive l'app.
+  const noter = (ctx: TenantContext, sourceId: string, acl: string[], parPartage: boolean) =>
+    withTenant(ctx, (tx) =>
+      tx.insert(readLog).values({
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        client: 'cli',
+        tool: 'fetch',
+        sourceId,
+        acl,
+        parPartage,
+      }),
+    );
+
+  it('la base pose l’accès d’une lecture par partage : [lecteur] écrit par l’app devient [lecteur, auteur]', async () => {
+    const { amos, david, sourceId } = await partage();
+
+    await noter(lecteur(david), sourceId, [david.userId], false);
+
+    expect(await lecturesDe(david)).toEqual([
+      { sourceId, acl: [david.userId, amos.userId], parPartage: true },
+    ]);
+    expect(await lecturesChezMoi(amos, [david.userId])).toHaveLength(1);
+  });
+
+  it('une ligne d’équipe marquée par partage par l’app est ramenée à son accès', async () => {
+    const { tenantId, amos, david, equipe } = await partage();
+
+    await noter(lecteur(david), equipe, [david.userId, amos.userId], true);
+
+    expect(await lecturesDe(david)).toEqual([
+      { sourceId: equipe, acl: [tenantId], parPartage: false },
+    ]);
+  });
+
+  it('une lecture d’une source que le lecteur ne voit pas est refusée : pas de fausse lecture chez l’auteur', async () => {
+    const { amos, david } = await partage();
+    const fermee = (await seedRun(amos, { kind: 'chatgpt', status: 'done' })).sourceId;
+
+    await expect(
+      noter(lecteur(david), fermee, [david.userId, amos.userId], true),
+    ).rejects.toMatchObject({ cause: { code: '42501' } });
+    expect(await lecturesChezMoi(amos, [david.userId])).toEqual([]);
   });
 
   it('une lecture par partage n’entre jamais dans l’état d’un fil du lecteur', async () => {

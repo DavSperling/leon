@@ -70,8 +70,10 @@ describe('références vers une autre organisation', () => {
     await expect(insertTurn(own.sourceId)).resolves.toBeDefined();
   });
 
+  // Depuis 0108, poser_acces_lecture (une lecture ne se note que d'une source que le lecteur voit) le refuse avant la clé
+  // étrangère ; la forme de la clé composée reste vérifiée par COMPOSITE_KEYS.
   it("refuse une lecture journalisée sur une source de l'autre organisation", async () => {
-    await expect(insertRead(foreign.sourceId)).rejects.toMatchObject(FOREIGN_KEY_VIOLATION);
+    await expect(insertRead(foreign.sourceId)).rejects.toMatchObject({ cause: { code: '42501' } });
   });
 
   it("refuse un run d'indexation sur une source de l'autre organisation", async () => {

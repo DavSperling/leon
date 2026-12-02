@@ -115,9 +115,9 @@ create index versions_memoire_cle_partage_idx on versions_memoire (tenant_id, cl
 -- Les versions qui citent une source, recalculées quand sa clé ou son accès change (suivre_cle_source).
 create index versions_memoire_entrees_idx on versions_memoire using gin (entrees);
 
--- Une lecture faite par un partage : notée au lecteur et à l'auteur ([lecteur, auteur], read-log.ts), jamais dans les
--- états des fils du lecteur (sources_lues_pendant), et gardée telle quelle par les fonctions qui recopient l'accès
--- d'une source sur son journal (0048, 0055).
+-- Une lecture faite par un partage : notée au lecteur et à l'auteur ([lecteur, auteur], poser_acces_lecture), jamais
+-- dans les états des fils du lecteur (sources_lues_pendant), et gardée telle quelle par les fonctions qui recopient
+-- l'accès d'une source sur son journal (0048, 0055).
 alter table read_log add column par_partage boolean not null default false;
 create function garder_acl_lecture() returns trigger language plpgsql as $$
 begin
@@ -130,6 +130,32 @@ create trigger lecture_par_partage before update of acl on read_log for each row
 -- Une lecture se note au nom du lecteur, jamais d'un autre.
 create policy lecteur_insere on read_log as restrictive for insert to leon_app
   with check (user_id = app_user());
+-- L'accès et le drapeau d'une lecture de source se posent ici, jamais par l'app : la source lue sous la RLS du lecteur
+-- (sans security definer) et ses partages de la même transaction. Par un partage (la clé, pas l'accès) : [lecteur,
+-- auteur], marquée ; sinon l'accès de la source. Une source qu'il ne voit pas ne se note pas : ni fausse lecture dans
+-- l'onglet de l'auteur, ni lecture d'une ligne ouverte qui échapperait à l'auteur et entrerait dans les états du
+-- lecteur. Le propriétaire (fixtures) écrit tel quel.
+create function poser_acces_lecture() returns trigger language plpgsql set search_path = public, pg_temp as $$
+declare
+  v_acl uuid[];
+  v_cle uuid;
+  v_auteur uuid;
+begin
+  if current_user <> 'leon_app' then
+    return new;
+  end if;
+  select s.acl, s.cle_partage, s.owner_user_id into v_acl, v_cle, v_auteur
+    from sources s where s.tenant_id = new.tenant_id and s.id = new.source_id;
+  if not found then
+    raise exception 'lecture d''une source illisible' using errcode = 'insufficient_privilege';
+  end if;
+  new.par_partage := coalesce(v_cle = any(app_partages()) and not (v_acl && app_principals()), false);
+  new.acl := case when new.par_partage then array[new.user_id, v_auteur] else v_acl end;
+  return new;
+end
+$$;
+create trigger lecture_acces before insert on read_log for each row
+  when (new.source_id is not null) execute function poser_acces_lecture();
 
 -- sources_lues_pendant (0066), à l'identique, sauf les lectures par partage : l'état d'un fil du destinataire ne cite
 -- jamais un fil de l'auteur, et reste lisible de son worker et de son manager.

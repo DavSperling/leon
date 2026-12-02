@@ -226,70 +226,122 @@ export function ambient(env: Env) {
     });
   }
 
-  /* ---------- 5. Les développeurs : l'arrivée, puis le terminal s'imprime ligne à ligne (40 ms) et les trois logos sortent ---------- */
-  const dev = $('[data-home="developers"]');
-  if (dev) {
-    const side = $('div[data-rv]', dev);
-    const term = $('[data-term]', dev);
-    const parts = [
-      ...(side ? Array.from(side.children) : []).flatMap((el) =>
-        el.matches('ul') ? Array.from(el.children) : [el],
-      ),
-    ];
-    const figure = term ? Array.from(term.children) : [];
-    const lines = term ? $$('.s-term__body > p', term) : [];
-    // la feuille des originaux : elle sort du terminal quand il a fini d'imprimer, et se pose sur son coin
-    const docs = term && $('[data-term-docs]', term);
-    rise(env, side ?? term, [...parts, ...figure], {
-      prepare: () => gsap.set(docs ? [...lines, docs] : lines, { opacity: 0 }),
-      after: (delay) => {
-        const tl = gsap.timeline({ delay: delay + STEP * (parts.length + 1) + 0.3 });
-        lines.forEach((line, i) => {
-          tl.set(line, { opacity: 1, clearProps: 'opacity' }, i * 0.04);
-        });
-        $$('.s-logo', term ?? dev).forEach((logo, i) => {
-          const pop = flagPop(logo);
-          if (pop) tl.add(pop, lines.length * 0.04 + 0.1 + i * 0.12);
-        });
-        if (docs)
-          tl.fromTo(
-            docs,
-            { opacity: 0, x: 56, y: -40, rotate: 7 },
-            {
-              opacity: 1,
-              x: 0,
-              y: 0,
-              rotate: 1.4,
-              duration: dur.slow,
-              ease: ease.out,
-              clearProps: 'transform,opacity',
+  /* ---------- 4 bis. Le graphe : toutes les 900 ms un outil donne une feuille, qui suit son trait jusqu'à la pile de
+     Leon ; à la troisième, une action part : un trait d'encre court de Leon à sa feuille, qui se soulève. Hors de
+     l'écran, tout attend. Les traits sont posés par React (home/flow-wires.tsx) : on les relit à chaque battement. ---------- */
+  const flow = $('[data-flow]');
+  if (flow) {
+    const leon = $('[data-flow-leon] > .s-sheet', flow);
+    const sources = $$('[data-flow-src]', flow);
+    const acts = $$('[data-flow-act]', flow);
+    // un ordre qui a l'air du hasard, et qui passe par tous les outils
+    const ORDER = [0, 5, 3, 8, 1, 6, 4, 9, 2, 7];
+    let beat = 0;
+    let away = true;
+    let timer: gsap.core.Tween | null = null;
+    const emit = () => {
+      timer = null;
+      if (away) return;
+      const i = (ORDER[beat % ORDER.length] ?? 0) % Math.max(sources.length, 1);
+      const source = sources[i];
+      const path = $$<SVGPathElement>('[data-flow-wire="in"] .s-flow__line', flow)[i];
+      if (source && path) {
+        const doc = document.createElement('span');
+        doc.className = `s-flow__doc c${(beat % 4) + 1}`;
+        doc.setAttribute('aria-hidden', 'true');
+        flow.append(doc);
+        gsap.to(source, { scale: 1.12, duration: 0.16, ease: ease.out, yoyo: true, repeat: 1 });
+        gsap.fromTo(
+          doc,
+          { opacity: 0 },
+          {
+            opacity: 1,
+            duration: 1.15,
+            ease: 'power1.inOut',
+            motionPath: { path, align: path, alignOrigin: [0.5, 0.5] },
+            onComplete: () => {
+              doc.remove();
+              gsap.to(leon, { scale: 1.05, duration: 0.14, ease: ease.out, yoyo: true, repeat: 1 });
             },
-            lines.length * 0.04 + 0.46,
+          },
+        );
+      }
+      if (beat % 3 === 2) {
+        const k = Math.floor(beat / 3) % Math.max(acts.length, 1);
+        const pulse = $$('[data-flow-wire="out"] .s-flow__pulse', flow)[k];
+        const act = acts[k];
+        if (pulse)
+          gsap.fromTo(
+            pulse,
+            { strokeDashoffset: 0.2, opacity: 1 },
+            {
+              strokeDashoffset: -1,
+              duration: 0.8,
+              delay: 1.2,
+              ease: 'power1.inOut',
+              clearProps: 'all',
+            },
           );
-      },
+        if (act)
+          gsap.to(act, {
+            y: -5,
+            duration: 0.24,
+            delay: 1.9,
+            ease: ease.out,
+            yoyo: true,
+            repeat: 1,
+          });
+      }
+      beat++;
+      timer = gsap.delayedCall(0.9, emit);
+    };
+    rise(env, flow, [flow], { start: 'top 80%' });
+    const io = new IntersectionObserver((entries) => {
+      away = !entries[entries.length - 1]?.isIntersecting;
+      if (!away && !timer) timer = gsap.delayedCall(0.5, emit);
+    });
+    io.observe(flow);
+    env.undo(() => {
+      io.disconnect();
+      timer?.kill();
+      for (const doc of $$('.s-flow__doc', flow)) doc.remove();
+      gsap.killTweensOf([leon, ...sources, ...acts]);
+      gsap.set([leon, ...sources, ...acts], { clearProps: 'transform' });
     });
   }
 
-  /* ---------- 6. La sécurité : le titre, les listes, puis les trois coches et les trois demi-anneaux se tracent ---------- */
-  const sec = $('[data-home="security"]');
-  if (sec) {
-    const head = $('div[data-rv="1"]', sec);
-    const lists = $('[data-checks]', sec);
-    const marks = lists ? $$('.s-check path', lists) : [];
-    rise(env, head, [head], { start: 'top 88%' });
-    rise(env, lists, [lists], {
-      start: 'top 88%',
+  /* ---------- 5. L'assistant, sur l'encre : le titre (son trait se trace), puis la feuille au crayon et la feuille posée ---------- */
+  const ai = $('[data-home="assistant"]');
+  if (ai) {
+    const head = $('[data-rv="1"]', ai);
+    const duo = $('[data-rv="2"]', ai);
+    const markEl = head && $('.s-mark', head);
+    rise(env, head, [head], {
+      prepare: () => hideMark(markEl),
+      after: (delay) => drawMark(markEl, delay + 0.3),
+    });
+    rise(env, duo, duo ? [...$$('.s-duo > div', duo), $('figcaption', duo)] : [], {
+      start: 'top 80%',
       delay: STEP,
-      prepare: () => gsap.set(marks, { strokeDashoffset: 1 }),
-      after: (delay) => {
-        const tl = gsap.timeline({
-          delay: delay + 0.22,
-          onComplete: () => void gsap.set(marks, { clearProps: 'strokeDashoffset' }),
-        });
-        marks.forEach((path, i) => {
-          tl.to(path, { strokeDashoffset: 0, duration: dur.base, ease: ease.inOut }, i * STEP);
-        });
-      },
+    });
+  }
+
+  /* ---------- 6. La phrase : elle arrive, puis les trois traits se tracent de la gauche, l'un après l'autre ---------- */
+  const say = $('[data-home="statement"]');
+  if (say) {
+    const strokes = $$('.s-say__strokes > i', say);
+    rise(env, say, [$('.s-say__line', say), $('.s-say__foot', say)], {
+      start: 'top 68%',
+      prepare: () => gsap.set(strokes, { scaleX: 0 }),
+      after: (delay) =>
+        gsap.to(strokes, {
+          scaleX: 1,
+          duration: dur.slow,
+          ease: ease.out,
+          stagger: 0.12,
+          delay: delay + 0.25,
+          clearProps: 'transform',
+        }),
     });
   }
 

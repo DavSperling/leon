@@ -1568,24 +1568,11 @@
       "more": "Tout le cas d’usage"
     },
     "home": {
-      "title": "Leon sait tout ce que vous voulez savoir ",
-      "titleAccent": "et même plus.",
-      "lead": "Leon lit les outils de votre équipe et répond en français courant. Chaque phrase renvoie à l’original. Quand rien ne permet de répondre, il le dit.",
-      "betaNote": "Bêta ouverte · aucune facturation à ce jour",
+      "title": "La mémoire de votre entreprise, ",
+      "titleAccent": "et de votre IA.",
+      "lead": "Leon lit les outils de votre équipe et garde chaque mot. Il répond avec la source, prépare vos réponses et fait le point chaque matin.",
+      "betaNote": "Bêta privée · aucune facturation à ce jour",
       "seeConnectors": "Voir les {count} connecteurs",
-      "assistantTitle": "Votre assistant d’IA connaît enfin le contexte de l’équipe.",
-      "assistantLead": "Le serveur MCP de Leon donne à votre assistant huit outils : chercher, lire une source, lister vos fils de travail sur un dépôt, en lire un, lire ses états passés, lire vos leçons acceptées, préparer le point du matin, garder une note. Collez son adresse dans votre assistant et autorisez-le dans Leon : révocable à tout moment, il voit ce que vous voyez, rien de plus.",
-      "assistantPoints": {
-        "briefing": "Le point du matin vous attend au démarrage de votre assistant de code.",
-        "sessions": "Chaque session de code est gardée à sa fin, texte seul.",
-        "log": "Ce que lit chaque assistant est noté dans un journal."
-      },
-      "assistantLink": "Discussions, point du matin et MCP",
-      "terminal": "assistant de code · serveur MCP de Leon",
-      "terminalSearch": "« reprise des données ACME »",
-      "terminalRemember": "« reprise reportée au 2 déc. »",
-      "terminalSaved": "note gardée, lue comme vos sessions",
-      "securityLink": "Tout sur la sécurité",
       "ctaText": "Créez l’espace de votre équipe, branchez un premier outil, posez une première question.",
       "ctaMark": "reste dit.",
       "rulesLabel": "Trois règles",
@@ -1596,29 +1583,69 @@
       },
       "rule1Title": "Chaque mot surligné vient de sa source.",
       "rule1Mark": "vient de sa source.",
-      "rule1Lead": "Un mot rose, un numéro rose, un original rose. Choisissez un numéro et lisez la source d’où il vient.",
+      "rule1Lead": "Choisissez un numéro et lisez la source d’où il vient.",
       "rule2Title": "Quand rien n’est écrit, Leon le dit.",
       "rule2Mark": "Leon le dit.",
-      "rule2Lead": "Sans source, pas d’affirmation. Demandez une chose que personne n’a écrite : la réponse est « je ne sais pas », avec ce qui s’en approche le plus.",
+      "rule2Lead": "Sans source, pas d’affirmation : la réponse est « je ne sais pas », avec ce qui s’en approche le plus.",
       "noSource": "sans source",
       "rule3Title": "Leon voit ce que vous voyez. Rien de plus.",
       "rule3Mark": "Rien de plus.",
-      "rule3Lead": "Chaque réponse n’est faite que de ce que la personne qui demande peut ouvrir. Vos mails, votre Slack, votre Drive et vos conversations d’IA peuvent être lus par vous et, sur le site de Leon, par vos managers en remontant. Une conversation Teams l’est de la même façon par chacun de ceux qui y participent, comme dans Teams.",
+      "rule3Lead": "Chaque réponse n’est faite que de ce que la personne qui demande peut ouvrir.",
       "rightsGroup": "Qui pose la question",
       "askedBy": "Demandé par {name}",
       "connTitle": "{count} connecteurs. Rien à migrer.",
       "connMark": "Rien à migrer.",
-      "connLead": "Branchez un outil en un clic ou avec une clé d’API. Leon relève ce qui change toutes les 15 minutes et garde chaque élément mot pour mot. Votre équipe continue de travailler là où elle travaille déjà.",
-      "connExtension": "Une extension de navigateur apporte vos conversations avec vos assistants d’IA, qui peuvent être lues par vous et, sur le site de Leon, par vos managers en remontant.",
-      "briefTitle": "Un point chaque matin.",
-      "briefMark": "chaque matin.",
-      "briefLead": "Ce que vous avez fait, ce qui a bougé, ce qui reste ouvert. 250 mots au plus, chaque ligne avec sa source.",
-      "briefSmall": "Votre propre assistant d’IA peut aussi interroger Leon, avec vos droits.",
-      "readDocs": "Lire la documentation",
-      "terminalSources": "3 sources",
+      "connLead": "Branchez un outil en un clic ou avec une clé d’API. Votre équipe continue de travailler là où elle travaille déjà.",
       "secTitle": "Ce qui est en place, et ce qui est en cours.",
-      "inPlace": "En place",
-      "inProgress": "En cours"
+      "heroAssistant": "Le voir avec votre assistant d’IA",
+      "aiTitle": "Votre assistant d’IA ne vous redemande plus le contexte.",
+      "aiMark": "le contexte.",
+      "aiLead": "Seul, il ne sait rien de vos clients ni de la réunion du mois dernier. Branché à Leon, il cherche lui-même, avec vos droits, et cite ce qu’il a utilisé.",
+      "aiLink": "Comment le brancher",
+      "aiAlone": "Votre assistant, seul",
+      "aiWith": "Votre assistant, avec Leon",
+      "aiAloneAnswer": "Je ne vois ni vos réunions ni vos devis. Collez ici les notes du point ACME et le devis signé, et je les parcourrai.",
+      "draftSheet": {
+        "label": "Brouillon de réponse",
+        "to": "À Marc Dubois, ACME",
+        "body": "Bonjour Marc, je vous confirme la V2 pour le <a>15 novembre</a>, comme convenu à notre point du 3 octobre. La <b>reprise des données</b> fait l’objet d’un devis à part : je vous l’envoie cette semaine.",
+        "from": "Écrit à partir de",
+        "send": "Envoyer",
+        "waiting": "En attente de votre clic"
+      },
+      "actTitle": "Leon lit vos outils. Puis il agit.",
+      "actMark": "Puis il agit.",
+      "actLead": "Un point chaque matin, et un brouillon pour chaque mail qui vous attend. Rien ne part sans votre clic.",
+      "actBriefing": "Chaque matin",
+      "actDraft": "Pour chaque mail qui attend",
+      "sayLead": "Quand rien n’est écrit, Leon le dit.",
+      "flow": {
+        "reads": "Ce que Leon lit",
+        "does": "Ce que Leon en fait",
+        "more": "{count} connecteurs en tout",
+        "acts": {
+          "answer": {
+            "name": "Une réponse citée",
+            "text": "« La V2 est promise pour le 15 nov. »",
+            "state": "2 sources"
+          },
+          "draft": {
+            "name": "Un brouillon de réponse",
+            "text": "À Marc Dubois, écrit à votre façon",
+            "state": "Envoyer"
+          },
+          "followUp": {
+            "name": "Une relance",
+            "text": "Le devis, sans réponse depuis cinq jours",
+            "state": "Relancer ?"
+          },
+          "briefing": {
+            "name": "Le point du matin",
+            "text": "Ce qui a bougé depuis hier",
+            "state": "Chaque matin"
+          }
+        }
+      }
     },
     "product": {
       "heroTitle": "Tout ce qui se dit, gardé tel quel, retrouvé avec sa source.",
@@ -1774,7 +1801,7 @@
       "plannedLead": "Nous le disons pour que vous ne le découvriez pas après coup.",
       "ctaTitle": "Branchez un premier outil.",
       "ctaText": "Une clé ou un bouton, une période à lire, et la première relève commence.",
-      "note": "Bêta ouverte · aucune facturation à ce jour",
+      "note": "Bêta privée · aucune facturation à ce jour",
       "aiAccent": "assistants d’IA.",
       "ctaAccent": "premier outil."
     },
@@ -1836,7 +1863,7 @@
       "faqLead": "Une autre question ? Créez un espace : le pilote est gratuit, et on y voit vite ce que Leon garde.",
       "ctaTitle": "Commencez par le pilote.",
       "ctaText": "Gratuit, sur une équipe, avec les {count} connecteurs.",
-      "note": "Bêta ouverte · aucune facturation à ce jour",
+      "note": "Bêta privée · aucune facturation à ce jour",
       "rowPrice": "Prix",
       "rowFor": "Pour qui",
       "rowBilling": "Facturation",

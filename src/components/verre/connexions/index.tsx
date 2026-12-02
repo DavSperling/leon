@@ -1,34 +1,39 @@
 'use client';
 
+import { motion } from 'motion/react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CaptureKind, ProviderId } from '@/capture/turn';
-import { Notice, PageHeader, Section, Thing, ThingGrid, ToolLogo } from '@/components/verre';
+import { Notice, ToolLogo } from '@/components/verre';
 import type { OAuthNotice } from '@/lib/connection-form';
-import { isInstant, nb } from '@/lib/verre';
+import { cn, isInstant, nb } from '@/lib/verre';
 import type { CatalogItem } from '@/server/connectors/catalog';
 import type { ConnectionView } from '@/server/connectors/connections';
 import type { ChannelHealth } from '@/server/memory/stale';
 import type { GroupOption } from '../documents/partage';
+import { rise } from './bits';
 import { Catalogue } from './catalogue';
-import './connexions.css';
-import { CAPTURE_SETTINGS } from './model';
+import { Hub } from './hub';
+import { CAPTURE_SETTINGS, connectedTools, toolState } from './model';
 import { ReturnNotice } from './return-notice';
 import { ToolDialog } from './tool-dialog';
 
 /*
- * Écran Connexions (/connections) : le titre, les outils branchés en cartes, ce qu'on peut ajouter en tuiles (les
- * conseillés en tête), puis les captures, en dernier. Un outil s'ouvre dans son panneau : au clic, par `?outil=<id>` (la barre de commande,
+ * Écran Connexions (/connections), dessin de la maquette du 02/12 : en tête le titre et les outils branchés qui coulent
+ * vers Leon (hub.tsx), les outils branchés en cartes, ce qu'on peut ajouter en tuiles (les conseillés en tête), puis les
+ * captures, en dernier. Un outil s'ouvre dans son panneau : au clic, par `?outil=<id>` (la barre de commande,
  * l'alerte de la barre latérale), ou au retour de l'éditeur (`?branche=` : « branché » ; `?erreur=…&outil=` : le refus
  * dans le panneau). L'adresse est ensuite remise à /connections : un rechargement ne rejoue rien. Un retour qui ne
- * nomme aucun outil reste sous le titre. Le schéma et le jeu (carte.tsx, jeu.tsx) ne sont plus montrés ici, et l'en-tête
- * ne porte aucun dessin (retiré à la demande de David, le 13/11/2026).
+ * nomme aucun outil reste sous le titre.
  */
 
 const DAY = 86_400_000;
 
 export type ConnexionsProps = {
   catalog: CatalogItem[];
+  /** Le nom de l'organisation : « Leon lit 4 outils pour … ». */
+  organization: string;
   /** Les outils du service de la personne (vide si on ne le connaît pas), dans l'ordre conseillé. */
   recommended: ProviderId[];
   connections: ConnectionView[];
@@ -53,6 +58,7 @@ export type ConnexionsProps = {
 
 export function Connexions({
   catalog,
+  organization,
   recommended,
   connections,
   viewerId,
@@ -120,12 +126,16 @@ export function Connexions({
     connections.map((c) => c.provider).filter((id) => !atFirst.current.has(id)),
   );
   if (justConnected && known) fresh.add(known);
+  const hub = connectedTools(catalog, connections).map((item) => ({
+    item,
+    state: toolState(connections.filter((c) => c.provider === item.id)),
+  }));
   return (
     <>
-      <PageHeader title={t('title')} />
-      <ReturnNotice notice={banner} consentUrl={null} />
+      <Hub tools={hub} organization={organization} />
+      <ReturnNotice notice={banner} consentUrl={null} className="mt-6 mb-0" />
       {!canConnect && (
-        <Notice tone="warning" className="mb-8">
+        <Notice tone="warning" className="mt-6">
           {nb(t('serverSetup'))} <code>openssl rand -base64 32</code>
           {t('serverSetupEnd')}
         </Notice>
@@ -142,29 +152,41 @@ export function Connexions({
         onOpen={onOpen}
       />
       {captures.length > 0 && (
-        <Section id="captures" title={t('captures')} count={captures.length} tone={4}>
-          <ThingGrid>
+        <section aria-labelledby="captures">
+          <motion.h2 {...rise(6)} id="captures" className="mt-12 text-[17px] font-semibold">
+            {t('captures')}
+          </motion.h2>
+          <ul className="mt-4 grid grid-cols-4 gap-3 max-lg:grid-cols-3 max-md:grid-cols-2">
             {captures.map((c) => {
               const late = stale.includes(c.kind) && c.lastCaptureAt;
               return (
-                <Thing
-                  key={c.kind}
-                  href={CAPTURE_SETTINGS[c.kind]}
-                  picture={<ToolLogo kind={c.kind} size={28} />}
-                  name={c.kindLabel}
-                  caption={
-                    late
-                      ? t('captureSince', {
+                <li key={c.kind}>
+                  <Link
+                    href={CAPTURE_SETTINGS[c.kind]}
+                    className={cn(
+                      'flex h-[118px] flex-col rounded-2xl border bg-sheet p-4 transition-shadow hover:shadow-[0_14px_30px_-20px_rgba(15,15,13,0.35)]',
+                      late ? 'border-destructive-line' : 'border-line',
+                    )}
+                  >
+                    <span className="flex size-10 items-center justify-center rounded-xl border border-line bg-white">
+                      <ToolLogo kind={c.kind} size={22} />
+                    </span>
+                    <span className="mt-auto block truncate text-[15px] font-semibold">
+                      {c.kindLabel}
+                    </span>
+                    {late && (
+                      <span className="block truncate text-[12px] font-medium text-destructive">
+                        {t('captureSince', {
                           days: Math.floor((now.getTime() - late.getTime()) / DAY),
-                        })
-                      : undefined
-                  }
-                  error={Boolean(late)}
-                />
+                        })}
+                      </span>
+                    )}
+                  </Link>
+                </li>
               );
             })}
-          </ThingGrid>
-        </Section>
+          </ul>
+        </section>
       )}
       <ToolDialog
         entry={catalog.find((p) => p.id === shownId) ?? null}

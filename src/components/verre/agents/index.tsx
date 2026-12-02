@@ -1,41 +1,29 @@
 'use client';
 
+import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { type CSSProperties, useEffect, useState, useTransition } from 'react';
+import { useEffect, useState } from 'react';
 import { answerAgentAction } from '@/app/(app)/settings/actions';
-import {
-  Badge,
-  Button,
-  DoneMark,
-  Fact,
-  Facts,
-  Notice,
-  PageHeader,
-  PanelNote,
-  Section,
-  SidePanel,
-  StatusRow,
-  Switch,
-  toast,
-} from '@/components/verre';
+import { Notice, SidePanel, Switch, toast } from '@/components/verre';
+import { EASE, rise, Spinner } from '@/components/verre/connexions/bits';
+import { TextEffect, TextShimmer } from '@/components/verre/motion';
 import { cn } from '@/lib/verre/cn';
 import type { AgentId, Missing } from '@/server/portrait/agents';
 import type { AgentState } from '@/server/portrait/propositions';
 import type { AgentsScreen, FicheEtat } from '@/server/portrait/screen';
-import { AgentFace, followPointer } from './face';
-import { AgentSheet, TONE } from './sheet';
+import { AgentPreview } from './sheet';
 
-// L'écran Agents (/agents) : chaque agent est un badge, son personnage sur un aplat de sa couleur. Deux sections en
-// grille : « Prêts à l'emploi » (en service, deux par rangée) et « Bientôt » (trois par rangée), que ferme le badge en
-// pointillé « Vos propres agents ». Le personnage dit l'état : éveillé et levé (actif), endormi au bas du cadre (à
-// activer), une silhouette (pas encore en service). Un badge ne porte que le personnage, le nom, le déclencheur et
-// l'état, chacun une fois ; tout le reste vit dans son panneau : l'exemple en grand, l'interrupteur, ce que fait
-// l'agent, où le retrouver, ce qu'il lui faut et qui voit son travail. `?agent=<id>` ouvre ce panneau. Rien ne se
-// calcule ici : l'état vient de la page (portrait/screen.ts, readAgentsScreen).
+// L'écran Agents (/agents), dessin de la maquette du 02/12 : le titre, un bandeau quand la fiche manque ou se
+// construit, puis une carte par agent sur trois colonnes. En haut de chaque carte, la feuille qu'il produit (un exemple
+// fictif) ; dessous, son nom, son interrupteur (ou « Bientôt »), ce qu'il fait et, en pied, son déclencheur, ce qui lui
+// manque ou « Le recevoir dès sa sortie ». La dernière carte, en pointillé : « Vos propres agents ». Un clic sur la
+// carte ouvre son panneau : l'exemple en grand, ce qu'il fait, où le retrouver, qui voit son travail, ce qu'il lui faut,
+// et l'interrupteur. `?agent=<id>` ouvre ce panneau. Rien ne se calcule ici : l'état vient de la page
+// (portrait/screen.ts, readAgentsScreen).
 
-// Ce qu'il faut à chaque agent, dans les mots du panneau : un enregistreur, Outlook, ou une boîte.
+// Ce qu'il faut à chaque agent : un outil (une boîte, un enregistreur, Outlook), puis sa fiche.
 const NEEDS: Record<AgentId, 'boite' | 'reunions' | 'outlook'> = {
   'suite-reunion': 'reunions',
   'brouillon-reponse': 'boite',
@@ -52,7 +40,8 @@ const FIX: Partial<Record<Missing, string>> = {
   fiche: '/settings#fiche',
 };
 
-const isOn = (one: AgentState) => one.enService && one.oui === true;
+// L'interrupteur de la maquette, un cran plus grand que celui du kit.
+const BIG_SWITCH = 'h-6 w-11 [&>span]:size-5 [&[data-state=checked]>span]:translate-x-[22px]';
 
 export type AgentsProps = {
   /** null : la page n'a pas pu lire (une erreur, pas un écran vide). */
@@ -63,8 +52,12 @@ export type AgentsProps = {
 
 export function Agents({ data, openAgent = null }: AgentsProps) {
   const t = useTranslations('agents');
+  const router = useRouter();
   const [shown, setShown] = useState<AgentId | null>(null);
   const [open, setOpen] = useState(false);
+  // Ses réponses de la séance, le temps que la page relise les siennes ; l'agent dont la réponse part.
+  const [answers, setAnswers] = useState<Partial<Record<AgentId, boolean>>>({});
+  const [saving, setSaving] = useState<AgentId | null>(null);
   const show = (agent: AgentId) => {
     setShown(agent);
     setOpen(true);
@@ -76,251 +69,350 @@ export function Agents({ data, openAgent = null }: AgentsProps) {
     setOpen(true);
     window.history.replaceState(null, '', '/agents');
   }, [openAgent]);
-  useEffect(followPointer, []);
 
   if (!data)
     return (
       <>
-        <PageHeader title={t('title')} />
-        <Notice tone="error" live="alert">
+        <PageTitle title={t('title')} />
+        <Notice tone="error" live="alert" className="mt-6">
           {t('loadFailed')}
         </Notice>
       </>
     );
 
-  // Rangés par service, dans l'ordre du catalogue : une carte ne change pas de place quand on l'allume.
-  const ready = data.agents.filter((one) => one.enService);
-  const soon = data.agents.filter((one) => !one.enService);
+  const ouiOf = (state: AgentState) => answers[state.agent] ?? state.oui === true;
+  const save = async (state: AgentState, next: boolean) => {
+    const { agent, enService } = state;
+    const name = t(`list.${agent}.name`);
+    setAnswers((all) => ({ ...all, [agent]: next }));
+    setSaving(agent);
+    const result = await answerAgentAction({ agent, oui: next }).catch(() => ({
+      error: 'echec' as const,
+    }));
+    setSaving(null);
+    if ('ok' in result) {
+      const said = enService ? (next ? 'on' : 'off') : next ? 'wanted' : 'unwanted';
+      toast.success(t(`saved.${said}`, { name }));
+      return;
+    }
+    setAnswers(({ [agent]: _, ...rest }) => rest);
+    // Un agent qui ne lui est plus proposé (un outil débranché depuis) : la page relit son état.
+    if (result.error === 'introuvable') {
+      toast.error(t('gone'));
+      router.refresh();
+    } else toast.error(t('failed'));
+  };
+
+  // En service d'abord, puis les autres, chacun dans l'ordre du catalogue : une carte ne change pas de place quand on
+  // l'allume.
+  const agents = [
+    ...data.agents.filter((one) => one.enService),
+    ...data.agents.filter((one) => !one.enService),
+  ];
   const current = data.agents.find((one) => one.agent === shown) ?? null;
-  // L'ordre d'arrivée des badges, d'une section à l'autre.
-  let order = 0;
-  const card = (one: AgentState, wide?: boolean) => (
-    <li key={one.agent}>
-      <AgentCard state={one} wide={wide} order={order++} onOpen={show} />
-    </li>
-  );
+  // Le bandeau du haut dit déjà ce qui manque à tous : les cartes ne le répètent pas.
+  const banner = data.etat !== 'faite' && data.etat !== 'a-completer';
+  const props = { ouiOf, save, saving, onOpen: show };
 
   return (
     <>
-      <PageHeader title={t('title')} />
+      <PageTitle title={t('title')} sub={t('sub')} />
       <Setup etat={data.etat} />
-      {ready.length > 0 && (
-        <Section id="prets" title={t('ready')}>
-          <ul className="agents-grid agents-grid--2">{ready.map((one) => card(one, true))}</ul>
-        </Section>
-      )}
-      <Section id="bientot" title={t('soon')}>
-        <ul className="agents-grid">
-          {soon.map((one) => card(one))}
-          <li>
-            <OwnAgents order={order} />
-          </li>
-        </ul>
-      </Section>
-      <AgentPanel state={current} open={open} onOpenChange={setOpen} />
+      <ul className="mt-9 grid grid-cols-3 gap-4 max-lg:grid-cols-2 max-sm:grid-cols-1">
+        {agents.map((one, i) => (
+          <AgentCard key={one.agent} state={one} order={i} banner={banner} {...props} />
+        ))}
+        <motion.li
+          {...rise(agents.length)}
+          className="flex min-h-[220px] flex-col items-center justify-center rounded-[20px] border border-dashed border-line-strong p-6 text-center"
+        >
+          <span
+            aria-hidden="true"
+            className="flex size-11 items-center justify-center rounded-2xl border border-line bg-sheet text-[20px] text-muted"
+          >
+            +
+          </span>
+          <h3 className="mt-4 text-[16px] font-semibold">{t('own')}</h3>
+          <p className="mt-1.5 text-[14px] text-muted">{t('ownCaption')}</p>
+        </motion.li>
+      </ul>
+      <AgentPanel state={current} open={open} onOpenChange={setOpen} {...props} />
     </>
   );
 }
 
-// Ce qui manque à toute la page : sa boîte, ou sa fiche, dont partent tous les agents. Rien quand sa fiche existe.
-function Setup({ etat }: { etat: FicheEtat }) {
-  const t = useTranslations('agents.notice');
-  const fix = useTranslations('agents.fix');
-  const router = useRouter();
-  if (etat === 'faite' || etat === 'a-completer') return null;
-  if (etat === 'en-cours')
-    return (
-      <Notice
-        live="status"
-        action={{ label: t('refresh'), onClick: () => router.refresh() }}
-        className="mb-8 max-w-2xl"
+/** Le titre de la page, qui arrive mot à mot, et sa phrase. */
+function PageTitle({ title, sub }: { title: string; sub?: string }) {
+  return (
+    <div>
+      <TextEffect
+        as="h1"
+        per="word"
+        preset="fade-in-blur"
+        speedReveal={1.6}
+        className="text-[34px] leading-none font-semibold tracking-[-0.03em]"
       >
-        {t('building')}
-      </Notice>
-    );
-  const mailbox = etat === 'sans-boite';
-  return (
-    <Notice
-      action={
-        <Button asChild size="xs">
-          <Link href={mailbox ? '/connections' : '/settings#fiche'}>
-            {fix(mailbox ? 'boite' : 'fiche')}
-          </Link>
-        </Button>
-      }
-      className="mb-8 max-w-2xl"
-    >
-      {t(mailbox ? 'noMailbox' : 'noFiche')}
-    </Notice>
-  );
-}
-
-// Un agent : son badge. À gauche son personnage sur l'aplat de sa couleur, la fente du cordon percée dedans ; à
-// droite son nom, son déclencheur et son état. Tout le badge ouvre son panneau ; la pastille « Activer » n'est pas un
-// second bouton. `order` règle quand il arrive : les badges se posent l'un après l'autre, puis les agents actifs se
-// lèvent (kit.css).
-function AgentCard({
-  state,
-  wide,
-  order,
-  onOpen,
-}: {
-  state: AgentState;
-  wide?: boolean;
-  order: number;
-  onOpen: (agent: AgentId) => void;
-}) {
-  const t = useTranslations('agents');
-  const { agent, missing } = state;
-  return (
-    <button
-      type="button"
-      data-agent={agent}
-      className={cn('agent', wide && 'agent--wide', `hl-${TONE[agent]}`, pose(state))}
-      style={{ '--i': order } as CSSProperties}
-      onClick={() => onOpen(agent)}
-    >
-      <span className="agent__photo">
-        <AgentFace agent={agent} />
-      </span>
-      <span className="agent__text">
-        <span className="agent__name">
-          <span className="mark">{t(`list.${agent}.name`)}</span>
-        </span>
-        <span className="agent__when">{t(`list.${agent}.when`)}</span>
-        <span className="agent__state">
-          {isOn(state) ? (
-            <span className="agent__on">{t('active')}</span>
-          ) : state.enService && !missing ? (
-            <span className="tl__pill agent__pill">{t('activate')}</span>
-          ) : (
-            !state.enService && state.oui && <span className="agent__asked">{t('asked')}</span>
-          )}
-        </span>
-      </span>
-    </button>
-  );
-}
-
-// La pose du personnage : levé et éveillé, endormi (rien), ou la silhouette d'un agent à venir, qui se hausse quand
-// elle l'a demandé.
-const pose = (state: AgentState, oui = state.oui === true) =>
-  state.enService ? oui && 'is-on' : cn('is-soon', oui && 'is-wanted');
-
-// Ce qui ferme la page : les agents qu'on construira soi-même, un badge en pointillé et une silhouette sans couleur.
-// Rien ne s'y ouvre encore : rien n'y bouge au pointeur.
-function OwnAgents({ order }: { order: number }) {
-  const t = useTranslations('agents');
-  return (
-    <div className="agent agent-own is-soon" style={{ '--i': order } as CSSProperties}>
-      <span className="agent__photo">
-        <AgentFace />
-      </span>
-      <span className="agent__text">
-        <span className="agent__name">{t('own')}</span>
-        <span className="agent__when">{t('ownCaption')}</span>
-      </span>
+        {title}
+      </TextEffect>
+      {sub && (
+        <motion.p
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.15, duration: 0.45, ease: EASE }}
+          className="mt-3 text-[15px] text-muted"
+        >
+          {sub}
+        </motion.p>
+      )}
     </div>
   );
 }
 
-// Le panneau d'un agent : la grande fenêtre centrée (SidePanel wide), comme celle des brouillons de réponse, pour lui
-// seul. Son corps est rendu par agent (key) : passer d'un agent à l'autre ne garde pas l'état du précédent.
+// Ce qui manque à toute la page : sa boîte, ou sa fiche, dont partent tous les agents. Rien quand sa fiche existe.
+// Pendant la construction, la page se relit d'elle-même : le bandeau s'en va quand la fiche est faite.
+function Setup({ etat }: { etat: FicheEtat }) {
+  const t = useTranslations('agents');
+  const router = useRouter();
+  const building = etat === 'en-cours';
+  useEffect(() => {
+    if (!building) return;
+    const id = setInterval(() => router.refresh(), 15_000);
+    return () => clearInterval(id);
+  }, [building, router]);
+  if (etat === 'faite' || etat === 'a-completer') return null;
+  const mailbox = etat === 'sans-boite';
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      role="status"
+      className="mt-6 flex items-center gap-3 rounded-2xl bg-selected px-4 py-3"
+    >
+      {building ? (
+        <>
+          <Spinner className="size-3.5" />
+          <TextShimmer as="span" className="flex-1 text-[14px] font-medium">
+            {t('notice.building')}
+          </TextShimmer>
+          <Link
+            href="/settings#fiche"
+            className="text-[13px] font-medium text-muted underline decoration-line-strong underline-offset-4 hover:text-fg"
+          >
+            {t('notice.seeFiche')}
+          </Link>
+        </>
+      ) : (
+        <>
+          <p className="flex-1 text-[14px] font-medium">
+            {t(mailbox ? 'notice.noMailbox' : 'notice.noFiche')}
+          </p>
+          <Link
+            href={mailbox ? '/connections' : '/settings#fiche'}
+            className="flex h-8 shrink-0 items-center rounded-full border border-ink px-3.5 text-[13px] font-medium transition-colors hover:bg-ink hover:text-on-ink"
+          >
+            {t(mailbox ? 'fix.boite' : 'fix.fiche')}
+          </Link>
+        </>
+      )}
+    </motion.div>
+  );
+}
+
+type Answering = {
+  ouiOf: (state: AgentState) => boolean;
+  save: (state: AgentState, next: boolean) => void;
+  saving: AgentId | null;
+  onOpen: (agent: AgentId) => void;
+};
+
+/** Ce qui manque à un agent, en un bouton qui y mène (Connexions, ou sa fiche) ; `usage` n'a pas de bouton. */
+function Fix({ missing, big }: { missing: Missing; big?: boolean }) {
+  const t = useTranslations('agents');
+  const href = FIX[missing];
+  if (!href) return <p className="text-[13px] text-muted">{t(`missing.${missing}`)}</p>;
+  return (
+    <Link
+      href={href}
+      className={cn(
+        'flex w-full items-center justify-center gap-2 font-medium transition-colors',
+        big
+          ? 'h-10 rounded-xl bg-ink text-[14px] text-on-ink hover:bg-accent-hover'
+          : 'h-9 rounded-full border border-ink text-[13px] hover:bg-ink hover:text-on-ink',
+      )}
+    >
+      {t(`fix.${missing as 'boite'}`)}
+      {!big && <span aria-hidden="true">→</span>}
+    </Link>
+  );
+}
+
+// Une carte d'agent. Son nom est le bouton qui ouvre le panneau ; sa surface couvre aussi la feuille du haut.
+function AgentCard({
+  state,
+  order,
+  banner,
+  ouiOf,
+  save,
+  saving,
+  onOpen,
+}: { state: AgentState; order: number; banner: boolean } & Answering) {
+  const t = useTranslations('agents');
+  const { agent, enService, missing } = state;
+  const name = t(`list.${agent}.name`);
+  const oui = ouiOf(state);
+  return (
+    <motion.li
+      {...rise(order)}
+      data-agent={agent}
+      className="group relative flex flex-col overflow-hidden rounded-[20px] border border-line bg-sheet transition-shadow hover:shadow-[0_18px_40px_-24px_rgba(15,15,13,0.35)]"
+    >
+      <AgentPreview agent={agent} card tilt={order % 2 ? 1 : -1} />
+      <div className="flex flex-1 flex-col p-5">
+        <div className="flex items-center gap-3">
+          <h2 className="flex-1 text-[17px] font-semibold tracking-[-0.01em]">
+            <button
+              type="button"
+              onClick={() => onOpen(agent)}
+              className="text-left decoration-line-strong underline-offset-4 before:absolute before:inset-x-0 before:top-0 before:h-[150px] hover:underline"
+            >
+              {name}
+            </button>
+          </h2>
+          {enService && !missing && (
+            <Switch
+              checked={oui}
+              disabled={saving === agent}
+              onCheckedChange={(next) => save(state, next)}
+              aria-label={t('switchOn', { name })}
+              className={BIG_SWITCH}
+            />
+          )}
+          {!enService && (
+            <span className="rounded-full bg-selected px-2.5 py-1 text-[12px] font-medium text-muted">
+              {t('soon')}
+            </span>
+          )}
+        </div>
+        <p className="mt-2 text-[14px] leading-[1.5] text-muted">{t(`list.${agent}.card`)}</p>
+        <div className="mt-auto pt-4">
+          {missing && !(banner && missing === 'fiche') ? (
+            <Fix missing={missing} />
+          ) : !enService && !missing ? (
+            <button
+              type="button"
+              aria-pressed={oui}
+              disabled={saving === agent}
+              onClick={() => save(state, !oui)}
+              className="h-9 w-full rounded-full border border-line text-[13px] font-medium transition-colors hover:border-line-strong disabled:opacity-60"
+            >
+              {oui ? t('asked') : t('switchSoon')}
+            </button>
+          ) : (
+            <span className="text-[13px] text-muted">{t(`list.${agent}.when`)}</span>
+          )}
+        </div>
+      </div>
+    </motion.li>
+  );
+}
+
+// Le panneau d'un agent : la feuille de côté de la maquette, large de 500 px, sans pied.
 export function AgentPanel({
   state,
   open,
   onOpenChange,
+  ...answering
 }: {
   state: AgentState | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-}) {
+} & Answering) {
   const t = useTranslations('agents');
   if (!state) return null;
+  const { agent, enService, missing } = state;
+  const oui = answering.ouiOf(state);
+  const status = missing ? 'missing' : enService ? (oui ? 'on' : 'off') : 'soon';
+  const name = t(`list.${agent}.name`);
+  // L'outil d'abord, puis la fiche : chacun coché, ou marqué de ce qui manque.
+  const needs = [
+    { key: NEEDS[agent], ok: !missing || missing === 'fiche' || missing === 'usage' },
+    { key: 'fiche' as const, ok: missing !== 'fiche' && missing !== 'usage' },
+  ];
   return (
     <SidePanel
       open={open}
       onOpenChange={onOpenChange}
-      wide
-      title={t(`list.${state.agent}.name`)}
-      sub={t(`list.${state.agent}.when`)}
+      title={name}
+      sub={t(`state.${status}`)}
+      className="w-[min(500px,calc(100vw-2*var(--inset)))] rounded-[22px] [&_.panel-foot]:hidden"
     >
-      <PanelBody key={state.agent} state={state} />
+      <AgentPreview agent={agent} />
+      {(['does', 'where', 'who'] as const).map((fact) =>
+        fact === 'where' && !enService ? null : (
+          <div key={fact} className="mt-6">
+            <h3 className="mb-1.5 text-[13px] font-semibold">{t(`facts.${fact}`)}</h3>
+            <p className="text-[15px] leading-[1.55] text-muted">
+              {fact === 'does'
+                ? t(`list.${agent}.text`)
+                : fact === 'where'
+                  ? t('whereHome')
+                  : t('whoYou')}
+            </p>
+          </div>
+        ),
+      )}
+      <div className="mt-6">
+        <h3 className="mb-2 text-[13px] font-semibold">{t('facts.needs')}</h3>
+        <ul>
+          {needs.map(({ key, ok }) => (
+            <li key={key} className="flex items-center gap-2.5 py-1.5 text-[14px]">
+              <span
+                aria-hidden="true"
+                className={cn(
+                  'flex size-5 shrink-0 items-center justify-center rounded-full text-[12px] font-semibold',
+                  ok ? 'bg-success-soft text-success' : 'bg-destructive-soft text-destructive',
+                )}
+              >
+                {ok ? (
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 16 16"
+                    className="size-3"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                  >
+                    <path d="m3.5 8.5 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                ) : (
+                  '!'
+                )}
+              </span>
+              <span className="sr-only">{t(ok ? 'needOk' : 'needMissing')}</span>
+              {t(`need.${key}`)}
+            </li>
+          ))}
+        </ul>
+        {missing && (
+          <div className="mt-3">
+            <Fix missing={missing} big />
+          </div>
+        )}
+      </div>
+      {!missing && (
+        <div className="mt-7 flex items-center justify-between gap-4 rounded-2xl border border-line bg-sheet p-4">
+          <span className="text-[15px] font-medium">
+            {enService ? t(`state.${oui ? 'on' : 'off'}`) : t('switchSoon')}
+          </span>
+          <Switch
+            checked={oui}
+            disabled={answering.saving === agent}
+            onCheckedChange={(next) => answering.save(state, next)}
+            aria-label={enService ? t('switchOn', { name }) : t('switchSoon')}
+            className={BIG_SWITCH}
+          />
+        </div>
+      )}
     </SidePanel>
-  );
-}
-
-function PanelBody({ state }: { state: AgentState }) {
-  const t = useTranslations('agents');
-  const router = useRouter();
-  const { agent, enService, missing } = state;
-  const name = t(`list.${agent}.name`);
-  // La réponse montrée : celle qu'elle vient de donner, le temps que la page relise la sienne.
-  const [answer, setAnswer] = useState<boolean | null>(null);
-  const [drawn, setDrawn] = useState(false);
-  const [saving, startSaving] = useTransition();
-  const oui = answer ?? state.oui === true;
-
-  const save = (next: boolean) =>
-    startSaving(async () => {
-      setAnswer(next);
-      const result = await answerAgentAction({ agent, oui: next }).catch(() => ({
-        error: 'echec' as const,
-      }));
-      if ('ok' in result) {
-        setDrawn(next && enService);
-        const said = enService ? (next ? 'on' : 'off') : next ? 'wanted' : 'unwanted';
-        toast.success(t(`saved.${said}`, { name }));
-        return;
-      }
-      setAnswer(null);
-      // Un agent qui ne lui est plus proposé (un outil débranché depuis) : la page relit son état.
-      if (result.error === 'introuvable') {
-        toast.error(t('gone'));
-        router.refresh();
-      } else toast.error(t('failed'));
-    });
-
-  const status = enService ? (oui ? 'on' : 'off') : 'soon';
-  const fix = missing && FIX[missing];
-  // À gauche l'agent derrière son exemple, sur sa bande de bureau qui prend sa couleur quand il est actif ; à droite
-  // l'état, le geste et ce qu'est l'agent (kit.css, .agent-open). L'interrupteur le réveille sous ses yeux.
-  return (
-    <div className="agent-open">
-      <div aria-hidden="true" className={cn('agent-well', `hl-${TONE[agent]}`, pose(state, oui))}>
-        <AgentFace agent={agent} className="agent-well__face" />
-        <AgentSheet agent={agent} large />
-        <span className="agent-well__label">{t('example')}</span>
-      </div>
-      <div className="min-w-0">
-        <StatusRow>
-          <Badge tone={status === 'on' ? 'success' : 'neutral'}>
-            {drawn && status === 'on' ? <DoneMark>{t('state.on')}</DoneMark> : t(`state.${status}`)}
-          </Badge>
-          {missing ? (
-            fix && (
-              <Button asChild size="xs">
-                <Link href={fix}>{t(`fix.${missing as 'boite'}`)}</Link>
-              </Button>
-            )
-          ) : (
-            <Switch
-              checked={oui}
-              disabled={saving}
-              onCheckedChange={save}
-              aria-label={enService ? t('switchOn', { name }) : undefined}
-              label={enService ? undefined : t('switchSoon')}
-            />
-          )}
-        </StatusRow>
-        {missing && <PanelNote className="mt-3">{t(`missing.${missing}`)}</PanelNote>}
-        <Facts className={cn(missing && 'mt-1')}>
-          <Fact label={t('facts.does')}>{t(`list.${agent}.text`)}</Fact>
-          {enService && <Fact label={t('facts.where')}>{t('whereHome')}</Fact>}
-          <Fact label={t('facts.needs')}>{t(`needs.${NEEDS[agent]}`)}</Fact>
-          <Fact label={t('facts.who')}>{t('whoYou')}</Fact>
-        </Facts>
-      </div>
-    </div>
   );
 }

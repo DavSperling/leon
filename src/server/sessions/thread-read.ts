@@ -236,12 +236,12 @@ export async function readThread(
   };
 }
 
-// Les fils de l'auteur sur ce projet, hors absorbés, et hors clos (T61) sauf celui de la branche courante, qui y
-// travaille, et leurs clés : celui de la branche d'abord (hors main et master),
-// puis par date de mise à jour, `max.miens` au plus, dans la transaction de l'appelant ; avec le drapeau `partages`,
-// ceux qu'on lui a ouverts ensuite, rangés de même, `max.ouverts` au plus. Ni version ni journal : le sommaire du
-// démarrage s'en tient là (start-context.ts, T46), le dossier y ajoute l'état et note ce qu'il rend. `ids` : parmi
-// ceux-là seulement (les fils que cite le rappel, reminder.ts).
+// Les fils du lecteur sur ce projet, hors absorbés, et hors clos (T61) sauf celui de la branche courante, qui y
+// travaille, et leurs clés : celui de la branche d'abord (hors main et master), puis par date de mise à jour,
+// `max.miens` au plus, dans la transaction de l'appelant ; avec le drapeau `partages`, ceux qu'on lui a ouverts
+// ensuite, rangés de même, `max.ouverts` au plus. Ni version ni journal : le sommaire du démarrage s'en tient là
+// (start-context.ts, T46), le dossier y ajoute l'état et note ce qu'il rend. `ids` : parmi ceux-là seulement (les fils
+// que cite le rappel, reminder.ts).
 export async function readFilKeys(
   tx: Tx,
   ctx: TenantContext,

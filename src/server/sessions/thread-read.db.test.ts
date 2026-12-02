@@ -801,6 +801,7 @@ describe('un fil ouvert', () => {
 
     expect(await readThread(lecture(marie), { projet: PROJECT, id })).toBeNull();
     expect((await readDossier(lecture(marie), { projet: PROJECT })).fils).toEqual([]);
+    expect(await readVersions(lecture(marie), { projet: PROJECT, id })).toBeNull();
   });
 
   // Le rangement, la liaison (findFils) et l'état (readFil) n'ont jamais le drapeau.

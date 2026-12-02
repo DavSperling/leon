@@ -39,8 +39,9 @@ export async function bloquePar(pid: number, arret = () => false): Promise<numbe
 
 // Un interblocage provoqué : un client du propriétaire prend `premier`, attend que `ecrire` bute dessus, puis demande
 // `second`, que `ecrire` tient déjà. `ecrire` cherche l'interblocage la première (1 s, contre 1 min pour le client) :
-// c'est elle que Postgres annule (40P01). Le client valide ensuite ; rend ce que rend `ecrire`. Exemple : poser_cle_version (0109) verrouille
-// les entrées d'une version après son fil, et un tamponnage tient une entrée en attendant le fil.
+// c'est elle que Postgres annule (40P01). Le client valide ensuite ; rend ce que rend `ecrire`. Exemple :
+// poser_cle_version (0109) verrouille les entrées d'une version après son fil, et un tamponnage tient une entrée en
+// attendant le fil.
 export async function interbloquer<T>(
   premier: Verrou,
   second: Verrou,

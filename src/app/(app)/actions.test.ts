@@ -43,6 +43,9 @@ const PASSAGE = '0b6d2c5e-8f2a-4d56-9a43-3d1f2b6a7c10';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // clearAllMocks garde une implémentation posée par un test (mockRejectedValue) : chaque test repart d'un journal qui
+  // répond.
+  vi.mocked(recordReads).mockResolvedValue(new Set());
   vi.mocked(requireUserContext).mockResolvedValue(CTX as never);
   vi.mocked(getSession).mockResolvedValue({ user: { id: 'u1' } } as never);
 });

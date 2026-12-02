@@ -882,6 +882,7 @@ describe('les mots d’une source reliée : TypeScript et mots_cles_ouvrables d�
     const { paul } = await team();
     const privee = [paul.userId];
     const equipe = [paul.tenantId];
+    const groupe = randomUUID();
     const cas: Array<{ nom: string; kind: SourceKind; acl: string[]; entrent: boolean }> = [
       { nom: 'mail privé', kind: 'gmail', acl: privee, entrent: false },
       { nom: 'PR d’un dépôt d’équipe', kind: 'github', acl: equipe, entrent: true },
@@ -891,7 +892,7 @@ describe('les mots d’une source reliée : TypeScript et mots_cles_ouvrables d�
       { nom: 'conversation ChatGPT', kind: 'chatgpt', acl: privee, entrent: false },
       { nom: 'document privé', kind: 'document', acl: privee, entrent: false },
       { nom: 'document d’équipe', kind: 'document', acl: equipe, entrent: true },
-      { nom: 'source d’un groupe', kind: 'slack', acl: [randomUUID()], entrent: false },
+      { nom: 'source d’un groupe', kind: 'slack', acl: [paul.userId, groupe], entrent: false },
     ];
     const got = await decisions(paul, cas);
     expect(got.map(({ ts }) => ts)).toEqual(cas.map(({ entrent }) => entrent));

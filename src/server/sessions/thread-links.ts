@@ -82,7 +82,7 @@ type Cle = 'pr' | 'branche' | 'ticket' | 'lien' | 'proximite';
 type Pr = { repo: string; numero: number };
 type Source = {
   id: string;
-  kind: string;
+  kind: SourceKind;
   externalId: string;
   title: string | null;
   acl: string[];
@@ -267,7 +267,7 @@ async function keySources(
 // Les mots d'une source entrent dans `mots_cles` si l'équipe la lit ou si elle est de la famille code. Même règle que
 // mots_cles_ouvrables (0109), qui a nettoyé les fils existants : thread-links.db.test.ts compare les deux.
 export const motsOuvrables = (source: Pick<Source, 'kind' | 'acl'>, tenantId: string): boolean =>
-  source.acl.includes(tenantId) || familleDe(source.kind as SourceKind) === 'code';
+  source.acl.includes(tenantId) || familleDe(source.kind) === 'code';
 
 // Relie la source à ce fil, sous son verrou : relu, rien de ce que le rangement y a écrit n'est perdu. Rend les tickets
 // ajoutés au fil, ou null si rien n'a changé.

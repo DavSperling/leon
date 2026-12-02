@@ -1,11 +1,14 @@
 'use client';
 
+import { motion } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState, useTransition } from 'react';
 import { continueInDiscussionAction } from '@/app/(app)/discussions/actions';
 import { resultAnchorId } from '@/components/search/answer-text';
 import type { ResultView } from '@/components/search/view-model';
-import { Button, CitationChip, CitedText, GlassCard, Reading } from '@/components/verre';
+import { CitedText } from '@/components/verre';
+import { TextShimmer } from '@/components/verre/motion';
+import { Logo } from '@/components/verre/shell/brand';
 import { ANSWER_NOT_ENOUGH, answerUrl, createAnswerEventReader } from '@/lib/answer-events';
 import { stripHighlightMarks } from '@/lib/highlight';
 import { markCited } from '@/lib/source-marks';
@@ -72,8 +75,8 @@ function useAnswer(url: string): AnswerState {
 }
 
 /**
- * « Réponse de Leon » au-dessus des résultats, sur sa feuille : « Leon lit… » pendant la lecture, puis le flux avec ses
- * numéros ; une fois finie, seuls les mots qui viennent d'un résultat passent sous le surligneur, et « Continuer en
+ * « Réponse de Leon », à gauche des résultats, sur sa feuille : « Leon lit… » qui scintille pendant la lecture, puis le
+ * flux avec ses numéros ; une fois finie, seuls les mots qui viennent d'un résultat passent sous le surligneur, et « Continuer en
  * discussion » (la pastille d'encre de l'écran). Un numéro ouvre le résultat dans le panneau.
  */
 export function AnswerCard({
@@ -102,47 +105,69 @@ export function AnswerCard({
   const keep = (n: number) => n >= 1 && n <= results.length;
 
   return (
-    <section aria-labelledby="reponse-titre">
-      <h2 id="reponse-titre" className="sr-only">
-        {t('title')}
-      </h2>
-      <GlassCard className="px-7 py-6 max-shell:px-5 max-shell:py-5">
-        {/* aria-busy : un lecteur d'écran attend la fin du flux pour lire la réponse en entier */}
-        <div aria-live="polite" aria-busy={busy}>
-          {(state.status === 'charge' || maybeNotEnough) && <Reading>{t('reading')}</Reading>}
-          {state.status === 'indisponible' && (
-            <p className="answer text-muted">{nb(t('unavailable'))}</p>
-          )}
-          {notEnough && <p className="answer text-muted">{nb(t('notEnough'))}</p>}
-          {((state.status === 'flux' && !maybeNotEnough) || done) && (
-            <p className={cn('answer break-words text-fg', done && 'hl-arrive')}>
-              <CitedText
-                text={done ? markCited(state.text, passageOf, keep) : state.text}
-                keep={keep}
-                renderCite={(n) => {
-                  const r = results[n - 1] as ResultView;
-                  return (
-                    <CitationChip
-                      n={n}
-                      href={`#${resultAnchorId(r.sourceId)}`}
-                      label={nb(
-                        t('result', { number: n, title: r.title?.trim() || t('untitled') }),
-                      )}
-                      onClick={(e) => {
-                        e.preventDefault();
-                        onCite(n);
-                      }}
-                    />
-                  );
-                }}
-              />
-              {state.status === 'flux' && <span className="caret" aria-hidden="true" />}
-            </p>
-          )}
-        </div>
+    <section
+      aria-labelledby="reponse-titre"
+      className="self-start rounded-2xl border border-line bg-sheet p-6 max-shell:p-5"
+    >
+      <div className="mb-3 flex items-center gap-2.5">
+        <span className="flex size-7 items-center justify-center rounded-lg bg-ink">
+          <Logo className="size-4" />
+        </span>
+        <h2 id="reponse-titre" className="text-[14px] font-semibold text-fg">
+          {t('title')}
+        </h2>
+      </div>
+      {/* aria-busy : un lecteur d'écran attend la fin du flux pour lire la réponse en entier */}
+      <div aria-live="polite" aria-busy={busy}>
+        {(state.status === 'charge' || maybeNotEnough) && (
+          <p role="status">
+            <TextShimmer as="span" className="text-[14px]">
+              {t('reading')}
+            </TextShimmer>
+          </p>
+        )}
+        {state.status === 'indisponible' && (
+          <p className="text-[17px] leading-[1.6] text-muted">{nb(t('unavailable'))}</p>
+        )}
+        {notEnough && <p className="text-[17px] leading-[1.6] text-muted">{nb(t('notEnough'))}</p>}
+        {((state.status === 'flux' && !maybeNotEnough) || done) && (
+          <motion.p
+            initial={{ opacity: 0, filter: 'blur(6px)' }}
+            animate={{ opacity: 1, filter: 'blur(0px)' }}
+            transition={{ duration: 0.5 }}
+            className={cn('text-[17px] leading-[1.6] break-words text-fg', done && 'hl-arrive')}
+          >
+            <CitedText
+              text={done ? markCited(state.text, passageOf, keep) : state.text}
+              keep={keep}
+              renderCite={(n) => {
+                const r = results[n - 1] as ResultView;
+                const label = nb(
+                  t('result', { number: n, title: r.title?.trim() || t('untitled') }),
+                );
+                return (
+                  // le renvoi du prototype : un carré discret, qui ouvre le résultat dans le panneau
+                  <a
+                    href={`#${resultAnchorId(r.sourceId)}`}
+                    aria-label={label}
+                    title={label}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onCite(n);
+                    }}
+                    className="mx-0.5 inline-flex size-[20px] -translate-y-0.5 items-center justify-center rounded-md bg-selected align-middle text-[11px] font-semibold text-muted no-underline transition-colors hover:bg-ink hover:text-on-ink"
+                  >
+                    {n}
+                  </a>
+                );
+              }}
+            />
+            {state.status === 'flux' && <span className="caret" aria-hidden="true" />}
+          </motion.p>
+        )}
+      </div>
 
-        {state.status === 'fini' && <ContinueInDiscussion q={q} sourceIds={resultIds} />}
-      </GlassCard>
+      {state.status === 'fini' && <ContinueInDiscussion q={q} sourceIds={resultIds} />}
     </section>
   );
 }
@@ -161,15 +186,32 @@ function ContinueInDiscussion({ q, sourceIds }: { q: string; sourceIds: string[]
     });
   };
   return (
-    <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2">
-      <Button variant="primary" loading={pending} loadingLabel={t('continuing')} onClick={start}>
-        {t('continue')}
-      </Button>
+    <div className="mt-5 flex flex-wrap items-center gap-x-2 gap-y-2">
+      <button
+        type="button"
+        onClick={start}
+        disabled={pending}
+        aria-busy={pending || undefined}
+        className="inline-flex h-10 items-center gap-2 rounded-xl bg-ink px-4 text-[14px] font-medium text-on-ink transition-[background-color,scale] duration-150 hover:bg-accent-hover active:scale-[.98] disabled:opacity-70"
+      >
+        {pending && <Spinner />}
+        {pending ? t('continuing') : t('continue')}
+      </button>
       {error && (
         <p role="alert" className="text-ui text-destructive">
           {nb(error)}
         </p>
       )}
     </div>
+  );
+}
+
+/** Le rond qui tourne du bouton pendant l'ouverture (rien en mouvement réduit : la classe s'arrête avec motion-safe). */
+function Spinner() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block size-3.5 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin"
+    />
   );
 }

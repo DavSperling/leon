@@ -20,7 +20,6 @@ import { ReplyDrafts } from '@/components/verre/recherche/reply-drafts';
 import { SearchBar } from '@/components/verre/recherche/search-bar';
 import { SearchResults } from '@/components/verre/recherche/search-results';
 import { WeekCalendar } from '@/components/verre/recherche/week-calendar';
-import { SearchSyntax } from '@/components/verre/recherche/welcome';
 import { parisTime } from '@/lib/agenda';
 import { dayPart } from '@/lib/day-part';
 import { formatDateTime } from '@/lib/verre/format';
@@ -72,15 +71,10 @@ export default async function HomePage({ searchParams }: { searchParams: SearchP
   return (
     <div className="w-full">
       <h1 className="sr-only">{t('title')}</h1>
-      {/* La barre où l'on demande, à la place qu'elle a sur tous les écrans, et ses filtres dessous, à sa largeur. */}
-      <div className="mx-auto w-[min(720px,100%)] shell:-mt-3">
-        <SearchBar query={q} />
-        <div className="mt-3 flex flex-wrap items-center gap-2">
-          <div className="min-w-0 flex-1">
-            <SearchFilters q={q} now={now} />
-          </div>
-          <SearchSyntax />
-        </div>
+      {/* La barre où l'on demande, en haut à gauche de la page, et ses filtres dessous. */}
+      <SearchBar query={q} />
+      <div className="mt-4">
+        <SearchFilters q={q} now={now} />
       </div>
       <div className="mt-8">
         <SearchResults

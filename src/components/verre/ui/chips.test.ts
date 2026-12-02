@@ -1,7 +1,9 @@
+import { NextIntlClientProvider } from 'next-intl';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { SOURCE_KINDS } from '@/capture/turn';
+import fr from '../../../../messages/fr.json';
 import { SourceChip } from './chips';
 
 const render = (kind: string, label = 'Outil') =>
@@ -32,6 +34,29 @@ describe('SourceChip', () => {
 
       expect(html, JSON.stringify(kind)).toContain('<svg');
       expect(html, JSON.stringify(kind)).toContain('Un outil');
+    }
+  });
+
+  // `tabular-nums` donne à chaque signe la largeur d'un chiffre : dans la police de l'interface, il écarte la ponctuation
+  // d'une date (« 2 déc . 2026 , 22 : 03 »). La puce écrit sa date en chiffres proportionnels.
+  it('écrit sa date, avec ou sans l’heure, sans chiffres tabulaires', () => {
+    for (const time of [false, true]) {
+      const html = renderToStaticMarkup(
+        createElement(NextIntlClientProvider, {
+          locale: 'fr',
+          messages: fr,
+          children: createElement(SourceChip, {
+            kind: 'gmail',
+            label: 'Gmail',
+            date: new Date('2026-12-02T21:03:00Z'),
+            time,
+          }),
+        }),
+      );
+      const tag = /<time [^>]*>/.exec(html)?.[0];
+
+      expect(tag, `time=${time}`).toBeDefined();
+      expect(tag, `time=${time}`).not.toContain('tabular-nums');
     }
   });
 });

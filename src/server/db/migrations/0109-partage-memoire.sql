@@ -17,6 +17,11 @@
 -- tamponner_cle par lots de sources verrouillées dans l'ordre des id, sans verrou consultatif (app.tamponnage le fait
 -- sauter à cle_attendue), puis donner_partage.
 -- Teams et Teams Chat n'ont pas de famille : un lieu Teams garde les droits de ses membres (0097), il ne s'ouvre pas.
+--
+-- Le migrateur applique ce fichier en une transaction : les verrous exclusifs des alter, des règles et des déclencheurs
+-- tiennent jusqu'au commit. `lock_timeout`, comme en 0075 : sans le verrou en 5 s (une longue transaction de l'ancien
+-- service), la migration échoue et se relance, plutôt que de bloquer derrière elle toutes les lectures.
+set local lock_timeout = '5s';
 
 create table cles_partage (
   id uuid primary key default gen_random_uuid(),
@@ -24,8 +29,9 @@ create table cles_partage (
   owner_user_id uuid not null references "user"(id) on delete cascade,
   famille text not null check (famille in ('code', 'conversations', 'documents', 'dev', 'reunions', 'projet', 'crm',
                                            'support', 'mails')),
-  -- Le dépôt d'une clé `code`, seulement : PROJECT_KEY_PATTERN sans les dossiers.
-  projet text check (projet ~ '^github\.com/[a-z0-9._-]+/[a-z0-9._-]+$'),
+  -- Le dépôt d'une clé `code`, seulement. Sa forme exacte est vérifiée par l'application (ProjectSchema, repoOf), comme
+  -- dans cle_attendue : ici, seulement un dépôt GitHub.
+  projet text check (projet like 'github.com/%'),
   cree_le timestamptz not null default now(),
   check ((famille = 'code') = (projet is not null)),
   constraint cles_partage_une_par_famille unique nulls not distinct (tenant_id, owner_user_id, famille, projet),
@@ -84,6 +90,19 @@ end
 $$;
 create trigger partages_du_groupe after delete on groupes
   for each row execute function retirer_partages_du_groupe();
+
+-- Un membre retiré (removeMember, départ, cascade de la suppression de l'organisation) emporte ses partages, faits et
+-- reçus : réinvité, il ne retrouve rien sans un nouveau geste de l'auteur.
+create function retirer_partages_du_membre() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  delete from partages where tenant_id = old."organizationId"
+     and (destinataire = old."userId" or ouvert_par = old."userId");
+  return old;
+end
+$$;
+create trigger partages_du_membre after delete on member
+  for each row execute function retirer_partages_du_membre();
 
 -- Celui qui supprime son compte (deleteAccount) perd ce qu'on lui avait ouvert ; sinon, seul l'auteur referme.
 create function retirer_partages_recus() returns void
@@ -149,7 +168,7 @@ begin
   if not found then
     raise exception 'lecture d''une source illisible' using errcode = 'insufficient_privilege';
   end if;
-  new.par_partage := coalesce(v_cle = any(app_partages()) and not (v_acl && app_principals()), false);
+  new.par_partage := lu_par_partage(v_acl, v_cle);
   new.acl := case when new.par_partage then array[new.user_id, v_auteur] else v_acl end;
   return new;
 end
@@ -216,6 +235,10 @@ create policy cible_a_soi on versions_memoire as restrictive for insert to leon_
 -- partages), que withTenant pose dans app.partages avec le drapeau `partages` ; sans lui, aucune.
 create function app_partages() returns uuid[] language sql stable
   as $$ select coalesce(nullif(current_setting('app.partages', true), '')::uuid[], '{}'::uuid[]) $$;
+-- Une ligne lue par un partage : par sa clé, pas par son accès. La règle du journal (poser_acces_lecture, recordReads)
+-- et de l'« ouvert par » de search et fetch.
+create function lu_par_partage(p_acl uuid[], p_cle uuid) returns boolean language sql stable
+  as $$ select coalesce(p_cle = any(app_partages()) and not (p_acl && app_principals()), false) $$;
 create function partages_ouverts() returns uuid[] language sql stable set search_path = public, pg_temp as $$
   select coalesce(array_agg(distinct p.cle_id), '{}')
     from partages p
@@ -515,4 +538,5 @@ create function mots_cles_ouvrables(p_tenant uuid, p_mots jsonb) returns jsonb l
         and (s.tenant_id = any(s.acl) or famille_de(s.kind) = 'code'))
 $$;
 update sources set metadata = jsonb_set(metadata, '{mots_cles}', mots_cles_ouvrables(tenant_id, metadata->'mots_cles'))
- where kind = 'leon_fil' and jsonb_typeof(metadata->'mots_cles') = 'array';
+ where kind = 'leon_fil' and jsonb_typeof(metadata->'mots_cles') = 'array'
+   and metadata->'mots_cles' is distinct from mots_cles_ouvrables(tenant_id, metadata->'mots_cles');

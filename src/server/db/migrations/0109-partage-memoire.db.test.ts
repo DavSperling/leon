@@ -394,6 +394,25 @@ describe('partage_lit : lire ce qui est ouvert, rien d’autre', () => {
     expect(rows).toEqual([{ id: sienne }]);
   });
 
+  it('lu_par_partage : une ligne lue par sa clé seule, ni par son accès, ni sans le drapeau', async () => {
+    const { tenantId, amos, david } = await equipe();
+    const cle = await ouvrirSql(amos, 'code', PROJET, david.userId);
+    const lu = async (ctx: TenantContext, acl: string[], cleLue: string | null) =>
+      (
+        await withTenant(ctx, (tx) =>
+          tx.execute<{ lu: boolean }>(
+            sql`select lu_par_partage(${`{${acl.join(',')}}`}::uuid[], ${cleLue}::uuid) as lu`,
+          ),
+        )
+      ).rows[0]?.lu;
+
+    expect(await lu(lecteur(david), [amos.userId], cle)).toBe(true);
+    expect(await lu(lecteur(david), [tenantId], cle)).toBe(false);
+    expect(await lu(lecteur(david), [amos.userId], null)).toBe(false);
+    expect(await lu(david, [amos.userId], cle)).toBe(false);
+    expect(await lu(lecteur(amos), [amos.userId], cle)).toBe(false);
+  });
+
   it('refermer coupe à la requête suivante', async () => {
     const { amos, david } = await equipe();
     const session = await sessionDe(amos, PROJET);
@@ -768,6 +787,18 @@ describe('la clé se pose en base', () => {
     ).toEqual({ project: PROJET, mots_cles: [{ id: session, mots: 'Refonte' }] });
   });
 
+  it('le nettoyage de 0109 ne réécrit pas un fil dont les mots ne changent pas', async () => {
+    const { amos } = await equipe();
+    const session = await sessionDe(amos, PROJET);
+    const fil = await seedThread(amos);
+    await adminPool.query(
+      `update sources set metadata = jsonb_build_object('mots_cles', $2::jsonb) where id = $1`,
+      [fil, JSON.stringify([{ id: session, mots: 'Refonte' }])],
+    );
+
+    expect((await adminPool.query(`${NETTOYAGE_MOTS} and id = $1`, [fil])).rowCount).toBe(0);
+  });
+
   it('famille_de en base vaut familleDe du code, pour chaque kind', async () => {
     for (const kind of SOURCE_KINDS)
       expect((await adminPool.query('select famille_de($1) as f', [kind])).rows[0].f, kind).toBe(
@@ -809,6 +840,17 @@ describe('partages', () => {
         .rowCount,
     ).toBe(1);
     expect(await lignes(david)).toEqual([]);
+  });
+
+  it('une clé de code sur autre chose qu’un dépôt GitHub est refusée en base', async () => {
+    const { amos, david } = await equipe();
+    await expect(
+      withTenant(amos, (tx) =>
+        tx.execute(
+          sql`select creer_cle_partage('code', 'dossier:0123456789abcdef', ${david.userId}::uuid)`,
+        ),
+      ),
+    ).rejects.toMatchObject({ cause: { code: '23514' } });
   });
 
   it('ouvrir refuse soi-même, personne, un ancien membre, un inconnu, et la clé d’un autre', async () => {

@@ -101,6 +101,25 @@ describe('ouvrirPartage', () => {
     expect(await listPartages(amos)).toEqual([]);
   });
 
+  it('un membre retiré emporte ses partages : réinvité, il ne retrouve rien', async () => {
+    const { amos, david } = await equipe();
+    const session = await seedIndexed(amos, { kind: 'claude_code', metadata: { project: PROJET } });
+    expect(
+      await ouvrirPartage(amos, { famille: 'code', projet: PROJET, destinataire: david.userId }),
+    ).toBe('ok');
+    const [membre] = await adminDb
+      .delete(memberTable)
+      .where(eq(memberTable.userId, david.userId))
+      .returning();
+    if (membre) await adminDb.insert(memberTable).values({ ...membre, id: randomUUID() });
+    const visible = await withTenant({ ...david, partages: true }, (tx) =>
+      tx.execute(sql`select id from sources where id = ${session.sourceId}`),
+    );
+
+    expect(await listPartages(amos)).toEqual([]);
+    expect(visible.rows).toEqual([]);
+  });
+
   it('liste par famille, puis par dépôt', async () => {
     const { amos, david } = await equipe();
     for (const [famille, projet] of [

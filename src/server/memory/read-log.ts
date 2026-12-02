@@ -49,11 +49,9 @@ export async function recordReads(
     ...new Set(reads.flatMap((read) => ('leconId' in read ? [] : [read.sourceId]))),
   ];
   const leconIds = [...new Set(reads.flatMap((read) => ('leconId' in read ? [read.leconId] : [])))];
-  // Une ligne lue par un partage (0109), que le lecteur ne voit pas par son accès : la base (poser_acces_lecture) note la
-  // lecture au lecteur et à l'auteur, marquée : l'onglet Partage de l'auteur la relit, et elle n'entre jamais dans les
-  // états des fils du lecteur (sources_lues_pendant). Le même calcul ici, pour `ouvertesSeules` seulement.
-  const parPartage = sql<boolean>`coalesce(${sources.clePartage} = any(app_partages())
-    and not (${sources.acl} && app_principals()), false)`;
+  // Une ligne lue par un partage (0109) : la base (poser_acces_lecture) la note au lecteur et à l'auteur, marquée. La
+  // même règle (lu_par_partage) ici, pour `ouvertesSeules` seulement.
+  const parPartage = sql<boolean>`lu_par_partage(${sources.acl}, ${sources.clePartage})`;
   const noter = async (tx: Tx): Promise<Set<string>> => {
     const visible = [
       ...(sourceIds.length > 0

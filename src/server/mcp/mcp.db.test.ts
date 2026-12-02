@@ -28,7 +28,7 @@ import { indexIngestRun } from '@/server/search/index-run';
 import * as searchModule from '@/server/search/search';
 import { apiRequest } from '@/test/api-request';
 import { adminDb, adminPool } from '@/test/db';
-import { ouvrir, seedThread as seedFil } from '@/test/fixtures';
+import { ouvrir, refermer, seedThread as seedFil } from '@/test/fixtures';
 import { dropTeams, emailOf, newTeam, seedIndexed } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
 import { NEIGHBOUR_TURNS } from './tools/fetch-tool';
@@ -2000,6 +2000,13 @@ describe('lectures des fils', () => {
       expect((await call(asMarie, 'thread', { projet: PROJECT, id })).text).toContain(
         'auteur="Paul Martin"',
       );
+
+      await refermer(paul, marie.userId);
+
+      expect((await call(asMarie, 'threads', { projet: PROJECT })).text).toBe(
+        'No threads on this project yet.',
+      );
+      expect((await call(asMarie, 'thread', { projet: PROJECT, id })).text).toBe(THREAD_NOT_FOUND);
     });
   });
 

@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { CodeSessionKind } from '@/capture/turn';
 import type { TenantContext } from '@/server/auth/tenant-context';
+import { users } from '@/server/db/schema/auth';
 import { readLog, sources } from '@/server/db/schema/memory';
 import { withTenant } from '@/server/db/with-tenant';
 import * as readLogModule from '@/server/memory/read-log';
@@ -102,8 +103,8 @@ type Lists = {
   extra?: Record<string, unknown>;
 };
 // Un fil de l'auteur, avec ses listes, comme le rangement et la liaison les écrivent (D21).
-async function fil(owner: TenantContext, lists: Lists = {}): Promise<string> {
-  const id = await seedThread(owner);
+async function fil(owner: TenantContext, lists: Lists = {}, fixe?: string): Promise<string> {
+  const id = await seedThread(owner, fixe);
   await setLists(id, lists);
   return id;
 }
@@ -612,6 +613,10 @@ describe('readVersions', () => {
 // Marie lit ses fils, puis ceux de Paul, avec son nom ; sans lui (rangement, liaison, état), rien de Paul.
 describe('un fil ouvert', () => {
   const lecture = (ctx: TenantContext): TenantContext => ({ ...ctx, partages: true });
+  // Des ids aux extrémités de l'ordre (uuid), pour qu'un test d'ordre ne dépende pas du hasard : le fil ouvert d'abord
+  // par les ids, le mien ensuite ; seul « le mien d'abord » les remet dans l'ordre attendu.
+  const premier = () => `00000000${crypto.randomUUID().slice(8)}`;
+  const dernier = () => `ffffffff${crypto.randomUUID().slice(8)}`;
 
   // Un fil de Paul ouvert à Marie : v1 de sa seule session, v2 qui cite aussi un mail de Paul, que Marie ne voit pas.
   async function deuxVersions(paul: TenantContext, marie: TenantContext) {
@@ -658,8 +663,8 @@ describe('un fil ouvert', () => {
 
   it('sans id : mon fil de la branche avant celui qu’on m’a ouvert', async () => {
     const [paul, marie] = await team();
-    const sien = await fil(paul, { branches: ['paul/fil'] });
-    const mien = await fil(marie, { branches: ['paul/fil'] });
+    const sien = await fil(paul, { branches: ['paul/fil'] }, premier());
+    const mien = await fil(marie, { branches: ['paul/fil'] }, dernier());
     await ouvrir(paul, 'code', PROJECT, marie.userId);
 
     expect((await readThread(lecture(marie), { projet: PROJECT, branche: 'paul/fil' }))?.id).toBe(
@@ -681,6 +686,57 @@ describe('un fil ouvert', () => {
     expect(read).toMatchObject({ etat: `- session [[${one}]]`, version: null, entrees: [] });
     expect(read?.etat).not.toContain("Le worker de l'état est branché");
     expect(read?.etat).not.toContain('État du mail.');
+  });
+
+  // T38 mesure les états que la règle de lecture masque à leur auteur ; chez un destinataire, le partage masque aussi.
+  it('le compteur des états masqués ne relève que les lectures de l’auteur', async () => {
+    const [paul, marie] = await team();
+    // v2 cachée à Marie par la sécurité par ligne (elle cite un mail).
+    const { id: cachee } = await deuxVersions(paul, marie);
+    // v1 visible de Marie par le partage, mais illisible : la session a perdu l'usage `resume`.
+    const one = await session(paul);
+    const id = await fil(paul, { sessions: [one] });
+    await write(paul, {
+      sourceId: id,
+      attendue: 0,
+      texte: modelState(one),
+      entrees: [one],
+      ecritPar: 'modele',
+    });
+    await adminDb
+      .update(sources)
+      .set({ metadata: sql`${sources.metadata} || '{"usages": []}'::jsonb` })
+      .where(eq(sources.id, one));
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+
+    expect(await readThread(lecture(marie), { projet: PROJECT, id: cachee })).toMatchObject({
+      version: null,
+    });
+    expect(await readThread(lecture(marie), { projet: PROJECT, id })).toMatchObject({
+      version: null,
+    });
+    await readDossier(lecture(marie), { projet: PROJECT });
+    expect(masked(info)).toEqual([]);
+
+    expect(await readThread(paul, { projet: PROJECT, id })).toMatchObject({ version: null });
+    expect(masked(info)).toEqual([['[leon]', 'fil.etat_masque']]);
+  });
+
+  it('le nom de l’auteur, sur une ligne, 80 caractères au plus', async () => {
+    const [paul, marie] = await team();
+    await adminDb
+      .update(users)
+      .set({ name: `Paul\n  Martin\t${'x'.repeat(100)}` })
+      .where(eq(users.id, paul.userId));
+    const id = await fil(paul);
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+
+    expect((await readThread(lecture(marie), { projet: PROJECT, id }))?.auteur).toBe(
+      `Paul Martin ${'x'.repeat(68)}`,
+    );
+    expect((await readDossier(lecture(marie), { projet: PROJECT })).fils[0]?.auteur).toBe(
+      `Paul Martin ${'x'.repeat(68)}`,
+    );
   });
 
   it('le dossier : mes fils, puis ceux qu’on m’a ouverts, avec leur auteur', async () => {
@@ -728,10 +784,10 @@ describe('un fil ouvert', () => {
   });
 
   // Le rangement, la liaison (findFils) et l'état (readFil) n'ont jamais le drapeau.
-  it('sans le drapeau, findFils ne rend que mes fils, dans l’ordre des ids (D34) ; avec, ceux qu’on m’a ouverts après', async () => {
+  it('findFils sans le drapeau : mes fils, dans l’ordre des ids (D34) ; avec : puis ceux qu’on m’a ouverts', async () => {
     const [paul, marie] = await team();
-    const miens = [await fil(marie), await fil(marie)].sort();
-    const sien = await fil(paul);
+    const miens = [await fil(marie, {}, dernier()), await fil(marie, {}, dernier())].sort();
+    const sien = await fil(paul, {}, premier());
     await ouvrir(paul, 'code', PROJECT, marie.userId);
     const found = (ctx: TenantContext) =>
       withTenant(ctx, async (tx) =>

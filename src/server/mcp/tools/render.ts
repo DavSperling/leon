@@ -368,8 +368,9 @@ export function renderLessons(lessons: Lesson[]): string {
   ].join('\n');
 }
 
-// Le `structuredContent` des lectures des fils au MCP (C9, D25) : des clés seulement. L'état, la première ligne d'une
-// version et le titre d'une source liée ne vont que dans le texte gardé.
+// Le `structuredContent` des lectures des fils au MCP (C9, D25) : des clés seulement, et le nom borné de l'auteur d'un
+// fil ouvert, le même que dans le texte (readFil). L'état, la première ligne d'une version et le titre d'une source
+// liée ne vont que dans le texte gardé.
 const prKeys = (prs: Array<{ repo: string; numero: number }>) =>
   prs.map(({ repo, numero }) => ({ repo, numero }));
 

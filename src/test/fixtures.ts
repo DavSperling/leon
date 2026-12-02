@@ -96,11 +96,13 @@ export async function seedSource(
   return { sourceId: source.id, turnId: turn.id };
 }
 
-// Un fil de travail (D21 du plan de la mémoire à disposition) : une source sans tour, privée à son auteur.
-export async function seedThread(ctx: TenantContext): Promise<string> {
+// Un fil de travail (D21 du plan de la mémoire à disposition) : une source sans tour, privée à son auteur. `id` : pour
+// un test qui dépend de l'ordre des ids.
+export async function seedThread(ctx: TenantContext, id?: string): Promise<string> {
   const [thread] = await adminDb
     .insert(sources)
     .values({
+      ...(id === undefined ? {} : { id }),
       tenantId: ctx.tenantId,
       kind: 'leon_fil',
       externalId: `leon:fil:github.com/acme/leon:${randomUUID()}`,

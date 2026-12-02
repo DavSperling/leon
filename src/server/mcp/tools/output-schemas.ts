@@ -78,18 +78,19 @@ export const FetchOutputSchema = z.object({
 
 // Les lectures des fils (T45, T54 ; C9, C12, D25) : des clés seulement (id, titre, dates, numéros), jamais l'état, la
 // première ligne d'une version ni le titre d'une source liée, qui ne vont que dans `content`, derrière la ligne de garde.
+// Seul nom : `auteur`, celui de l'auteur d'un fil ouvert (0108), sur une ligne, 80 caractères au plus (readFil).
 export const ThreadsOutputSchema = z.object({
   threads: z.array(
     z.object({
       id: z.string(),
       titre: z.string(),
-      // L'auteur d'un fil qu'on a ouvert au lecteur ; absent pour un fil à soi.
+      // L'auteur d'un fil qu'on a ouvert au lecteur, borné ; absent pour un fil à soi.
       auteur: z.string().optional(),
       date: z.string().nullable(),
       prs: z.array(PrKeySchema),
     }),
   ),
-  // Les fils du projet, au-delà des 20 rendus.
+  // Les fils du projet, les miens et ceux qu'on m'a ouverts, au-delà des 40 rendus au plus (20 de chaque).
   total: z.number().int(),
 });
 

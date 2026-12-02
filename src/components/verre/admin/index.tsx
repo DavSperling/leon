@@ -1,5 +1,7 @@
 import { formatRelative } from '@/lib/format';
 import type { AdminStats } from '@/server/admin/stats';
+import type { AccessRequest } from '@/server/auth/access';
+import { Button } from '../ui/button';
 import { PageHeader, Section } from '../ui/layout';
 import { GlassCard } from '../ui/surfaces';
 
@@ -199,7 +201,61 @@ function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) 
   );
 }
 
-export function AdminDashboard({ stats, now }: { stats: AdminStats; now: Date }) {
+// Pendant les essais, chaque nouvel espace attend l'accord d'un admin (auth/access.ts).
+type Approve = (formData: FormData) => Promise<void>;
+function AccessRequests({
+  requests,
+  approve,
+  now,
+}: {
+  requests: AccessRequest[];
+  approve: Approve;
+  now: Date;
+}) {
+  return (
+    <Section title="Demandes d’accès" count={requests.length}>
+      <GlassCard>
+        {requests.length === 0 ? (
+          <p className="px-5 py-4 text-ui text-muted">Aucune demande en attente.</p>
+        ) : (
+          <ul>
+            {requests.map((request, i) => (
+              <li
+                key={request.id}
+                className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 ${i > 0 ? 'border-t border-line' : ''}`}
+              >
+                <span className="min-w-0 flex-1 text-ui text-fg">
+                  {request.name} <span className="text-muted">· {request.email}</span>
+                </span>
+                <span className="text-ui text-fg-2">
+                  {formatRelative(request.requestedAt, now, 'fr')}
+                </span>
+                <form action={approve}>
+                  <input type="hidden" name="userId" value={request.id} />
+                  <Button type="submit" variant="primary" size="sm">
+                    Autoriser
+                  </Button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
+      </GlassCard>
+    </Section>
+  );
+}
+
+export function AdminDashboard({
+  stats,
+  requests,
+  approve,
+  now,
+}: {
+  stats: AdminStats;
+  requests: AccessRequest[];
+  approve: Approve;
+  now: Date;
+}) {
   const { utilisateurs, actifs, organisations, connexions, questions, couts } = stats;
   const seen = (iso: string | null) => (iso ? formatRelative(new Date(iso), now, 'fr') : 'jamais');
   const perQuestion =
@@ -209,6 +265,8 @@ export function AdminDashboard({ stats, now }: { stats: AdminStats; now: Date })
   return (
     <>
       <PageHeader title="Admin" />
+
+      <AccessRequests requests={requests} approve={approve} now={now} />
 
       {/* Le relevé : une seule feuille. Quatre lignes (un chiffre et ses 30 jours), puis quatre chiffres au pied. */}
       <GlassCard className="px-6 pt-1 pb-2">

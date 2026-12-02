@@ -6,6 +6,7 @@ import { slugify } from '@/lib/slug';
 import { db, pool } from '@/server/db/client';
 import { users } from '@/server/db/schema/auth';
 import { logError } from '@/server/log';
+import { accessGranted, requestAccess } from './access';
 import { auth } from './auth';
 import { findInvitation, joinWithInvitation } from './members';
 import { firstOrganizationId } from './tenant-context';
@@ -21,7 +22,8 @@ export type SignUpInput = z.infer<typeof SignUpInputSchema>;
 
 export type SignUpResult =
   | { ok: true; userId: string; tenantId: string }
-  | { ok: false; error: 'email_pris' | 'invalide' };
+  // `en_attente` : le compte est créé, mais son espace attend l'accord d'un admin (access.ts).
+  | { ok: false; error: 'email_pris' | 'invalide' | 'en_attente' };
 
 // L'inscription par un lien d'invitation : pas d'organisation à créer, on rejoint celle du lien.
 export const JoinInputSchema = SignUpInputSchema.omit({ organizationName: true }).extend({
@@ -49,7 +51,7 @@ async function emailTaken(email: string): Promise<boolean> {
 
 export type CreateOrganizationResult =
   | { ok: true; tenantId: string }
-  | { ok: false; error: 'deja_membre' | 'invalide' };
+  | { ok: false; error: 'deja_membre' | 'invalide' | 'en_attente' };
 
 // Rangée sur globalThis, comme le pool (db/client.ts) : Next compile ce module en plusieurs copies.
 const globalForQueue = globalThis as { leonOrganizationQueue?: Promise<unknown> };
@@ -79,6 +81,11 @@ export async function createOrganizationForUser(
 ): Promise<CreateOrganizationResult> {
   const name = SignUpInputSchema.shape.organizationName.safeParse(organizationName);
   if (!name.success) return { ok: false, error: 'invalide' };
+  // Pendant les essais, un nouvel espace attend l'accord d'un admin : la demande est notée, rien n'est créé.
+  if (!(await accessGranted(userId))) {
+    await requestAccess(userId);
+    return { ok: false, error: 'en_attente' };
+  }
 
   return inOrganizationQueue(async (): Promise<CreateOrganizationResult> => {
     const lockKey = [ORGANIZATION_LOCK_NAMESPACE, userId];
@@ -129,6 +136,8 @@ export async function createUserWithOrganization(input: SignUpInput): Promise<Si
     return null;
   });
   if (created?.ok) return { ok: true, userId, tenantId: created.tenantId };
+  // Le compte reste : la personne se connecte et attend l'accord à l'accueil (/welcome).
+  if (created?.error === 'en_attente') return { ok: false, error: 'en_attente' };
   // Pas de compte sans organisation : on le supprime (sessions et comptes suivent en cascade).
   await db.delete(users).where(eq(users.id, userId));
   return { ok: false, error: 'invalide' };

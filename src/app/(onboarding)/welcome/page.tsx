@@ -2,8 +2,10 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getTranslations } from 'next-intl/server';
 import { AboutStep } from '@/components/verre/onboarding/about-step';
+import { PendingStep } from '@/components/verre/onboarding/pending-step';
 import { onboardingReady } from '@/components/verre/onboarding/tools-model';
 import { onboardingSteps } from '@/lib/onboarding';
+import { accessGranted, requestAccess } from '@/server/auth/access';
 import { isSoleMember, readOnboardingMember, spaceRole } from '@/server/auth/onboarding';
 import { getSession, getUserContext } from '@/server/auth/session';
 import { getViewerProfile } from '@/server/auth/viewer';
@@ -25,6 +27,11 @@ export default async function WelcomePage() {
     .map((item) => item.id);
   const ctx = await getUserContext();
   if (!ctx) {
+    // Pendant les essais, un nouvel espace attend l'accord d'un admin : la demande part dès cette page.
+    if (!(await accessGranted(session.user.id))) {
+      await requestAccess(session.user.id);
+      return <PendingStep email={session.user.email} />;
+    }
     return (
       <AboutStep
         mode="newcomer"

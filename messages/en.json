@@ -2476,6 +2476,13 @@
       "connect": "Connect a tool",
       "openChat": "Open Chat",
       "sources": "The sources Leon is reading"
+    },
+    "pending": {
+      "title": "We’ve got your request",
+      "lead": "Leon is in private testing: the team opens workspaces one at a time. We’ll email {email} as soon as yours can be created.",
+      "emailSubject": "Your access to Leon is open",
+      "emailIntro": "Good news: you can now create your company’s workspace on Leon.",
+      "emailAction": "Create my workspace"
     }
   },
   "computer": {

@@ -91,6 +91,8 @@ export async function completeAboutStepAction(
     }
     const created = await createOrganizationForUser(session.user.id, company.data);
     if (!created.ok && created.error === 'invalide') return formError;
+    // Pas encore autorisée : l'accueil le lui dit.
+    if (!created.ok && created.error === 'en_attente') redirect('/welcome');
     // `deja_membre` : le premier de deux clics a déjà créé l'espace, on poursuit avec lui.
     ctx = created.ok
       ? await resolveTenantContext(session.user.id, created.tenantId)

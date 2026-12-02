@@ -226,7 +226,8 @@ export async function signUpAction(
 
   const { confirmation: _confirmation, ...input } = parsed.data;
   const created = await createUserWithOrganization(input);
-  if (!created.ok) {
+  // En attente d'accord, le compte existe : on poursuit comme une inscription, l'accueil dira d'attendre.
+  if (!created.ok && created.error !== 'en_attente') {
     const errors: Record<string, string> =
       created.error === 'email_pris' ? { email: t('emailTaken') } : { form: t('signUpFailed') };
     return { errors, values };

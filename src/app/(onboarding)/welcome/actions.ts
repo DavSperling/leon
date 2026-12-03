@@ -5,58 +5,43 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { PROVIDER_IDS } from '@/capture/turn';
 import { TOOLS_COOKIE, toolsCookieValue } from '@/components/verre/onboarding/tools-model';
-import { COMPANY_SIZES, GOALS } from '@/lib/onboarding';
+import { DEPARTMENT_IDS, GOALS } from '@/lib/onboarding';
+import { auth } from '@/server/auth/auth';
 import {
   completeMemberStep,
   completeOwnerStep,
   isSoleMember,
-  PlacementSchema,
   readOnboardingMember,
   spaceRole,
+  websitePages,
 } from '@/server/auth/onboarding';
-import { getSession, getUserContext } from '@/server/auth/session';
-import { createOrganizationForUser, SignUpInputSchema } from '@/server/auth/sign-up';
+import { getSession, getUserContext, requestHeaders } from '@/server/auth/session';
+import { createOrganizationForUser, OrganizationNameSchema } from '@/server/auth/sign-up';
 import { resolveTenantContext } from '@/server/auth/tenant-context';
+import { logError } from '@/server/log';
+import { normalizeWebsite } from '@/server/website/address';
+import { enqueueWebsiteRead } from '@/server/website/queue';
 
 // `errors` a un code par champ (`form` pour ce qui ne vise aucun champ). Le code est une clé de `onboarding.errors` :
 // le composant le traduit à l'affichage, donc un changement de langue après un refus traduit aussi les erreurs.
-export type AboutStepErrorCode = 'company' | 'department' | 'job' | 'seniority' | 'size' | 'form';
-export type AboutStepField =
-  | 'organizationName'
-  | 'department'
-  | 'job'
-  | 'seniority'
-  | 'size'
-  | 'form';
+export type AboutStepErrorCode = 'company' | 'website' | 'form';
+export type AboutStepField = 'organizationName' | 'website' | 'form';
 export type AboutStepErrors = Partial<Record<AboutStepField, AboutStepErrorCode>>;
 export type AboutStepState = { errors?: AboutStepErrors };
 
-// Cette action est la frontière de confiance : completeOwnerStep et completeMemberStep écrivent ce qu'on leur donne,
-// la base ne contraint que le niveau et la taille. Chaque identifiant est donc vérifié ici contre les listes de
-// `@/lib/onboarding`. Les schémas ne portent aucun message : fieldErrors() pose le code de chaque champ.
+// Cette action est la frontière de confiance : completeOwnerStep et completeMemberStep écrivent ce qu'on leur donne.
+// Le site, facultatif, n'est gardé que normalisé (website/address.ts) ; chaque attente est vérifiée contre `GOALS`.
 const GoalsSchema = z.array(z.enum(GOALS)).transform((goals) => [...new Set(goals)]);
 const MemberStepSchema = z.object({ goals: GoalsSchema });
-const OwnerStepSchema = PlacementSchema.safeExtend({
-  size: z.enum(COMPANY_SIZES),
-  goals: GoalsSchema,
+const WebsiteSchema = z.string().transform((value, issue) => {
+  if (value === '') return null;
+  const url = normalizeWebsite(value);
+  if (url === null) issue.addIssue({ code: 'custom', message: 'website' });
+  return url;
 });
-const CompanyNameSchema = SignUpInputSchema.shape.organizationName;
-
-const OWNER_FIELDS = ['department', 'job', 'seniority', 'size'] as const;
-const isOwnerField = (field: string): field is (typeof OWNER_FIELDS)[number] =>
-  (OWNER_FIELDS as readonly string[]).includes(field);
-
-// Pour ces champs, le code porte le nom du champ.
-function fieldErrors(error: z.ZodError): AboutStepErrors {
-  const errors: AboutStepErrors = {};
-  for (const issue of error.issues) {
-    const field = String(issue.path[0]);
-    // Une attente inconnue ne vient que d'un formulaire truqué : pas de champ où l'afficher.
-    const key = isOwnerField(field) ? field : 'form';
-    errors[key] ??= key;
-  }
-  return errors;
-}
+// Le rôle choisi à l'arrivée (maquette du 02/12) : un service de la liste, ou rien.
+const DepartmentSchema = z.union([z.literal('').transform(() => null), z.enum(DEPARTMENT_IDS)]);
+const NameSchema = z.string().trim().min(1).max(100);
 
 export async function completeAboutStepAction(
   _previous: AboutStepState,
@@ -66,26 +51,27 @@ export async function completeAboutStepAction(
   if (!session) redirect('/sign-in');
 
   const text = (name: string) => String(formData.get(name) ?? '').trim();
-  const values = {
-    organizationName: text('organizationName'),
-    department: text('department'),
-    job: text('job'),
-    seniority: text('seniority'),
-    size: text('size'),
-    goals: formData.getAll('goals').map(String),
-  };
   const formError: AboutStepState = { errors: { form: 'form' } };
 
+  // Le nom, redemandé à l'étape « Vous » : changé seulement s'il a changé (une panne ne retient pas l'arrivée).
+  const name = NameSchema.safeParse(text('name'));
+  if (name.success && name.data !== session.user.name) {
+    await auth.api
+      .updateUser({ body: { name: name.data }, headers: await requestHeaders() })
+      .catch((error) => logError('onboarding.name_failed', error));
+  }
+
   let ctx = await getUserContext();
+  // Le site n'est lu que pour un propriétaire (ou un nouveau venu, qui le devient) : un membre n'en envoie pas.
+  const website = WebsiteSchema.safeParse(text('website'));
   if (!ctx) {
     // Un nouveau venu : l'organisation n'est créée que si tout le formulaire est bon.
-    const company = CompanyNameSchema.safeParse(values.organizationName);
-    const owner = OwnerStepSchema.safeParse(values);
-    if (!company.success || !owner.success) {
+    const company = OrganizationNameSchema.safeParse(text('organizationName'));
+    if (!company.success || !website.success) {
       return {
         errors: {
           ...(company.success ? {} : { organizationName: 'company' as const }),
-          ...(owner.success ? {} : fieldErrors(owner.error)),
+          ...(website.success ? {} : { website: 'website' as const }),
         },
       };
     }
@@ -104,17 +90,28 @@ export async function completeAboutStepAction(
   if (!member) return formError;
   if (member.onboardedAt !== null) redirect('/');
 
-  // Seul le propriétaire écrit service, poste, niveau et taille ; tout autre rôle, ses attentes seulement.
+  // Seul le propriétaire donne le site ; tout autre rôle, ses attentes seulement.
   // Un `false` (étape validée entre-temps par l'autre clic) ne change pas la suite : l'appli avec une équipe, Vos outils sinon.
   if (spaceRole(member.role) === 'owner') {
-    const owner = OwnerStepSchema.safeParse(values);
-    if (!owner.success) return { errors: fieldErrors(owner.error) };
-    await completeOwnerStep(ctx, owner.data);
+    if (!website.success) return { errors: { website: 'website' } };
+    const department = DepartmentSchema.safeParse(text('department'));
+    if (!department.success) return formError;
+    const written = await completeOwnerStep(ctx, {
+      website: website.data,
+      department: department.data,
+    });
+    if (written && website.data !== null) {
+      // La lecture se fait en arrière-plan : un échec de mise en file ne retient pas l'onboarding.
+      const { tenantId, userId } = ctx;
+      await enqueueWebsiteRead({ tenantId, userId, url: website.data }).catch((error) =>
+        logError('site.enqueue_failed', error, { tenantId }),
+      );
+    }
     // Avec une équipe déjà là, l'appli : ni Vos outils ni Collaborateurs (spec : « Pas d'étapes 2 et 3 »).
     if (!(await isSoleMember(ctx))) redirect('/');
   } else {
-    const goals = MemberStepSchema.safeParse(values);
-    if (!goals.success) return { errors: fieldErrors(goals.error) };
+    const goals = MemberStepSchema.safeParse({ goals: formData.getAll('goals').map(String) });
+    if (!goals.success) return formError;
     await completeMemberStep(ctx, goals.data.goals);
   }
   redirect('/welcome/tools');
@@ -134,4 +131,10 @@ export async function chooseToolsAction(formData: FormData): Promise<void> {
     secure: process.env.NODE_ENV === 'production',
   });
   redirect('/welcome/tools?etape=brancher');
+}
+
+// L'écran de fin redemande où en est la lecture du site, le temps qu'elle se fasse. Sans espace : rien.
+export async function websitePagesAction(): Promise<string[]> {
+  const ctx = await getUserContext();
+  return ctx ? websitePages(ctx) : [];
 }

@@ -1,27 +1,20 @@
 'use client';
 
-import { ArrowLeft, Check } from 'lucide-react';
-import Link from 'next/link';
+import { AnimatePresence, motion } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, useEffect, useRef, useState, useTransition } from 'react';
-import { useFormStatus } from 'react-dom';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { chooseToolsAction } from '@/app/(onboarding)/welcome/actions';
 import type { ProviderId } from '@/capture/turn';
 import { ReturnNotice } from '@/components/verre/connexions/return-notice';
 import { ToolDialog } from '@/components/verre/connexions/tool-dialog';
-import { Button } from '@/components/verre/ui/button';
-import { ToolLogo } from '@/components/verre/ui/chips';
-import { Thing } from '@/components/verre/ui/thing';
 import type { OAuthNotice } from '@/lib/connection-form';
 import type { OnboardingStepId } from '@/lib/onboarding';
 import { cn } from '@/lib/verre/cn';
-import { nb } from '@/lib/verre/nb';
+import { useArrival, useArrivalNav } from './arrival';
+import { Check, EASE, Question, ToolLogo } from './arrival-ui';
 import { CodeToolsCard } from './code-tools-card';
-import { CONVERGE, Converge } from './converge';
-import { StaticThing } from './preview';
-import { OnboardingSteps } from './steps';
-import { codeToolsFirst, connectQueue, defaultChecked, type ToolState } from './tools-model';
+import { connectQueue, defaultChecked, type ToolState } from './tools-model';
 
 export type ToolsStepProps = {
   states: ToolState[];
@@ -33,129 +26,22 @@ export type ToolsStepProps = {
   nextHref: '/welcome/teammates' | '/welcome/ready';
   steps: OnboardingStepId[];
   notice: OAuthNotice | null;
-  /** La file « Branchez-les un par un » plutôt que le choix : après « Brancher », et au retour de l'éditeur. */
+  /** La file « Branchez-les un par un » plutôt que le choix : après le choix, et au retour de l'éditeur. */
   connecting: boolean;
   /** Le choix gardé (cookie) ; null : les outils conseillés. */
   chosen: ProviderId[] | null;
-  /** `curl -fsSL <leon>/install | sh`, bâtie côté serveur (`installCommand`) ; null quand l'adresse du serveur est refusée : le bloc « Vos outils de code » ne s'affiche pas. */
+  /** `curl -fsSL <leon>/install | sh` ; null quand l'adresse du serveur est refusée : pas de bloc « Vos outils de code ». */
   codeCommand: string | null;
-  /** La consigne de « Je demande à Claude » (`claudeCodeInstructions`) ; null avec la commande. */
+  /** La consigne de « Je demande à Claude » ; null avec la commande. */
   codeInstructions: string | null;
 };
 
-const H1 = 'text-h1 font-semibold tracking-[-0.02em] text-fg';
-const H2 = 'text-h2 font-semibold tracking-[-0.012em] text-fg';
-
-/** Ce qu'un outil déjà là dit en légende : branché par moi, par l'équipe, ou à reconnecter. */
-function useStatusCaption() {
-  const tt = useTranslations('onboarding.tools');
-  return ({ status, connectedBy, broken }: ToolState) =>
-    broken
-      ? tt('reconnectNeeded')
-      : status === 'mine'
-        ? tt('connected')
-        : tt('connectedBy', { name: connectedBy ?? '' });
-}
-
-const tick = (
-  <Check aria-hidden="true" strokeWidth={2.2} className="size-4 shrink-0 text-success" />
-);
-
-// Une tuile à cocher pour un outil proposé et libre : toute la tuile est le libellé de la vraie case (lue au clavier et
-// par les lecteurs d'écran) ; choisie, un trait d'encre et sa coche. Un outil déjà branché se lit seulement.
-function ChoiceTile({
-  state,
-  on,
-  onToggle,
-}: {
-  state: ToolState;
-  on: boolean;
-  onToggle: () => void;
-}) {
-  const tt = useTranslations('onboarding.tools');
-  const caption = useStatusCaption();
-  const { item, status, broken } = state;
-  const picture = <ToolLogo kind={item.id} size={28} />;
-  if (status !== 'free')
-    return (
-      <StaticThing
-        picture={picture}
-        name={item.label}
-        caption={caption(state)}
-        error={Boolean(broken)}
-        end={!broken && tick}
-      />
-    );
-  return (
-    <label
-      className={cn(
-        'tl tile cursor-pointer has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-fg',
-        on && 'border-fg hover:border-fg',
-      )}
-    >
-      <input
-        type="checkbox"
-        name="outils"
-        value={item.id}
-        checked={on}
-        onChange={onToggle}
-        className="sr-only"
-      />
-      <span className="tl__pic">{picture}</span>
-      <span className="tl__id">
-        <span className="tl__name">{item.label}</span>
-        <span className="tl__sub">
-          {item.memberAccess ? tt('members') : item.privateRaw ? tt('private') : tt('shared')}
-        </span>
-      </span>
-      <span
-        aria-hidden="true"
-        className={cn(
-          'grid size-5 shrink-0 place-items-center rounded-full border transition-colors duration-150',
-          on ? 'border-ink bg-ink text-on-ink' : 'border-line-strong',
-        )}
-      >
-        {on && <Check strokeWidth={2.6} className="size-3" />}
-      </span>
-    </label>
-  );
-}
-
-function ChooseSubmit({ count }: { count: number }) {
-  const tt = useTranslations('onboarding.tools');
-  const { pending } = useFormStatus();
-  return (
-    <Button type="submit" variant="primary" loading={pending}>
-      {tt('connectCount', { count })}
-    </Button>
-  );
-}
-
-/** Le titre de la vue à gauche, ses actions à droite (la seule pastille d'encre de la vue en dernier). */
-function Head({ title, children }: { title: string; children?: ReactNode }) {
-  return (
-    <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <h1 className={H1}>{title}</h1>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
-    </div>
-  );
-}
-
-/** Une section de tuiles : son titre, puis la grille du kit (mêmes colonnes que partout). */
-function Tiles({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <fieldset className="min-w-0">
-      <legend className={cn(H2, 'mb-3')}>{title}</legend>
-      <ul className="things">{children}</ul>
-    </fieldset>
-  );
-}
-
 /**
- * L'étape Vos outils de l'onboarding, en deux temps. D'abord le choix : seuls les outils qu'on sait brancher en un clic
- * sont proposés (les conseillés pour le poste déjà cochés), les autres sont annoncés « Bientôt ». Puis « Branchez-les
- * un par un » : chaque outil choisi est une carte ; un clic ouvre son panneau de Connexions (le même qu'ailleurs). Le
- * choix vit dans un cookie (le départ chez l'éditeur recharge la page), rien n'est gardé en base.
+ * L'étape « Outils » de la maquette (/welcome/tools), en deux temps. D'abord le choix : la grille des outils qu'on sait
+ * brancher en un clic sur ce serveur (les conseillés pour le rôle déjà cochés, ceux déjà branchés cochés d'office).
+ * Puis « Branchez-les un par un » : chaque outil choisi ouvre son panneau de Connexions (le même qu'ailleurs). Le
+ * choix vit dans un cookie (le départ chez l'éditeur recharge la page), rien n'est gardé en base. L'aperçu de droite
+ * montre ce que Leon lira.
  */
 export function ToolsStep({
   states,
@@ -164,17 +50,16 @@ export function ToolsStep({
   canConnect,
   consentUrl,
   nextHref,
-  steps,
   notice,
   connecting,
   chosen,
   codeCommand,
   codeInstructions,
 }: ToolsStepProps) {
-  const t = useTranslations('onboarding');
+  const ta = useTranslations('onboarding.arrival');
   const tt = useTranslations('onboarding.tools');
-  const tm = useTranslations('onboarding.teammates');
   const router = useRouter();
+  const { set } = useArrival();
   const [checked, setChecked] = useState<ReadonlySet<ProviderId>>(() =>
     chosen ? new Set(chosen) : defaultChecked(states),
   );
@@ -183,8 +68,8 @@ export function ToolsStep({
   const [shownId, setShownId] = useState<ProviderId | null>(failed);
   const [open, setOpen] = useState(failed !== null);
   const [session, setSession] = useState(0);
-  // Une clé branchée ne change que la base : on recharge pour que la file la voie.
   const [refreshing, startRefresh] = useTransition();
+  const [choosing, startChoose] = useTransition();
   const mainBox = useRef<HTMLDivElement>(null);
   const focusPending = useRef(false);
 
@@ -193,8 +78,6 @@ export function ToolsStep({
     if (!next.delete(id)) next.add(id);
     setChecked(next);
   };
-  // Le panneau de l'outil : le brancher, reconnecter ma connexion en erreur, ou brancher mon compte d'un outil de
-  // l'équipe. Le panneau rend lui-même le focus à ce qui l'a ouvert.
   const connect = (id: ProviderId) => {
     setSession((n) => n + 1);
     setShownId(id);
@@ -205,7 +88,6 @@ export function ToolsStep({
     setOpen(o);
     if (!o) startRefresh(() => router.refresh());
   };
-  // Ce qui l'a ouvert a disparu (la carte d'un outil branché) : le focus attend la fin du rechargement, puis la vue.
   const onCloseAutoFocus = (e: Event) => {
     e.preventDefault();
     if (refreshing) focusPending.current = true;
@@ -219,243 +101,170 @@ export function ToolsStep({
   }, [refreshing]);
 
   const offered = states.filter((s) => s.ready);
-  const recommended = offered.filter((s) => s.recommended);
-  const others = offered.filter((s) => !s.recommended);
-  const soon = [...states.filter((s) => !s.ready)].sort(
-    (a, b) => Number(b.recommended) - Number(a.recommended),
-  );
+  const reads = (s: ToolState) => s.status !== 'free' && !s.broken;
   const queue = connectQueue(states, checked);
   // Sans rien à brancher (un choix perdu, un autre navigateur), on revient au choix.
   const inQueue = connecting && queue.length > 0;
   const toConnect = queue.filter((s) => s.status === 'free' || s.broken).length;
   const done = queue.length - toConnect;
-  // La prochaine à brancher porte la pastille d'encre.
   const next = queue.find((s) => s.status === 'free' || s.broken) ?? null;
-  const already = states.filter((s) => s.recommended && s.connectedBy !== null);
   const shown = states.find((s) => s.item.id === shownId);
-  // Le dessin, à droite : chaque outil proposé et son trait vers le point de Leon. Coché ou branché, le trait passe à
-  // l'encre ; dans la file, c'est le branchement qui le trace. Au-delà de ce que le dessin tient, les traits à l'encre d'abord.
-  const reads = (s: ToolState) => s.status !== 'free' && !s.broken;
-  // Un serveur qui ne branche encore rien : les outils à venir, en pointillé, plutôt qu'une colonne vide.
-  const lines = (inQueue ? queue : offered.length > 0 ? offered : soon.slice(0, 6)).map((s) => ({
-    id: s.item.id,
-    on: reads(s) || (!inQueue && s.status === 'free' && checked.has(s.item.id)),
-  }));
-  const drawing = lines.length > 0 && (
-    <aside aria-hidden="true" className="sticky top-8 pt-1 max-lg:hidden">
-      <Converge
-        items={
-          lines.length > CONVERGE.max
-            ? [...lines.filter((l) => l.on), ...lines.filter((l) => !l.on)]
-            : lines
-        }
-      />
-    </aside>
-  );
-  const COLUMNS =
-    'grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-x-14 lg:grid-cols-[minmax(0,1fr)_360px]';
-  // En tête pour un service qui travaille dans un dépôt (GitHub ou GitLab conseillé), à la fin sinon.
-  const codeTools =
-    codeCommand !== null ? (
-      <CodeToolsCard command={codeCommand} instructions={codeInstructions} />
-    ) : null;
-  const codeToolsAtTop = codeToolsFirst(states);
-  const nextLabel = nextHref === '/welcome/ready' ? tm('enter') : t('continue');
   // Un échec qui nomme un outil se dit dans son panneau ; le reste (une réussite, un échec sans outil) ici.
   const pageNotice = notice && !(inQueue && failed) ? notice : null;
 
-  // « Déjà branché pour votre espace » : chaque outil de l'équipe, et « Brancher mon compte » dans son panneau.
-  const alreadySection = already.length > 0 && (
-    <section className="min-w-0">
-      <h2 className={cn(H2, 'mb-3')}>{tt('alreadyTitle')}</h2>
-      <ul className="things">
-        {already.map((state) => (
-          <li key={state.item.id}>
-            {state.status === 'mine' ? (
-              <StaticThing
-                picture={<ToolLogo kind={state.item.id} size={28} />}
-                name={state.item.label}
-                caption={tt('ownConnected')}
-                end={tick}
-              />
-            ) : (
-              <Thing
-                picture={<ToolLogo kind={state.item.id} size={28} />}
-                name={state.item.label}
-                caption={tt('connectedBy', { name: state.connectedBy ?? '' })}
-                pill={tt('connectOwn')}
-                label={`${tt('connectOwn')} ${state.item.label}`}
-                onClick={() => connect(state.item.id)}
-              />
-            )}
-          </li>
-        ))}
-      </ul>
-    </section>
+  // L'aperçu : ce que Leon lira, cochés et déjà branchés pendant le choix, la file ensuite.
+  const hub = (inQueue ? queue : offered.filter((s) => reads(s) || checked.has(s.item.id))).map(
+    (s) => ({ id: s.item.id, name: s.item.label }),
+  );
+  const hubKey = hub.map((tool) => tool.id).join(',');
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `hubKey` résume `hub`
+  useEffect(() => set({ tools: hub }), [hubKey, set]);
+
+  const choose = () => {
+    const data = new FormData();
+    for (const id of checked) data.append('outils', id);
+    startChoose(() => chooseToolsAction(data));
+  };
+  useArrivalNav(
+    inQueue
+      ? {
+          label: toConnect === 0 ? ta('next') : ta('later'),
+          canNext: true,
+          back: '/welcome/tools',
+          next: () => router.push(nextHref),
+        }
+      : {
+          label: toConnect > 0 ? ta('next') : ta('skip'),
+          canNext: true,
+          pending: choosing,
+          next: toConnect > 0 ? choose : () => router.push(nextHref),
+        },
   );
 
   return (
-    <div ref={mainBox} tabIndex={-1} className="grid min-w-0 gap-6 outline-none">
-      <OnboardingSteps steps={steps} current="tools" />
-
+    <div ref={mainBox} tabIndex={-1} className="outline-none">
       {inQueue ? (
-        <div className="grid min-w-0 gap-10">
-          <div className="grid gap-3">
-            <Link
-              href="/welcome/tools"
-              className="inline-flex w-fit items-center gap-1.5 rounded-sm text-label text-muted underline-offset-4 hover:text-fg hover:underline max-shell:min-h-11"
-            >
-              <ArrowLeft aria-hidden="true" strokeWidth={1.8} className="size-3.5" />
-              {tt('edit')}
-            </Link>
-            <Head title={tt('connectTitle')}>
-              <p role="status" className="text-ui text-muted">
-                {tt('progress', { done, total: queue.length })}
-              </p>
-            </Head>
-            <ReturnNotice notice={pageNotice} consentUrl={consentUrl} className="mt-3 mb-0" />
-          </div>
-
-          <div className={COLUMNS}>
-            <div className="grid min-w-0 gap-10">
-              <ul className="things">
-                {queue.map((state) => {
-                  const { item, status, broken } = state;
-                  const ready = status === 'mine' && !broken;
-                  const picture = <ToolLogo kind={item.id} size={36} />;
-                  return (
-                    <li key={item.id} data-queue={item.id}>
-                      {ready ? (
-                        <StaticThing
-                          size="card"
-                          picture={picture}
-                          name={item.label}
-                          caption={tt('connected')}
-                          end={tick}
-                        />
-                      ) : (
-                        <Thing
-                          size="card"
-                          picture={picture}
-                          name={item.label}
-                          caption={broken ? tt('reconnectNeeded') : tt('toConnect')}
-                          error={Boolean(broken)}
-                          pill={broken ? tt('reconnect') : tt('connect')}
-                          pillInk={next?.item.id === item.id}
-                          label={`${broken ? tt('reconnect') : tt('connect')} ${item.label}`}
-                          onClick={() => connect(item.id)}
-                        />
+        <Question title={tt('connectTitle')} sub={tt('progress', { done, total: queue.length })}>
+          <ReturnNotice notice={pageNotice} consentUrl={consentUrl} className="mt-0 mb-4" />
+          <ul className="grid gap-2.5">
+            {queue.map((state, i) => {
+              const { item, broken } = state;
+              const ready = reads(state);
+              const action = broken ? tt('reconnect') : tt('connect');
+              return (
+                <motion.li
+                  key={item.id}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: 0.4 + i * 0.025, duration: 0.45, ease: EASE }}
+                  className="flex h-[68px] items-center gap-4 rounded-2xl border border-line bg-card px-4"
+                >
+                  <ToolLogo id={item.id} className="size-[26px]" />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[15px] font-semibold">{item.label}</div>
+                    <div
+                      className={cn(
+                        'truncate text-[13px]',
+                        broken ? 'text-destructive' : 'text-faint',
                       )}
-                    </li>
-                  );
-                })}
-              </ul>
-
-              {toConnect === 0 ? (
-                <div className="grid justify-items-start gap-4">
-                  <p role="status" className={H2}>
-                    <span className="mark is-on">{nb(tt('allDone'))}</span>
-                  </p>
-                  <Button asChild variant="primary">
-                    <Link href={nextHref}>{nextLabel}</Link>
-                  </Button>
-                </div>
-              ) : (
-                <Button asChild variant="quiet" className="-ml-4 w-fit">
-                  <Link href={nextHref}>{tt('later')}</Link>
-                </Button>
-              )}
-
-              {alreadySection}
+                    >
+                      {ready ? tt('connected') : broken ? tt('reconnectNeeded') : tt('toConnect')}
+                    </div>
+                  </div>
+                  {ready ? (
+                    <span className="flex size-[18px] items-center justify-center rounded-full bg-ink text-paper">
+                      <Check className="size-2.5" />
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => connect(item.id)}
+                      aria-label={`${action} ${item.label}`}
+                      className={cn(
+                        'h-9 rounded-full px-4 text-[14px] font-medium transition-colors',
+                        next?.item.id === item.id
+                          ? 'bg-ink text-paper'
+                          : 'border border-line bg-card text-ink hover:border-line-strong',
+                      )}
+                    >
+                      {action}
+                    </button>
+                  )}
+                </motion.li>
+              );
+            })}
+          </ul>
+          {toConnect === 0 && (
+            <p role="status" className="mt-5 text-[15px] font-medium">
+              <span className="ob-hl">{tt('allDone')}</span>
+            </p>
+          )}
+          {codeCommand !== null && (
+            <div className="mt-8">
+              <CodeToolsCard command={codeCommand} instructions={codeInstructions} />
             </div>
-            {drawing}
-          </div>
-        </div>
+          )}
+        </Question>
       ) : (
-        <form action={chooseToolsAction} className="grid min-w-0 gap-10">
-          <div className="grid gap-3">
-            <Head title={tt('title')}>
-              {toConnect > 0 ? (
-                <>
-                  <Button asChild variant="quiet">
-                    <Link href={nextHref}>{tt('skip')}</Link>
-                  </Button>
-                  <ChooseSubmit count={toConnect} />
-                </>
-              ) : (
-                <Button asChild variant="primary">
-                  <Link href={nextHref}>{nextLabel}</Link>
-                </Button>
-              )}
-            </Head>
-            <ReturnNotice notice={pageNotice} consentUrl={consentUrl} className="mt-3 mb-0" />
-          </div>
-
-          <div className={COLUMNS}>
-            <div className="grid min-w-0 gap-10">
-              {codeToolsAtTop && codeTools}
-
-              {offered.length > 0 ? (
-                <>
-                  {recommended.length > 0 && (
-                    <Tiles title={tt('recommended')}>
-                      {recommended.map((state) => (
-                        <li key={state.item.id} className="min-w-0">
-                          <ChoiceTile
-                            state={state}
-                            on={checked.has(state.item.id)}
-                            onToggle={() => toggle(state.item.id)}
-                          />
-                        </li>
-                      ))}
-                    </Tiles>
-                  )}
-                  {others.length > 0 && (
-                    <Tiles title={tt('readyTitle')}>
-                      {others.map((state) => (
-                        <li key={state.item.id} className="min-w-0">
-                          <ChoiceTile
-                            state={state}
-                            on={checked.has(state.item.id)}
-                            onToggle={() => toggle(state.item.id)}
-                          />
-                        </li>
-                      ))}
-                    </Tiles>
-                  )}
-                </>
-              ) : (
-                <p className="rounded-card border border-dashed border-line-strong px-5 py-4 text-ui text-muted">
-                  {nb(tt('noneReady'))}
-                </p>
-              )}
-
-              {soon.length > 0 && (
-                // Ce qui n'est pas encore là se lit en une ligne discrète : des rectangles éteints ressemblaient à une panne.
-                <section className="min-w-0">
-                  <h2 className="mb-2.5 text-label font-medium text-muted">{tt('soonTitle')}</h2>
-                  <ul className="flex flex-wrap gap-x-5 gap-y-2.5">
-                    {soon.slice(0, 8).map(({ item }) => (
-                      <li
-                        key={item.id}
-                        className="inline-flex items-center gap-2 text-ui text-muted"
-                      >
-                        <ToolLogo kind={item.id} size={18} className="opacity-60 grayscale" />
-                        {item.label}
-                      </li>
-                    ))}
-                    {soon.length > 8 && <li className="text-ui text-muted">{tt('soonMore')}</li>}
-                  </ul>
-                </section>
-              )}
-
-              {!codeToolsAtTop && codeTools}
-
-              {alreadySection}
+        <Question title={ta('toolsTitle')} sub={ta('toolsSub')}>
+          <ReturnNotice notice={pageNotice} consentUrl={consentUrl} className="mt-0 mb-4" />
+          {offered.length > 0 ? (
+            <div className="grid grid-cols-4 gap-2.5 max-sm:grid-cols-3">
+              {offered.map((state, i) => {
+                const { item } = state;
+                const fixed = reads(state);
+                const on = fixed || checked.has(item.id);
+                return (
+                  <motion.button
+                    key={item.id}
+                    type="button"
+                    aria-pressed={on}
+                    aria-disabled={fixed || undefined}
+                    onClick={() => !fixed && toggle(item.id)}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.4 + i * 0.025, duration: 0.45, ease: EASE }}
+                    whileTap={fixed ? undefined : { scale: 0.96 }}
+                    className={cn(
+                      'relative flex h-[78px] flex-col items-center justify-center gap-2 rounded-2xl border bg-card text-[13px] font-medium transition-[border-color,box-shadow] duration-200',
+                      on
+                        ? 'border-ink shadow-[0_0_0_1px_var(--ink)]'
+                        : 'border-line hover:border-line-strong',
+                    )}
+                  >
+                    <ToolLogo id={item.id} className="size-[26px]" />
+                    {item.label}
+                    {fixed && (
+                      <span className="sr-only">
+                        ,{' '}
+                        {state.status === 'mine'
+                          ? tt('connected')
+                          : tt('connectedBy', { name: state.connectedBy ?? '' })}
+                      </span>
+                    )}
+                    <AnimatePresence>
+                      {on && (
+                        <motion.span
+                          initial={{ scale: 0 }}
+                          animate={{ scale: 1 }}
+                          exit={{ scale: 0 }}
+                          transition={{ type: 'spring', stiffness: 500, damping: 28 }}
+                          className="absolute top-2 right-2 flex size-[18px] items-center justify-center rounded-full bg-ink text-paper"
+                        >
+                          <Check className="size-2.5" />
+                        </motion.span>
+                      )}
+                    </AnimatePresence>
+                  </motion.button>
+                );
+              })}
             </div>
-            {drawing}
-          </div>
-        </form>
+          ) : (
+            <p className="rounded-2xl border border-dashed border-line-strong px-5 py-4 text-[15px] text-muted">
+              {tt('noneReady')}
+            </p>
+          )}
+        </Question>
       )}
 
       <ToolDialog

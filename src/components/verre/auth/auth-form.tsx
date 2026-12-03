@@ -39,22 +39,13 @@ const FIELDS: Record<AuthPage, (FieldDef | [FieldDef, FieldDef])[]> = {
     { name: 'email', label: 'email', type: 'email', autoComplete: 'email' },
     { name: 'password', label: 'password', type: 'password', autoComplete: 'current-password' },
   ],
-  // L'entreprise d'abord : c'est l'espace qu'on crée. Pas d'aide « 8 caractères minimum » : les deux marques le disent.
+  // Trois champs : l'entreprise se nomme à l'accueil (/welcome). Pas d'aide « 8 caractères minimum » : la marque le dit.
   inscription: [
-    { name: 'organizationName', label: 'companyName', type: 'text', autoComplete: 'organization' },
     [
       { name: 'name', label: 'name', type: 'text', autoComplete: 'name' },
       { name: 'email', label: 'email', type: 'email', autoComplete: 'email' },
     ],
-    [
-      { name: 'password', label: 'password', type: 'password', autoComplete: 'new-password' },
-      {
-        name: 'confirmation',
-        label: 'confirmPassword',
-        type: 'password',
-        autoComplete: 'new-password',
-      },
-    ],
+    { name: 'password', label: 'password', type: 'password', autoComplete: 'new-password' },
   ],
   // Un compte existant ne rejoint pas l'espace : il appartient déjà à une autre organisation (la règle sous l'adresse).
   invitation: [
@@ -279,7 +270,10 @@ export function AuthForm({
       {(
         [
           ['passwordMinLength', password.length >= 8],
-          ['passwordsMatch', password.length > 0 && confirmation === password],
+          // Seule l'invitation demande la confirmation.
+          ...(page === 'invitation'
+            ? [['passwordsMatch', password.length > 0 && confirmation === password] as const]
+            : []),
         ] as const
       ).map(([key, ok]) => (
         <li
@@ -392,7 +386,8 @@ export function AuthForm({
             )}
             {rules}
             {formError && (
-              <div className="grid justify-items-start gap-2">
+              // Un refus se dit tout de suite : il n'attend pas le rythme d'arrivée de la feuille.
+              <div className="grid animate-none justify-items-start gap-2">
                 <AuthNote tone="error">{formError}</AuthNote>
                 {formError === signedUpNotIn && (
                   <Button asChild size="xs" className="ml-4">

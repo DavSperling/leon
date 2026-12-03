@@ -242,14 +242,19 @@ describe('page de l’étape Vos outils', () => {
     expect(JSON.stringify(props)).not.toContain('abcd');
   });
 
-  it('un service inconnu ou absent ne conseille rien', async () => {
+  // Le propriétaire ne donne plus son service à l'onboarding : les outils d'un dirigeant restent conseillés.
+  it('un service inconnu ou absent conseille les outils d’un dirigeant', async () => {
+    vi.mocked(listCatalog).mockReturnValue([catalogItem('github'), catalogItem('gmail')] as never);
+    const recommended = async () =>
+      ((await render()).props.states as { item: { id: string }; recommended: boolean }[])
+        .filter((s) => s.recommended)
+        .map((s) => s.item.id);
+
     vi.mocked(readOnboardingMember).mockResolvedValue(member({ department: null }));
-    const none = (await render()).props.states as { recommended: boolean }[];
-    expect(none.some((s) => s.recommended)).toBe(false);
+    expect(await recommended()).toEqual(['gmail']);
 
     vi.mocked(readOnboardingMember).mockResolvedValue(member({ department: 'toString' }));
-    const unknown = (await render()).props.states as { recommended: boolean }[];
-    expect(unknown.some((s) => s.recommended)).toBe(false);
+    expect(await recommended()).toEqual(['gmail']);
   });
 
   // S13 : la commande et la consigne de « Je demande à Claude » sont bâties côté serveur ; sans adresse de serveur

@@ -1,10 +1,10 @@
 import { NextIntlClientProvider } from 'next-intl';
 import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import en from '../../../../messages/en.json';
 import fr from '../../../../messages/fr.json';
-import { CodeToolsCard } from './code-tools-card';
+import { type ArrivalNav, useArrival, useArrivalNav } from './arrival';
 import { toolStates } from './tools-model';
 import { ToolsStep, type ToolsStepProps } from './tools-step';
 
@@ -18,7 +18,12 @@ vi.mock('@/components/verre/connexions/tool-dialog', async () => {
   };
 });
 vi.mock('@/app/(onboarding)/welcome/actions', () => ({ chooseToolsAction: vi.fn() }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const push = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push }) }));
+// Le cadre de l'arrivée : l'étape lui passe le bas de la colonne (`useArrivalNav`) et l'aperçu (`set`).
+vi.mock('./arrival', () => ({ useArrival: vi.fn(), useArrivalNav: vi.fn() }));
+const set = vi.fn();
+const nav = () => vi.mocked(useArrivalNav).mock.lastCall?.[0] as ArrivalNav;
 
 const COMMAND = 'curl -fsSL https://leon.example/install | sh';
 const INSTRUCTIONS = `Install Leon: ${COMMAND}`;
@@ -80,81 +85,71 @@ const render = (element: ReactElement, locale: 'en' | 'fr' = 'en') =>
     }),
   ).replaceAll(/<link rel="preload"[^>]*>/g, '');
 
-const checkbox = (html: string, id: string) =>
-  html.match(new RegExp(`<input[^>]*value="${id}"[^>]*>`))?.[0] ?? null;
+// La tuile d'un outil dans la grille du choix : un bouton qui dit s'il est coché.
+const tile = (html: string, id: string) =>
+  html.match(
+    new RegExp(
+      `<button[^>]*aria-pressed="(true|false)"[^>]*>(?:(?!</button>).)*?/logos/${id}\\.svg`,
+    ),
+  )?.[0] ?? null;
 
-// La carte de la file qui porte la pastille d'encre : la prochaine à brancher.
-const inked = (html: string) =>
-  html
-    .split('data-queue="')
-    .slice(1)
-    .find((card) => card.slice(0, card.indexOf('</li>')).includes('tl__pill--ink'))
-    ?.split('"')[0] ?? null;
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(useArrival).mockReturnValue({ set } as never);
+});
 
 describe('ToolsStep : le choix', () => {
-  it('ne propose à cocher que les outils prêts, les conseillés déjà cochés', () => {
+  it('ne propose que les outils prêts, les conseillés déjà cochés', () => {
     const html = render(step({ recommended: ['gmail', 'linear'] }));
 
-    expect(checkbox(html, 'gmail')).toContain('checked');
-    expect(checkbox(html, 'github')).not.toContain('checked');
-    expect(checkbox(html, 'linear')).toBeNull();
-    expect(checkbox(html, 'slack')).toBeNull();
+    expect(tile(html, 'gmail')).toContain('aria-pressed="true"');
+    expect(tile(html, 'github')).toContain('aria-pressed="false"');
+    expect(html).not.toContain('/logos/linear.svg');
+    expect(html).not.toContain('/logos/slack.svg');
   });
 
-  it('annonce les autres « Bientôt disponibles », sans case', () => {
-    const html = render(step());
-    const soon = html.slice(html.indexOf('Coming soon'));
+  it('avec des outils à brancher, « Continuer » (vers la file) plutôt que « Passer »', () => {
+    render(step({ recommended: ['github', 'gmail'] }));
 
-    expect(soon).toContain('linear');
-    expect(soon).toContain('slack');
-    expect(soon).not.toContain('<input');
-  });
-
-  it('le bouton compte ce qu’il reste à brancher et part vers la file', () => {
-    const html = render(step({ recommended: ['github', 'gmail'] }));
-
-    expect(html).toContain('type="submit"');
-    expect(html).toContain('Connect 2 tools');
-    expect(html).toContain('I’ll connect them later');
+    expect(nav()).toMatchObject({ label: 'Continue', canNext: true, pending: false });
+    expect(nav().back).toBeUndefined();
   });
 
   it('reprend le choix gardé plutôt que les conseils', () => {
     const html = render(step({ recommended: ['gmail'], chosen: ['github'] }));
 
-    expect(checkbox(html, 'github')).toContain('checked');
-    expect(checkbox(html, 'gmail')).not.toContain('checked');
+    expect(tile(html, 'github')).toContain('aria-pressed="true"');
+    expect(tile(html, 'gmail')).toContain('aria-pressed="false"');
   });
 
-  it('un outil déjà branché se lit, sans case ; rien à brancher : Continuer mène à la suite', () => {
+  it('un outil déjà branché est coché d’office ; rien à brancher : « Passer » mène à la suite', () => {
     const html = render(step({ conns: [mine('github')], chosen: [] }));
 
-    expect(checkbox(html, 'github')).toBeNull();
-    expect(html).not.toContain('type="submit"');
-    expect(html).toContain('href="/welcome/teammates"');
-    expect(html).toContain('>Continue<');
+    expect(tile(html, 'github')).toContain('aria-disabled="true"');
+    expect(nav().label).toBe('Skip');
+    nav().next();
+    expect(push).toHaveBeenCalledWith('/welcome/teammates');
   });
 });
 
 describe('ToolsStep : la file « Branchez-les un par un »', () => {
-  it('une carte par outil, la pastille d’encre sur le premier à brancher, le panneau fermé', () => {
+  it('une ligne par outil, la pastille d’encre sur le premier à brancher, le panneau fermé', () => {
     const html = render(step({ connecting: true, chosen: ['github', 'gmail'] }));
 
-    expect(html).toContain('Connect them one by one');
     expect(html).toContain('Connected: 0 of 2');
-    expect(inked(html)).toBe('github');
-    expect(html).toContain('aria-label="Connect gmail"');
+    expect(html).toMatch(/aria-label="Connect github" class="[^"]*bg-ink/);
+    expect(html).not.toMatch(/aria-label="Connect gmail" class="[^"]*bg-ink/);
     expect(html).toContain('data-open="false"');
-    expect(html).toContain('href="/welcome/tools"');
-    expect(html).toContain('I’ll connect the rest later');
+    expect(nav()).toMatchObject({ label: 'Later', back: '/welcome/tools' });
   });
 
-  it('un outil branché est coché et la progression avance ; le suivant s’ouvre', () => {
+  it('un outil branché est coché et la progression avance ; le suivant prend l’encre', () => {
     const html = render(
       step({ connecting: true, chosen: ['github', 'gmail'], conns: [mine('github')] }),
     );
 
     expect(html).toContain('Connected: 1 of 2');
-    expect(inked(html)).toBe('gmail');
+    expect(html).toMatch(/aria-label="Connect gmail" class="[^"]*bg-ink/);
     expect(html).not.toContain('aria-label="Connect github"');
   });
 
@@ -171,74 +166,57 @@ describe('ToolsStep : la file « Branchez-les un par un »', () => {
     expect(html).toContain('data-dialog="gmail" data-open="true"');
   });
 
-  it('tout branché : le bravo et Continuer', () => {
+  it('tout branché : le bravo et « Continuer »', () => {
     const html = render(
       step({ connecting: true, chosen: ['gmail'], conns: [mine('github'), mine('gmail')] }),
     );
 
     expect(html).toContain('Everything is connected');
-    expect(html).toContain('href="/welcome/teammates"');
-    expect(html).not.toContain('tl__pill');
+    expect(nav().label).toBe('Continue');
+    nav().next();
+    expect(push).toHaveBeenCalledWith('/welcome/teammates');
   });
 
   it('sans rien dans la file (choix perdu), on revient au choix', () => {
     const html = render(step({ connecting: true, chosen: [] }));
 
-    expect(html).not.toContain('Connect them one by one');
-    expect(html).toContain('Ready to connect');
+    expect(html).not.toContain('Connected: 0');
+    expect(tile(html, 'gmail')).not.toBeNull();
   });
 
   it('se lit en français', () => {
     const html = render(step({ connecting: true, chosen: ['gmail'] }), 'fr');
 
-    expect(html).toContain('Branchez-les un par un');
     expect(html).toContain('Branchés : 0 sur 1');
+    expect(nav().label).toBe('Plus tard');
   });
 });
 
 describe('ToolsStep : Vos outils de code', () => {
-  const withCode = (recommended: string[], codeCommand: string | null) =>
-    step({ recommended, codeCommand, codeInstructions: codeCommand && INSTRUCTIONS });
+  const withCode = (codeCommand: string | null, connecting = true) =>
+    step({
+      connecting,
+      chosen: ['gmail'],
+      codeCommand,
+      codeInstructions: codeCommand && INSTRUCTIONS,
+    });
 
-  it('vient en tête, avant les outils, quand le service travaille dans un dépôt', () => {
-    const html = render(withCode(['github', 'linear'], COMMAND));
+  it('vient après la file', () => {
+    const html = render(withCode(COMMAND));
 
     expect(html).toContain(COMMAND);
-    expect(html.indexOf(CARD)).toBeGreaterThan(-1);
-    expect(html.indexOf(CARD)).toBeLessThan(html.indexOf('<fieldset'));
-  });
-
-  // Le bouton « Brancher » vit dans l'en-tête, à côté du titre : le bloc passe seulement après les outils.
-  it('vient à la fin, après les outils, pour les autres services', () => {
-    const html = render(withCode(['linear', 'gmail'], COMMAND));
-
-    expect(html.indexOf(CARD)).toBeGreaterThan(html.lastIndexOf('</fieldset>'));
-    expect(html.indexOf('type="submit"')).toBeLessThan(html.indexOf('<fieldset'));
+    expect(html.indexOf(CARD)).toBeGreaterThan(html.indexOf('/logos/gmail.svg'));
   });
 
   it('ne s’affiche pas sans commande : l’adresse du serveur est refusée, rien de faux à copier', () => {
-    const html = render(withCode(['github'], null));
+    expect(render(withCode(null))).not.toContain(CARD);
+  });
 
-    expect(html).not.toContain(CARD);
-    expect(html).not.toContain('/settings#ordinateurs');
+  it('ne s’affiche pas pendant le choix, que la maquette garde à la grille seule', () => {
+    expect(render(withCode(COMMAND, false))).not.toContain(CARD);
   });
 
   it('se lit en français', () => {
-    expect(render(withCode(['github'], COMMAND), 'fr')).toContain('Vos outils de code');
-  });
-
-  // Seul le bloc s'ajoute : les cases cochées et le bouton restent ce qu'ils étaient.
-  it('ne change que par le bloc, en tête comme à la fin', () => {
-    for (const recommended of [['github', 'linear'], ['gmail']]) {
-      const without = render(withCode(recommended, null));
-      const withCard = render(withCode(recommended, COMMAND));
-      const card = render(
-        createElement(CodeToolsCard, { command: COMMAND, instructions: INSTRUCTIONS }),
-      );
-
-      expect(withCard).toContain(card);
-      expect(withCard.replace(card, '')).toBe(without);
-      expect(without).toContain('Connect 1 tool');
-    }
+    expect(render(withCode(COMMAND), 'fr')).toContain('Vos outils de code');
   });
 });

@@ -91,12 +91,30 @@ describe('AdminDashboard', () => {
       'Derniers inscrits',
     ])
       expect(text(html)).toContain(label.replace('’', "'").replace("'", '&#x27;'));
-    expect(html).toContain('role="img"');
+    // les quatre séries par jour du relevé
+    expect(html.match(/role="img"/g)).toHaveLength(4);
+    for (const series of [
+      'Questions par jour',
+      'Inscriptions par jour',
+      'Connexions par jour',
+      'Coût des API par jour',
+    ])
+      expect(text(html)).toContain(series);
     expect(text(html)).toContain('Discussions');
     expect(text(html)).toContain('60,00 $');
     expect(text(html)).toContain('Aucun connecteur branché.');
     expect(text(html)).toContain('Atelier');
     expect(text(html)).toContain('jamais');
+  });
+
+  it('garde les détails du relevé : 2FA, tokens, appels non chiffrés, colonnes de questions', () => {
+    const shown = text(html);
+    expect(shown).toContain('31 comptes avec la 2FA');
+    expect(shown).toContain('2,5 M tokens lus');
+    expect(shown).toContain('3 appels à un modèle sans tarif connu ne sont pas chiffrés.');
+    expect(shown).toContain('Questions (30 j)');
+    expect(shown).toMatch(/Atelier 4 12 50 2/);
+    expect(shown).toContain('+12 en 7 jours');
   });
 
   it('sans demande, pas de section « En attente d’accord »', () => {

@@ -271,7 +271,7 @@
     "skipToContent": "Aller au contenu",
     "askLeonButton": "Demander à Leon",
     "askOrSearch": "Demander ou chercher…",
-    "searchPlaceholder": "Demandez à Leon, ou trouvez un outil, une personne, un document",
+    "searchPlaceholder": "Demander, chercher ou aller quelque part",
     "openMenu": "Ouvrir le menu",
     "menu": "Menu",
     "primaryNavigation": "Navigation principale",
@@ -292,6 +292,8 @@
     "askLeon": "Demander à Leon : {query}",
     "askingLeon": "Envoi à Leon…",
     "searchQuery": "Chercher : {query}",
+    "leonGroup": "Leon",
+    "escapeKey": "Échap",
     "paletteTitle": "Demander à Leon ou chercher",
     "suggestions": "Suggestions",
     "needsAttention": "À régler",
@@ -530,7 +532,13 @@
     "personNameEmail": "Nom ou adresse e-mail de la personne",
     "nameOrEmail": "Nom ou e-mail",
     "add": "Ajouter",
-    "cancel": "Annuler"
+    "cancel": "Annuler",
+    "allTools": "Tous les outils",
+    "allTypes": "Tous les types",
+    "anyTime": "Toujours",
+    "everyone": "Tout le monde",
+    "clearAll": "Effacer",
+    "clearAllLabel": "Retirer tous les filtres"
   },
   "common": {
     "copy": "Copier",
@@ -551,8 +559,6 @@
   },
   "discussions": {
     "modelUnavailable": "Aucun modèle d’IA n’est branché sur ce serveur : Leon ne peut pas répondre. La recherche, elle, marche.",
-    "yourDiscussions": "Vos discussions",
-    "newQuestion": "Comment Leon peut-il vous aider ?",
     "newQuestionLabel": "Nouvelle discussion : votre question à Leon",
     "busy": "Leon répond…",
     "questionTooLong": "Écrivez une question de 4 000 caractères au plus.",
@@ -560,7 +566,7 @@
     "deleteSuccess": "Discussion supprimée.",
     "deleteFailed": "Impossible de supprimer cette discussion. Réessayez.",
     "deleteDescription": "La discussion et tous ses messages seront effacés. Cette action est définitive.",
-    "newQuestionPlaceholder": "Posez une autre question…",
+    "newQuestionPlaceholder": "Poser une autre question",
     "disabledPlaceholder": "Leon ne peut pas répondre sur ce serveur",
     "delete": "Supprimer",
     "continueUnavailable": "Cette recherche ne peut pas devenir une discussion.",
@@ -569,15 +575,19 @@
     "examplesLabel": "Essayez par exemple",
     "newTitle": "Nouvelle discussion",
     "ask": "Demander",
-    "reads": "Leon lit {tools}. Ouvrir Connexions.",
-    "keep": "La garder",
+    "keep": "Garder",
     "deleteTitle": "Supprimer cette discussion ?",
     "deleting": "Suppression…",
-    "visibleTo": "Visible par",
-    "onlyYou": "Vous seul",
-    "started": "Commencée",
-    "questions": "Questions",
-    "sourcesCited": "Sources citées"
+    "visibleOnlyYou": "Visible par vous seul",
+    "history": "Historique",
+    "historySearch": "Rechercher une discussion",
+    "historyEmpty": "Aucune discussion pour l’instant.",
+    "historyNone": "Aucune discussion ne porte ce titre.",
+    "sources": "Sources",
+    "showSources": "Voir les sources",
+    "hideSources": "Fermer les sources",
+    "whatToKnow": "Que voulez-vous savoir ?",
+    "askPlaceholder": "Poser une question à Leon"
   },
   "thread": {
     "title": "Discussion",
@@ -600,6 +610,7 @@
   },
   "discussionView": {
     "sourceLabel": "Source {number} : {title}",
+    "noSources": "Cette réponse ne cite aucune source.",
     "you": "Vous :",
     "searchSeeds": "Résultats de la recherche",
     "untitled": "Sans titre",
@@ -623,6 +634,7 @@
     },
     "action": {
       "label": "Action proposée par Leon",
+      "awaiting": "Leon propose · attend votre accord",
       "kinds": {
         "creer_branche": "Créer la branche {branch} dans {repo}, depuis {from} (commit {sha}).",
         "supprimer_branche": "Supprimer la branche {branch} de {repo} (dernier commit {sha}).",
@@ -761,6 +773,7 @@
     "shortPageDescription": "Cette page est vide : les résultats s’arrêtent avant.",
     "firstPage": "Revenir à la première page",
     "sources": "Sources",
+    "results": "Résultats",
     "untitled": "Sans titre"
   },
   "agents": {

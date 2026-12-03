@@ -1,13 +1,16 @@
 'use client';
 
 import { X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { type FormEvent, useEffect, useRef, useState, useTransition } from 'react';
+import { SYNTAX, SYNTAX_EN } from '@/components/search/examples';
 import { SEARCH_INPUT_ID, searchHref } from '@/components/search/url-state';
-import { Button, IconButton, Strokes } from '@/components/verre';
+import { IconButton } from '@/components/verre';
+import { Logo } from '@/components/verre/shell/brand';
 import { QUERY_MAX_CHARS } from '@/lib/search-limits';
-import { useMinWidth } from '@/lib/verre';
+import { nb, useMinWidth } from '@/lib/verre';
 
 /** Le champ qui a le focus attend une saisie : « / » ne doit pas l'interrompre. */
 const typing = (el: EventTarget | null) =>
@@ -17,14 +20,17 @@ const typing = (el: EventTarget | null) =>
     el.getAttribute('role') === 'combobox');
 
 /**
- * Le champ de la page des résultats (la seule place où chercher sur cet écran : la barre du haut n'y est pas). C'est la
- * même barre, à la même place, signée des mêmes trois traits : elle garde les mots qu'on vient d'y écrire. Un
+ * Le champ de la page des résultats (la seule place où chercher sur cet écran : la barre du haut n'y est pas), signé du
+ * logo de Leon : il garde les mots qu'on vient d'y écrire. « Syntaxe de recherche » déplie l'aide des filtres dessous. Un
  * formulaire ordinaire (`/?q=…`) ; sans JavaScript, il marche encore. Avec, la recherche se fait sans recharger la page.
  * « / » y ramène le curseur depuis n'importe où dans la page.
  */
 export function SearchBar({ query }: { query: string }) {
   const router = useRouter();
   const t = useTranslations('search');
+  const welcome = useTranslations('welcome');
+  const locale = useLocale();
+  const [syntax, setSyntax] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const form = useRef<HTMLFormElement>(null);
   const [value, setValue] = useState(query);
@@ -52,17 +58,17 @@ export function SearchBar({ query }: { query: string }) {
   };
 
   return (
-    <search aria-label={t('memoryLabel')}>
+    <search aria-label={t('memoryLabel')} className="block max-w-[820px]">
       <form
         ref={form}
         action="/"
         onSubmit={submit}
-        className="group flex h-[52px] items-center gap-3.5 rounded-card border border-line bg-sheet pr-2 pl-[18px] shadow-sheet transition-[border-color,box-shadow] duration-150 hover:border-line-strong hover:shadow-lift focus-within:border-fg-2 focus-within:shadow-lift max-shell:h-12 max-sm:gap-2.5 max-sm:pl-3.5"
+        className="flex h-14 items-center gap-3 rounded-2xl border border-fg bg-sheet px-5 shadow-[0_10px_30px_-18px_rgba(15,15,13,0.3)] max-sm:gap-2.5 max-sm:px-4"
       >
         <label htmlFor={SEARCH_INPUT_ID} className="sr-only">
           {t('searchEverything')}
         </label>
-        <Strokes />
+        <Logo className="size-5" />
         <input
           ref={input}
           id={SEARCH_INPUT_ID}
@@ -79,7 +85,7 @@ export function SearchBar({ query }: { query: string }) {
           enterKeyHint="search"
           aria-keyshortcuts="/ Meta+K Control+K"
           aria-busy={pending || undefined}
-          className="h-full min-w-0 flex-1 bg-transparent text-lead text-ellipsis text-fg outline-none placeholder:text-muted focus-visible:outline-none max-shell:text-base"
+          className="h-full min-w-0 flex-1 bg-transparent text-[16px] text-ellipsis text-fg outline-none placeholder:text-icon focus-visible:outline-none"
         />
         {value !== '' && (
           <IconButton
@@ -94,10 +100,41 @@ export function SearchBar({ query }: { query: string }) {
             className="text-icon"
           />
         )}
-        <Button type="submit" variant="quiet" size="sm" className="shrink-0">
+        {/* Entrée envoie ; le bouton reste pour le formulaire sans JavaScript */}
+        <button type="submit" className="sr-only">
           {t('submit')}
-        </Button>
+        </button>
+        <button
+          type="button"
+          aria-expanded={syntax}
+          aria-controls="syntaxe-recherche"
+          onClick={() => setSyntax(!syntax)}
+          className="shrink-0 rounded-sm text-[13px] font-medium whitespace-nowrap text-muted underline decoration-line-strong underline-offset-4 transition-colors hover:text-fg max-sm:hidden"
+        >
+          {welcome('syntax')}
+        </button>
       </form>
+      <AnimatePresence initial={false}>
+        {syntax && (
+          <motion.div
+            id="syntaxe-recherche"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+            className="overflow-hidden"
+          >
+            <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-1.5 rounded-2xl bg-selected p-4 font-mono text-[13px] max-sm:grid-cols-1">
+              {(locale === 'en' ? SYNTAX_EN : SYNTAX).map((s) => (
+                <div key={s.code}>
+                  <dt className="inline text-fg">{s.code}</dt>{' '}
+                  <dd className="inline font-sans text-muted">{nb(s.text)}</dd>
+                </div>
+              ))}
+            </dl>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </search>
   );
 }

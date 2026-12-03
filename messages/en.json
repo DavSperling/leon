@@ -271,7 +271,7 @@
     "skipToContent": "Skip to content",
     "askLeonButton": "Ask Leon",
     "askOrSearch": "Ask or search…",
-    "searchPlaceholder": "Ask Leon, or find a tool, a person, a document",
+    "searchPlaceholder": "Ask, search or go somewhere",
     "openMenu": "Open menu",
     "menu": "Menu",
     "primaryNavigation": "Primary navigation",
@@ -292,6 +292,8 @@
     "askLeon": "Ask Leon: {query}",
     "askingLeon": "Asking Leon…",
     "searchQuery": "Search: {query}",
+    "leonGroup": "Leon",
+    "escapeKey": "Esc",
     "paletteTitle": "Ask Leon or search",
     "suggestions": "Suggestions",
     "needsAttention": "Needs attention",
@@ -530,7 +532,13 @@
     "personNameEmail": "Person’s name or email address",
     "nameOrEmail": "Name or email",
     "add": "Add",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "allTools": "All tools",
+    "allTypes": "All types",
+    "anyTime": "Any time",
+    "everyone": "Everyone",
+    "clearAll": "Clear",
+    "clearAllLabel": "Remove all filters"
   },
   "common": {
     "copy": "Copy",
@@ -551,8 +559,6 @@
   },
   "discussions": {
     "modelUnavailable": "No AI model is connected to this server, so Leon can’t answer. Search still works.",
-    "yourDiscussions": "Your discussions",
-    "newQuestion": "How can Leon help?",
     "newQuestionLabel": "New discussion: your question for Leon",
     "busy": "Leon is replying…",
     "questionTooLong": "Enter a question of no more than 4,000 characters.",
@@ -560,7 +566,7 @@
     "deleteSuccess": "Discussion deleted.",
     "deleteFailed": "Couldn’t delete this discussion. Please try again.",
     "deleteDescription": "The discussion and all its messages will be deleted. This can’t be undone.",
-    "newQuestionPlaceholder": "Ask another question…",
+    "newQuestionPlaceholder": "Ask another question",
     "disabledPlaceholder": "Leon can’t answer on this server",
     "delete": "Delete",
     "continueUnavailable": "This search can’t be continued as a discussion.",
@@ -569,15 +575,19 @@
     "examplesLabel": "Try asking",
     "newTitle": "New discussion",
     "ask": "Ask",
-    "reads": "Leon reads {tools}. Open Connections.",
-    "keep": "Keep it",
+    "keep": "Keep",
     "deleteTitle": "Delete this discussion?",
     "deleting": "Deleting…",
-    "visibleTo": "Visible to",
-    "onlyYou": "Only you",
-    "started": "Started",
-    "questions": "Questions",
-    "sourcesCited": "Sources cited"
+    "visibleOnlyYou": "Visible to you only",
+    "history": "History",
+    "historySearch": "Search discussions",
+    "historyEmpty": "No discussions yet.",
+    "historyNone": "No discussion has that title.",
+    "sources": "Sources",
+    "showSources": "Show sources",
+    "hideSources": "Hide sources",
+    "whatToKnow": "What would you like to know?",
+    "askPlaceholder": "Ask Leon a question"
   },
   "thread": {
     "title": "Discussion",
@@ -600,6 +610,7 @@
   },
   "discussionView": {
     "sourceLabel": "Source {number}: {title}",
+    "noSources": "This answer cites no sources.",
     "you": "You:",
     "searchSeeds": "Search results",
     "untitled": "Untitled",
@@ -623,6 +634,7 @@
     },
     "action": {
       "label": "Action proposed by Leon",
+      "awaiting": "Leon suggests · waiting for your approval",
       "kinds": {
         "creer_branche": "Create the branch {branch} in {repo}, from {from} (commit {sha}).",
         "supprimer_branche": "Delete the branch {branch} from {repo} (last commit {sha}).",
@@ -761,6 +773,7 @@
     "shortPageDescription": "This page is empty because the results end earlier.",
     "firstPage": "Back to the first page",
     "sources": "Sources",
+    "results": "Results",
     "untitled": "Untitled"
   },
   "agents": {

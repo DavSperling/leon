@@ -120,6 +120,99 @@ describe('ouvrirPartage', () => {
     expect(visible.rows).toEqual([]);
   });
 
+  // Le partage (étape 3) tient les adhésions de l'auteur et du destinataire jusqu'à sa validation : le retrait de l'un
+  // ou de l'autre l'attend, puis son déclencheur emporte le partage validé.
+  it.each([
+    ['du destinataire', 'david'],
+    ['de l’auteur', 'amos'],
+  ] as const)(
+    'un retrait %s pendant le partage l’emporte : réinvité, rien ne se rallume',
+    async (_, qui) => {
+      const equipier = await equipe();
+      const { amos, david } = equipier;
+      const session = await seedIndexed(amos, {
+        kind: 'claude_code',
+        metadata: { project: PROJET },
+      });
+      const cle = await withTenant(amos, async (tx) => {
+        const { rows } = await tx.execute<{ cle: string }>(
+          sql`select creer_cle_partage('code', ${PROJET}, ${david.userId}::uuid) as cle`,
+        );
+        return rows[0]?.cle ?? '';
+      });
+      await withTenant(amos, (tx) =>
+        tx.execute(sql`select tamponner_cle(${cle}::uuid, ${TAMPON_LOT})`),
+      );
+      const tenu = Promise.withResolvers<void>();
+      const donne = Promise.withResolvers<number>();
+      const partage = withTenant(amos, async (tx) => {
+        await tx.execute(sql`select donner_partage(${cle}::uuid, ${david.userId}::uuid)`);
+        const { rows } = await tx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+        donne.resolve(rows[0]?.pid ?? 0);
+        await tenu.promise;
+      });
+      const pid = await donne.promise;
+      let retire = false;
+      const retrait = adminDb
+        .delete(memberTable)
+        .where(eq(memberTable.userId, equipier[qui].userId))
+        .returning()
+        .then((rows) => {
+          retire = true;
+          return rows;
+        });
+      await bloquePar(pid, () => retire);
+      tenu.resolve();
+      await partage;
+      const [membre] = await retrait;
+      if (membre) await adminDb.insert(memberTable).values({ ...membre, id: randomUUID() });
+      const visible = await withTenant({ ...david, partages: true }, (tx) =>
+        tx.execute(sql`select id from sources where id = ${session.sourceId}`),
+      );
+
+      const { rows } = await adminPool.query('select 1 from partages where cle_id = $1', [cle]);
+      expect(rows).toEqual([]);
+      expect(visible.rows).toEqual([]);
+    },
+  );
+
+  // L'inverse : un retrait pas encore validé ; le partage l'attend, puis est refusé.
+  it.each([
+    ['du destinataire', 'delete from member where "userId" = $1', 'david'],
+    ['d’un groupe destinataire', 'delete from groupes where id = $1', 'groupe'],
+    ['de l’auteur', 'delete from member where "userId" = $1', 'amos'],
+  ] as const)('un retrait %s déjà en cours fait refuser le partage', async (_, retrait, qui) => {
+    const { amos, david, groupe } = await equipe();
+    const retire = { amos: amos.userId, david: david.userId, groupe }[qui];
+    const destinataire = qui === 'groupe' ? groupe : david.userId;
+    const autre = await adminPool.connect();
+    try {
+      await autre.query('begin');
+      await autre.query(retrait, [retire]);
+      const { rows: moi } = await autre.query<{ pid: number }>('select pg_backend_pid() as pid');
+      let fini = false;
+      const ouvert = ouvrirPartage(amos, {
+        famille: 'documents',
+        projet: null,
+        destinataire,
+      }).finally(() => {
+        fini = true;
+      });
+      ouvert.catch(() => {}); // rejetée pendant l'attente : lue plus bas, pas « non gérée »
+      await bloquePar(moi[0]?.pid ?? 0, () => fini);
+      await autre.query('commit');
+
+      expect(await ouvert).toBe('refuse');
+    } finally {
+      await autre.query('rollback').catch(() => {});
+      autre.release();
+    }
+    const { rows } = await adminPool.query('select 1 from partages where ouvert_par = $1', [
+      amos.userId,
+    ]);
+    expect(rows).toEqual([]);
+  });
+
   it('liste par famille, puis par dépôt', async () => {
     const { amos, david } = await equipe();
     for (const [famille, projet] of [
@@ -300,8 +393,8 @@ describe('ouvrirPartage', () => {
     expect((await sansCleDetail(amos, PROJET))?.sources).toBe(0);
   });
 
-  // Le partage (étape 3) tient le compte du destinataire (for share) et vérifie la clé ; une suppression d'organisation
-  // tient la clé (sa cascade) et demande ce compte. Le partage, qui attendait la clé, est annulé (40P01) et se refait.
+  // Le partage (étape 3) tient le compte du destinataire (for share), puis attend la clé ; ici, un client tient la clé
+  // et demande ce compte. Le partage, qui attendait la clé, est annulé (40P01) et se refait.
   it('un interblocage pendant le partage : il se refait, un seul partage', async () => {
     const { amos, david, groupe } = await equipe();
     expect(

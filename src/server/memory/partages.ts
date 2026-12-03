@@ -150,8 +150,8 @@ export async function ouvrirPartage(
         }),
       );
     } while (tamponnees > 0);
-    // Le partage verrouille le compte du destinataire : une suppression d'organisation (sa cascade tient la clé) peut
-    // s'interbloquer avec lui. Refait, il ne double rien (on conflict do nothing), ou est refusé si tout est parti.
+    // Le partage verrouille les adhésions, puis le compte du destinataire, puis attend la clé (0109). Refait après un
+    // interblocage ou un délai, il ne double rien (on conflict do nothing), ou est refusé si tout est parti.
     await enReprise('partage.donner', REPRISES, () =>
       withTenant(ctx, (tx) =>
         tx.execute(sql`select donner_partage(${cle}::uuid, ${destinataire}::uuid)`),

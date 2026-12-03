@@ -272,8 +272,8 @@ export async function deleteAccount(
 }
 
 // Réservé au propriétaire actif : tout part, pour tout le monde.
-// Tout se fait dans la transaction (Pipedream et les e-mails sont à l'appelant) : un interblocage avec un partage qui
-// verrouille un compte (donner_partage, 0109) la refait entière, sans rien doubler.
+// Tout se fait dans la transaction (Pipedream et les e-mails sont à l'appelant) : un interblocage (40P01) la refait
+// entière, sans rien doubler.
 export async function deleteOrganization(ctx: TenantContext): Promise<DeletionResult> {
   return enReprise('organisation.suppression', ['40P01'], () =>
     withTenant(ctx, async (tx) => {

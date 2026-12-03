@@ -492,15 +492,24 @@ $$;
 revoke all on function tamponner_cle(uuid, integer) from public;
 grant execute on function tamponner_cle(uuid, integer) to leon_app;
 
--- Ouvrir, 3/3, en dernier : rien n'est lisible avant que tout soit tamponné. Ouvrir deux fois ne double rien. Le
--- compte du destinataire est verrouillé (for share) avant d'être validé : une suppression de ce compte (deleteAccount
--- pose deleted_at, puis retirer_partages_recus) attend ce partage et l'emporte, ou est déjà validée et le refuse. Un
--- groupe n'a pas de ligne `user` : rien à verrouiller.
+-- Ouvrir, 3/3, en dernier : rien n'est lisible avant que tout soit tamponné. Ouvrir deux fois ne double rien. Avant
+-- d'être validé, le partage verrouille les adhésions de l'auteur et du destinataire (for key share, comme une clé
+-- étrangère : un rôle change sans attendre), dans l'ordre des id de lockMembers, puis le groupe destinataire, puis le
+-- compte du destinataire (for share). Un retrait (removeMember, supprimer_groupe) ou une suppression de compte
+-- (deleteAccount, lockMembers puis deleted_at) attend ce partage et l'emporte (déclencheurs, retirer_partages_recus),
+-- ou est déjà validé et le fait refuser : en read committed, une ligne supprimée pendant l'attente n'est pas rendue, et
+-- la validation lit ensuite un nouvel instantané. Les adhésions d'abord et par id, comme deleteAccount et
+-- deleteOrganization : ni l'un ni l'autre ne tient le compte ou le groupe sans tenir déjà les adhésions.
 create function donner_partage(p_cle uuid, p_destinataire uuid) returns void
 language plpgsql volatile security definer set search_path = public, pg_temp as $$
 begin
+  perform 1 from member where "organizationId" = app_tenant() and "userId" in (app_user(), p_destinataire)
+   order by id for key share;
+  perform 1 from groupes where tenant_id = app_tenant() and id = p_destinataire for key share;
   perform 1 from "user" where id = p_destinataire for share;
-  if not destinataire_valide(p_destinataire) or not exists (
+  if not destinataire_valide(p_destinataire)
+     or not exists (select 1 from member where "organizationId" = app_tenant() and "userId" = app_user())
+     or not exists (
        select 1 from cles_partage where id = p_cle and tenant_id = app_tenant() and owner_user_id = app_user()) then
     raise exception 'partage refusé' using errcode = 'insufficient_privilege';
   end if;

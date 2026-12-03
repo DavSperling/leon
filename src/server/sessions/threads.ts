@@ -209,8 +209,13 @@ export async function writeLists(
 export const has = (name: Liste, item: unknown) =>
   sql`s.metadata->${name}::text @> ${JSON.stringify([item])}::jsonb`;
 
-// Les fils de l'auteur sur ce projet (null : sur tous), hors absorbés, qui ont une de ces clés, dans l'ordre des ids
-// (D34).
+// Une ligne du lecteur, ou d'un auteur qui la lui a ouverte (0109), sous cet alias. Sans le drapeau `partages` de
+// withTenant (le rangement, la liaison, l'état), app_partages() est vide : seulement les siennes.
+export const mienOuOuvert = (alias: string, ctx: TenantContext): SQL =>
+  sql`(${sql.identifier(alias)}.owner_user_id = ${ctx.userId} or ${sql.identifier(alias)}.cle_partage = any(app_partages()))`;
+
+// Les fils du lecteur sur ce projet (null : sur tous), hors absorbés, qui ont une de ces clés, dans l'ordre des ids
+// (D34) ; avec le drapeau `partages`, ceux qu'on lui a ouverts ensuite, dans l'ordre des ids.
 export async function findFils(
   tx: Tx,
   ctx: TenantContext,
@@ -219,10 +224,10 @@ export async function findFils(
 ): Promise<Fil[]> {
   const { rows } = await tx.execute<Fil>(sql`
     select s.id, s.metadata from sources s
-    where s.tenant_id = ${ctx.tenantId} and s.owner_user_id = ${ctx.userId} and s.kind = ${FIL}
+    where s.tenant_id = ${ctx.tenantId} and ${mienOuOuvert('s', ctx)} and s.kind = ${FIL}
       ${project === null ? sql`` : sql`and s.metadata->>'project' = ${project}`}
       and s.metadata->>'absorbe_par' is null and (${sql.join(keys, sql` or `)})
-    order by s.id`);
+    order by (s.owner_user_id = ${ctx.userId}) desc, s.id`);
   return rows;
 }
 

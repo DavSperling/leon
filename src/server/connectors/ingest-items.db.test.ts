@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { ingestRuns, sources, turns } from '@/server/db/schema/memory';
 import { withTenant } from '@/server/db/with-tenant';
 import { enqueuePipelineStep } from '@/server/pipeline/queue';
 import { adminPool } from '@/test/db';
 import { createTestTenant, seedConnection } from '@/test/fixtures';
+import { interbloquer, ligne } from '@/test/interblocage';
 import {
   type ConnectionRef,
   ingestConnectorItems,
@@ -42,6 +43,7 @@ afterAll(async () => {
 });
 
 beforeEach(() => vi.mocked(enqueuePipelineStep).mockReset());
+afterEach(() => vi.restoreAllMocks());
 
 // Une connexion GitHub de l'équipe, créée par `ctx` (fixture partagée, secret chiffré).
 async function connectionOf(ctx: TenantContext): Promise<ConnectionRef> {
@@ -306,6 +308,32 @@ describe('ingestConnectorItems', () => {
     expect(edited.runs).toHaveLength(1);
     const sourceId = await sourceIdOf(paul, externalId);
     expect(await readTurns(paul, sourceId)).toHaveLength(4);
+  });
+
+  it('un interblocage (une ouverture qui tamponne) : la relève reprend, et chaque tour ne s’écrit qu’une fois', async () => {
+    const connection = await connectionOf(paul);
+    const [b, a] = [`issue:b-${randomUUID()}`, `issue:a-${randomUUID()}`];
+    const premiers = [b, a].map((id) => normalized(connectorItem(id, [body('Premier.')])));
+    await ingestConnectorItems(paul, connection, premiers);
+    const [idB, idA] = [await sourceIdOf(paul, b), await sourceIdOf(paul, a)];
+    const suite = [b, a].map((id) =>
+      normalized(connectorItem(id, [body('Premier.'), comment(1, 'Suite.')])),
+    );
+    const info = vi.spyOn(console, 'info');
+
+    // La relève tient B, puis attend A, que le client tient avant de demander B.
+    const result = await interbloquer(ligne('sources', idA), ligne('sources', idB), () =>
+      ingestConnectorItems(paul, connection, suite),
+    );
+
+    expect(result).toMatchObject({ sources: 2, turns: 2 });
+    expect(await readTurns(paul, idB)).toHaveLength(2);
+    expect(await readTurns(paul, idA)).toHaveLength(2);
+    expect(info).toHaveBeenCalledWith('[leon]', 'reprise', {
+      label: 'connecteur.ingestion',
+      code: '40P01',
+      essai: 1,
+    });
   });
 
   it('crée une source et un run par élément quand trois arrivent en un appel', async () => {

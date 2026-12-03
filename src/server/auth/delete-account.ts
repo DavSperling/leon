@@ -1,9 +1,11 @@
 import { and, asc, eq, inArray, isNull, ne, type SQL, sql } from 'drizzle-orm';
+import { enReprise } from '@/server/db/retry';
 import { apiTokens } from '@/server/db/schema/api-tokens';
 import { members, organizations, users } from '@/server/db/schema/auth';
 import { connections } from '@/server/db/schema/connections';
 import { invitationLinks } from '@/server/db/schema/invitation-links';
 import { lecons, propositionsMemoire, versionsMemoire } from '@/server/db/schema/memory';
+import { partages } from '@/server/db/schema/partage';
 import { brouillons, lignesFiche, reponsesAgent } from '@/server/db/schema/portrait';
 import { aboutSuggestions, agendas } from '@/server/db/schema/search';
 import { type Tx, withTenant } from '@/server/db/with-tenant';
@@ -220,6 +222,10 @@ export async function deleteAccount(
     await tx.delete(brouillons).where(eq(brouillons.userId, ctx.userId));
     // Ses versions (C12) : ses sources restent, pas ce qui a été écrit d'après elles.
     await tx.delete(versionsMemoire).where(eq(versionsMemoire.ownerUserId, ctx.userId));
+    // Ses partages (0109), faits et reçus : ses sessions restent, plus personne ne les lit par eux. Seul l'auteur
+    // referme : ce qu'on lui a ouvert part par retirer_partages_recus (0109), bornée à lui dans cette organisation.
+    await tx.delete(partages).where(eq(partages.ouvertPar, ctx.userId));
+    await tx.execute(sql`select retirer_partages_recus()`);
     // Ses notes, écrites par ses agents (D38, A12), partent avec elle ; l'app ne supprime pas de source :
     // supprimer_notes_du_compte (0067) le fait, bornée à ses notes dans cette organisation.
     await tx.execute(sql`select supprimer_notes_du_compte()`);
@@ -266,10 +272,14 @@ export async function deleteAccount(
 }
 
 // Réservé au propriétaire actif : tout part, pour tout le monde.
+// Tout se fait dans la transaction (Pipedream et les e-mails sont à l'appelant) : un interblocage (40P01) la refait
+// entière, sans rien doubler.
 export async function deleteOrganization(ctx: TenantContext): Promise<DeletionResult> {
-  return withTenant(ctx, async (tx) => {
-    // L'organisation, puis ses fils par la cascade : l'ordre de writeVersion (lockTarget).
-    await lockMembers(tx, ctx.tenantId);
-    return removeOrganization(tx, ctx, await readState(tx, ctx));
-  });
+  return enReprise('organisation.suppression', ['40P01'], () =>
+    withTenant(ctx, async (tx) => {
+      // L'organisation, puis ses fils par la cascade : l'ordre de writeVersion (lockTarget).
+      await lockMembers(tx, ctx.tenantId);
+      return removeOrganization(tx, ctx, await readState(tx, ctx));
+    }),
+  );
 }

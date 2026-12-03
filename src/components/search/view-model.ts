@@ -158,7 +158,10 @@ export function toPreviewView(
     turns: context.turns.map((turn) => ({
       turnId: turn.turnId,
       speaker:
-        turn.authorName?.trim() || (locale === 'en' ? ROLE_SPEAKERS_EN : ROLE_SPEAKERS)[turn.role],
+        turn.authorName?.trim() ||
+        // Une source qu'un coéquipier a ouverte au lecteur : le « Vous » de ses messages, c'est son auteur.
+        (turn.role === 'user' ? source.ouvertPar : undefined) ||
+        (locale === 'en' ? ROLE_SPEAKERS_EN : ROLE_SPEAKERS)[turn.role],
       ts: turn.ts,
       text: turn.text,
       isHit: turn.isHit,

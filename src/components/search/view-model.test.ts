@@ -173,6 +173,27 @@ describe('toPreviewView', () => {
     ).toEqual(['Vous', 'Assistant', 'Document', 'Participant', 'Julie Martin', 'Participant']);
   });
 
+  // Une source qu'un coéquipier a ouverte au lecteur : ses messages sont ceux de l'auteur, pas « Vous ».
+  it('nomme l’auteur sur les tours « utilisateur » d’une source ouverte par un coéquipier', () => {
+    const speakers = (locale: string, ouvertPar?: string) =>
+      toPreviewView(
+        {
+          source: { ...source, ...(ouvertPar ? { ouvertPar } : {}) },
+          turns: [
+            turn({ role: 'user', authorName: null }),
+            turn({ role: 'assistant', authorName: null }),
+            turn({ role: 'user', authorName: 'Julie Martin' }),
+          ],
+        },
+        locale,
+      ).turns.map((t) => t.speaker);
+
+    expect(speakers('fr', 'Amos Koskas')).toEqual(['Amos Koskas', 'Assistant', 'Julie Martin']);
+    expect(speakers('en', 'Amos Koskas')).toEqual(['Amos Koskas', 'Assistant', 'Julie Martin']);
+    expect(speakers('fr')).toEqual(['Vous', 'Assistant', 'Julie Martin']);
+    expect(speakers('en')).toEqual(['You', 'Assistant', 'Julie Martin']);
+  });
+
   // Les coulisses (lot 14) : un tour de l'agent qui n'est pas un message, et qui le dit, en français comme en anglais.
   it('nomme les trois rôles des coulisses, en français et en anglais', () => {
     const backstage = ['raisonnement', 'sous_agent', 'appel_outil'] as const;

@@ -217,7 +217,7 @@ export function AddPanel({
               onValueChange={setPartage}
               disabled={sending}
               options={options}
-              className="max-w-[280px]"
+              className="h-auto min-h-10 max-w-[340px] py-1.5 max-shell:h-auto max-shell:min-h-11"
             />
           </Field>
 

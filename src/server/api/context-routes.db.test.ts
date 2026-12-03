@@ -14,6 +14,7 @@ import {
   BRIEFING_TIME_ZONE,
   renderBriefing,
 } from '@/server/briefing/briefing-prompt';
+import { users } from '@/server/db/schema/auth';
 import { readLog, sources } from '@/server/db/schema/memory';
 import { briefings } from '@/server/db/schema/search';
 import { withTenant } from '@/server/db/with-tenant';
@@ -21,7 +22,7 @@ import { writeLesson } from '@/server/memory/lessons';
 import { writeVersion } from '@/server/memory/versions';
 import { apiRequest } from '@/test/api-request';
 import { adminDb } from '@/test/db';
-import { createTestTenant, seedSource, seedThread } from '@/test/fixtures';
+import { createTestTenant, ouvrir, seedSource, seedThread } from '@/test/fixtures';
 import { seedRun } from '@/test/seed-search';
 
 // La file des fils est simulée : la route ne fait qu'y avancer des rangements, sans les attendre.
@@ -339,6 +340,42 @@ describe('POST /api/v1/contexte : le sommaire des fils', () => {
     // Le sommaire n'est fait que de clés : rien au journal des lectures (aucun point du matin ici).
     expect(await adminDb.select().from(readLog).where(eq(readLog.userId, paul.userId))).toEqual([]);
   });
+
+  it('POST /contexte avec lecture : le bloc cite les fils ouverts au porteur', async () => {
+    const { paul, marie } = await setup();
+    const sien = await seedFil(paul, { branches: ['paul/fil'] });
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+    const { token } = await createApiToken(marie, 'test');
+
+    const texte = await contexte(token, { usages: ['lecture'], commande: '~/.leon/bin/leon' });
+
+    expect(texte).toContain('## Fils ouverts sur github.com/acme/leon');
+    expect(texte).toContain(`${sien} · paul/fil · ouvert par Paul`);
+  });
+
+  it.each([
+    ['vide', ''],
+    ['de caractères de contrôle', '\u0001'],
+    ['de caractères de format', '\u200b'],
+  ])(
+    'un auteur au nom %s : son fil reste ouvert, « par un coéquipier », et mes sessions restent',
+    async (_cas, name) => {
+      const { paul, marie } = await setup();
+      await adminDb.update(users).set({ name }).where(eq(users.id, paul.userId));
+      const sien = await seedFil(paul, { branches: ['paul/fil'] });
+      await ouvrir(paul, 'code', PROJECT, marie.userId);
+      await seedCodeSession(marie);
+      const { token } = await createApiToken(marie, 'test');
+
+      const texte = await contexte(token, { usages: ['lecture'], commande: '~/.leon/bin/leon' });
+
+      expect(texte).not.toContain('## Mes fils');
+      expect(texte).toContain('## Mes dernières sessions sur github.com/acme/leon');
+      expect(texte).toContain(
+        `## Fils ouverts sur github.com/acme/leon\n- ${sien} · paul/fil · ouvert par un coéquipier`,
+      );
+    },
+  );
 
   it('sans `lecture`, ou avec une CLI d’avant les usages, avec des fils et des leçons : le bloc de main, sans fil, leçon ni consigne', async () => {
     const { paul, token } = await setup();

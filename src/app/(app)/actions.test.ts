@@ -4,6 +4,7 @@ import { briefingExists, refreshBriefing } from '@/server/briefing/briefings';
 import { getLlm } from '@/server/llm/get-llm';
 import { LlmError } from '@/server/llm/llm';
 import { logError } from '@/server/log';
+import { recordReads } from '@/server/memory/read-log';
 import { fetchPassageContext } from '@/server/search/context';
 import { searchShell } from '@/server/shell/shell';
 import {
@@ -19,6 +20,7 @@ vi.mock('@/server/auth/session', () => ({
   signOutCurrentUser: vi.fn(),
 }));
 vi.mock('@/server/search/context', () => ({ fetchPassageContext: vi.fn() }));
+vi.mock('@/server/memory/read-log', () => ({ recordReads: vi.fn() }));
 vi.mock('@/server/shell/shell', () => ({
   NOTHING_FOUND: { tools: [], people: [], documents: [], discussions: [] },
   searchShell: vi.fn(),
@@ -41,6 +43,9 @@ const PASSAGE = '0b6d2c5e-8f2a-4d56-9a43-3d1f2b6a7c10';
 
 beforeEach(() => {
   vi.clearAllMocks();
+  // clearAllMocks garde une implémentation posée par un test (mockRejectedValue) : chaque test repart d'un journal qui
+  // répond.
+  vi.mocked(recordReads).mockResolvedValue(new Set());
   vi.mocked(requireUserContext).mockResolvedValue(CTX as never);
   vi.mocked(getSession).mockResolvedValue({ user: { id: 'u1' } } as never);
 });
@@ -98,7 +103,10 @@ describe('previewPassageAction', () => {
 
     const result = await previewPassageAction(PASSAGE);
 
-    expect(fetchPassageContext).toHaveBeenCalledWith({ ...CTX, equipe: true }, PASSAGE);
+    expect(fetchPassageContext).toHaveBeenCalledWith(
+      { ...CTX, equipe: true, partages: true },
+      PASSAGE,
+    );
     expect(result).toMatchObject({
       ok: true,
       preview: {
@@ -109,10 +117,29 @@ describe('previewPassageAction', () => {
     });
   });
 
-  it('dit « introuvable » pour un passage invisible ou inconnu, sans rien d’autre', async () => {
+  it('note au journal la lecture d’une ligne ouverte par un coéquipier, et elle seule', async () => {
+    vi.mocked(fetchPassageContext).mockResolvedValue(context);
+
+    await previewPassageAction(PASSAGE);
+
+    expect(recordReads).toHaveBeenCalledOnce();
+    // Sans `equipe` : une ligne « par partage » n'en a que faire, et il recalculerait les gens sous la personne.
+    expect(recordReads).toHaveBeenCalledWith(
+      { ...CTX, partages: true },
+      {
+        tool: 'fetch',
+        client: 'interface',
+        reads: [{ sourceId: 's1', passageId: PASSAGE }],
+        ouvertesSeules: true,
+      },
+    );
+  });
+
+  it('dit « introuvable » pour un passage invisible ou inconnu, sans rien noter', async () => {
     vi.mocked(fetchPassageContext).mockResolvedValue(null);
 
     expect(await previewPassageAction(PASSAGE)).toEqual({ ok: false, reason: 'introuvable' });
+    expect(recordReads).not.toHaveBeenCalled();
   });
 
   it('ne lit rien quand l’identifiant n’est pas un uuid', async () => {
@@ -134,6 +161,27 @@ describe('previewPassageAction', () => {
     expect(result).toEqual({ ok: false, reason: 'erreur' });
     expect(JSON.stringify(result)).not.toContain('secret');
     expect(logError).toHaveBeenCalledWith('search.preview_failed', expect.any(Error));
+  });
+
+  it('répond « erreur » quand la note au journal échoue, sans rendre l’aperçu ni citer le passage dans le journal', async () => {
+    vi.mocked(fetchPassageContext).mockResolvedValue(context);
+    vi.mocked(recordReads).mockRejectedValue(new Error('read_log indisponible'));
+
+    const result = await previewPassageAction(PASSAGE);
+
+    expect(result).toEqual({ ok: false, reason: 'erreur' });
+    expect(logError).toHaveBeenCalledOnce();
+    expect(logError).toHaveBeenCalledWith('search.preview_failed', expect.any(Error));
+    // Ni le texte du passage ni son titre ne sortent, vers le client comme vers le journal d'erreurs.
+    const sorti = JSON.stringify([
+      result,
+      vi
+        .mocked(logError)
+        .mock.calls.map(([event, error, ...reste]) => [event, String(error), reste]),
+    ]);
+    expect(sorti).not.toContain('Bonjour');
+    expect(sorti).not.toContain('Call ACME');
+    expect(vi.mocked(logError).mock.calls[0]).toHaveLength(2);
   });
 
   it('ne lit rien sans session valide', async () => {

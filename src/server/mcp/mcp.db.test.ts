@@ -28,7 +28,7 @@ import { indexIngestRun } from '@/server/search/index-run';
 import * as searchModule from '@/server/search/search';
 import { apiRequest } from '@/test/api-request';
 import { adminDb, adminPool } from '@/test/db';
-import { seedThread as seedFil } from '@/test/fixtures';
+import { ouvrir, refermer, seedThread as seedFil } from '@/test/fixtures';
 import { dropTeams, emailOf, newTeam, seedIndexed } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
 import { NEIGHBOUR_TURNS } from './tools/fetch-tool';
@@ -1919,6 +1919,137 @@ describe('lectures des fils', () => {
 
       expect(result.isError).toBe(true);
       expect(await readsBy(marie)).toEqual([]);
+    });
+  });
+
+  describe('ce qu’on m’a ouvert', () => {
+    it('search du destinataire : la session ouverte, jamais le mail de l’auteur', async () => {
+      const { paul, marie } = await setupTeam();
+      await seedIndexed(paul, {
+        kind: 'claude_code',
+        title: 'Session quokka',
+        metadata: { project: PROJECT },
+        turns: [{ text: 'quokka dans la session' }],
+      });
+      await seedIndexed(paul, {
+        kind: 'gmail',
+        title: 'Mail quokka',
+        turns: [{ text: 'quokka dans le mail' }],
+      });
+      await ouvrir(paul, 'code', PROJECT, marie.userId);
+      await ouvrir(paul, 'conversations', null, marie.userId);
+      await ouvrir(paul, 'documents', null, marie.userId);
+
+      expect(titlesOf(await call(await connect(marie), 'search', { query: 'quokka' }))).toEqual([
+        'Session quokka',
+      ]);
+    });
+
+    it('fetch du destinataire : un passage de la session ouverte, noté par partage ; le mail, introuvable', async () => {
+      const { paul, marie } = await setupTeam();
+      const session = await seedIndexed(paul, {
+        kind: 'claude_code',
+        title: 'Session wombat',
+        metadata: { project: PROJECT },
+        turns: [{ text: 'wombat dans la session' }],
+      });
+      const mail = await seedIndexed(paul, {
+        kind: 'gmail',
+        title: 'Mail wombat',
+        turns: [{ text: 'wombat dans le mail' }],
+      });
+      await ouvrir(paul, 'code', PROJECT, marie.userId);
+      const asMarie = await connect(marie);
+      const passageId = (
+        await adminDb
+          .select({ id: passages.id })
+          .from(passages)
+          .where(eq(passages.sourceId, session.sourceId))
+      )[0]?.id as string;
+
+      const read = await call(asMarie, 'fetch', { passageId });
+      const refused = await call(asMarie, 'fetch', { sourceId: mail.sourceId });
+
+      expect(read.isError).toBeUndefined();
+      expect(read.text).toContain('wombat dans la session');
+      expect(refused.isError).toBe(true);
+      expect(
+        (await readsBy(marie)).map(({ sourceId, tool, parPartage }) => ({
+          sourceId,
+          tool,
+          parPartage,
+        })),
+      ).toEqual([{ sourceId: session.sourceId, tool: 'fetch', parPartage: true }]);
+    });
+
+    it('search et fetch du destinataire nomment qui a ouvert la ligne ; ni sa ligne, ni une source d’équipe', async () => {
+      const { tenantId, paul, marie } = await setupTeam();
+      const ouverte = await seedIndexed(paul, {
+        kind: 'claude_code',
+        title: 'Session ocelot',
+        metadata: { project: PROJECT },
+        turns: [{ text: 'ocelot dans la session' }],
+      });
+      await seedIndexed(marie, {
+        kind: 'claude_code',
+        title: 'Session de Marie',
+        turns: [{ text: 'ocelot chez Marie' }],
+      });
+      const equipe = await seedIndexed(paul, {
+        kind: 'github',
+        acl: [tenantId],
+        title: 'Ticket ocelot',
+        metadata: { project: PROJECT },
+        turns: [{ text: 'ocelot dans le ticket' }],
+      });
+      await ouvrir(paul, 'code', PROJECT, marie.userId);
+      const asMarie = await connect(marie);
+
+      const searched = await call(asMarie, 'search', { query: 'ocelot' });
+      const hits = found(searched).hits;
+      const fetched = await call(asMarie, 'fetch', { sourceId: ouverte.sourceId });
+      const fetchedTeam = await call(asMarie, 'fetch', { sourceId: equipe.sourceId });
+
+      expect(hits.map((hit) => [hit.title, hit.ouvertPar]).sort()).toEqual([
+        ['Session de Marie', undefined],
+        ['Session ocelot', 'Paul Martin'],
+        ['Ticket ocelot', undefined],
+      ]);
+      expect(searched.text).toMatch(/<source[^>]* titre="Session ocelot" ouvert_par="Paul Martin"/);
+      expect(searched.text.match(/ouvert_par=/g)).toHaveLength(1);
+      expect(fetched.text).toMatch(/<source[^>]* ouvert_par="Paul Martin"/);
+      expect((fetched.structuredContent as FetchStructured).source.ouvertPar).toBe('Paul Martin');
+      expect(fetchedTeam.text).not.toContain('ouvert_par');
+      expect((fetchedTeam.structuredContent as FetchStructured).source).not.toHaveProperty(
+        'ouvertPar',
+      );
+    });
+
+    it('threads et thread du destinataire : le fil ouvert avec son auteur, rien avant ni après', async () => {
+      const { paul, marie } = await setupTeam();
+      const one = await codeSession(paul);
+      const id = await thread(paul, { sessions: [one] });
+      const asMarie = await connect(marie);
+
+      expect((await call(asMarie, 'threads', { projet: PROJECT })).text).toBe(
+        'No threads on this project yet.',
+      );
+      expect((await call(asMarie, 'thread', { projet: PROJECT, id })).text).toBe(THREAD_NOT_FOUND);
+
+      await ouvrir(paul, 'code', PROJECT, marie.userId);
+
+      const listed = await call(asMarie, 'threads', { projet: PROJECT });
+      expect(listed.text).toContain(`<fil id="${id}" titre="paul/fil" auteur="Paul Martin"`);
+      expect((await call(asMarie, 'thread', { projet: PROJECT, id })).text).toContain(
+        'auteur="Paul Martin"',
+      );
+
+      await refermer(paul, marie.userId);
+
+      expect((await call(asMarie, 'threads', { projet: PROJECT })).text).toBe(
+        'No threads on this project yet.',
+      );
+      expect((await call(asMarie, 'thread', { projet: PROJECT, id })).text).toBe(THREAD_NOT_FOUND);
     });
   });
 

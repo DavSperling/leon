@@ -104,9 +104,10 @@ const SECTIONS: LegalSection[] = [
         <p>
           Leon uses this data only to provide its features to you: make it searchable, answer your
           questions with citations, and write your summaries and morning briefing. It is private to
-          you in Leon: your colleagues do not see it in search results or in answers. On the Leon
-          website, the managers above you in your organization chart can also read it, as described
-          on our <A href="/security">Security page</A>.
+          you in Leon: your colleagues do not see it in search results or in answers, unless you
+          open it to them in Leon’s settings. On the Leon website, the managers above you in your
+          organization chart can also read it, as described on our{' '}
+          <A href="/security">Security page</A>.
         </p>
         <p>
           We do not sell Google user data and do not use it for advertising. We do not use it to
@@ -190,13 +191,14 @@ const SECTIONS: LegalSection[] = [
         <p>
           Leon uses this data in the same way and within the same limits as data from Google,
           described above: only to provide its features, never sold, never used for advertising or
-          to train AI models. Your Outlook mail and calendar are private to you in Leon. Teams keeps
-          its own permissions: as in Teams, a chat, a channel or a meeting transcript can be read in
-          Leon by the colleagues in your Leon workspace who are its members or were invited to the
-          meeting, even if they have not connected Teams, and, on the Leon website, by the managers
-          above them; the standard channels of public teams, by everyone in your Leon workspace.
-          People from outside your organization in a shared channel or chat see nothing in Leon, but
-          their messages are imported.
+          to train AI models. Your Outlook mail and calendar are private to you in Leon, unless you
+          open them to colleagues in Leon’s settings. Teams keeps its own permissions: as in Teams,
+          a chat, a channel or a meeting transcript can be read in Leon by the colleagues in your
+          Leon workspace who are its members or were invited to the meeting, even if they have not
+          connected Teams, and, on the Leon website, by the managers above them; the standard
+          channels of public teams, by everyone in your Leon workspace. People from outside your
+          organization in a shared channel or chat see nothing in Leon, but their messages are
+          imported.
         </p>
         <p>
           You can disconnect Outlook, OneDrive, Teams or Teams Chat at any time in Leon. With a
@@ -224,10 +226,10 @@ const SECTIONS: LegalSection[] = [
         <p>
           Leon does not send, change or delete anything on WhatsApp. These conversations are private
           to the person who connected the number in Leon, unless they share the connection with
-          their team, and, on the Leon website, can be read by the managers above them. Leon uses
-          them in the same way and within the same limits as data from Google, described above. You
-          can disconnect WhatsApp at any time in Leon, and remove Leon from your WhatsApp Business
-          account in Meta Business Suite.
+          their team or open them to colleagues in Leon’s settings, and, on the Leon website, can be
+          read by the managers above them. Leon uses them in the same way and within the same limits
+          as data from Google, described above. You can disconnect WhatsApp at any time in Leon, and
+          remove Leon from your WhatsApp Business account in Meta Business Suite.
         </p>
       </>
     ),
@@ -284,10 +286,10 @@ const SECTIONS: LegalSection[] = [
         <p>
           Inside your organization, Leon applies the access rules described on our{' '}
           <A href="/security">Security page</A>: what a shared connection brings in is visible to
-          the team, while your email, Google Drive, OneDrive and Slack are visible only to you and,
-          on the Leon website, to the managers above you. Teams chats, channels and meeting
-          transcripts are visible, as in Teams, to the colleagues who are their members, and, on the
-          Leon website, to the managers above them.
+          the team, while your email, Google Drive, OneDrive and Slack are visible only to you, to
+          the people you open them to and, on the Leon website, to the managers above you. Teams
+          chats, channels and meeting transcripts are visible, as in Teams, to the colleagues who
+          are their members, and, on the Leon website, to the managers above them.
         </p>
         <p>These service providers process data for us, only to run Leon:</p>
         <List>

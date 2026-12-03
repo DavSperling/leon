@@ -11,13 +11,13 @@ export const driveCatalog: CatalogEntry = {
   docsUrl: 'https://support.google.com/accounts/answer/3466521',
   triedForReal: true,
   warning:
-    'Le texte des fichiers peut être lu, comme une conversation, par vous et, sur le site de Leon, par vos managers en remontant. Les images et les PDF scannés ne sont pas lus.',
+    'Le texte des fichiers peut être lu, comme une conversation, par vous, par ceux à qui vous les ouvrez et, sur le site de Leon, par vos managers en remontant. Les images et les PDF scannés ne sont pas lus.',
   en: {
     fields: {},
     keyHelp: '',
     oauthHelp:
       'Google asks you to allow “leonmemory.com” (Leon) full access to Drive: see, create, edit, share, and delete your files. Google hasn’t verified the app yet, so a warning screen comes first: click “Advanced”, then “Go to leonmemory.com (unsafe)”. Leon asks for these permissions up front so it won’t need to ask you again later; today it only reads Google documents, presentations, and spreadsheets, PDFs, Word, Excel, and PowerPoint files, and text files, and changes nothing.',
     warning:
-      'The text of files can be read, like a conversation, by you and, on the Leon website, by the managers above you. Images and scanned PDFs are not read.',
+      'The text of files can be read, like a conversation, by you, by the people you open them to and, on the Leon website, by the managers above you. Images and scanned PDFs are not read.',
   },
 };

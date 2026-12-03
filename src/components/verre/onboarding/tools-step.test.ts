@@ -101,6 +101,18 @@ describe('ToolsStep : le choix', () => {
     expect(checkbox(html, 'slack')).toBeNull();
   });
 
+  // La légende « Vous, vos managers et ceux à qui vous l'ouvrez » est longue : elle passe sur deux lignes au plus et se
+  // lit entière au survol, au lieu d'être coupée sur une seule.
+  it('laisse la légende d’un outil privé sur deux lignes, avec son texte entier en title', () => {
+    const tile = render(step()).match(
+      /<label[^>]*>(?:(?!<\/label>)[\s\S])*value="gmail"[\s\S]*?<\/label>/,
+    )?.[0];
+    const legend = 'You, your managers and the people you open it to';
+
+    expect(tile).toContain(`title="${legend}"`);
+    expect(tile).toMatch(/class="tl__sub[^"]*line-clamp-2/);
+  });
+
   it('annonce les autres « Bientôt disponibles », sans case', () => {
     const html = render(step());
     const soon = html.slice(html.indexOf('Coming soon'));

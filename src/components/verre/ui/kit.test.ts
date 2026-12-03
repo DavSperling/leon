@@ -29,7 +29,7 @@ describe('Thing', () => {
     const tile = html(h(Thing, { name: 'Outlook', caption: 'Team' }));
     expect(tile).toMatch(/^<button type="button" class="tl tile"/);
     expect(tile).toContain('<span class="mark">Outlook</span>');
-    expect(tile).toContain('<span class="tl__sub">Team</span>');
+    expect(tile).toContain('<span class="tl__sub" title="Team">Team</span>');
     expect(tile).toContain('tl__chev');
     expect(html(h(Thing, { size: 'card', name: 'Gmail' }))).toMatch(/class="tl card"/);
   });

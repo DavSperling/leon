@@ -18,6 +18,9 @@ const SourceSchema = z.object({
   url: z.string().nullable(),
   origin: z.record(z.string(), z.string()),
   lastTs: z.string(),
+  // Une ligne qu'un coéquipier a ouverte au lecteur (0109) : le nom de son auteur, sur une ligne, 80 caractères au
+  // plus. Absent pour une ligne à soi, d'équipe ou d'un de ses groupes.
+  ouvertPar: z.string().optional(),
 });
 
 // Une PR, par ses clés (D25) : jamais son titre.
@@ -78,22 +81,27 @@ export const FetchOutputSchema = z.object({
 
 // Les lectures des fils (T45, T54 ; C9, C12, D25) : des clés seulement (id, titre, dates, numéros), jamais l'état, la
 // première ligne d'une version ni le titre d'une source liée, qui ne vont que dans `content`, derrière la ligne de garde.
+// Seul nom : `auteur`, celui de l'auteur d'un fil ouvert (0109), sur une ligne, 80 caractères au plus (readFil).
 export const ThreadsOutputSchema = z.object({
   threads: z.array(
     z.object({
       id: z.string(),
       titre: z.string(),
+      // L'auteur d'un fil qu'on a ouvert au lecteur, borné ; absent pour un fil à soi.
+      auteur: z.string().optional(),
       date: z.string().nullable(),
       prs: z.array(PrKeySchema),
     }),
   ),
-  // Les fils du projet, au-delà des 20 rendus.
+  // Les fils du projet, les miens et ceux qu'on m'a ouverts, au-delà des 40 rendus au plus (20 de chaque).
   total: z.number().int(),
 });
 
 export const ThreadOutputSchema = z.object({
   id: z.string(),
   titre: z.string(),
+  // Comme pour threads.
+  auteur: z.string().optional(),
   // La version rendue, quand l'état est elle.
   version: z.object({ n: z.number().int(), date: z.string() }).nullable(),
   sessions: z.array(z.object({ id: z.string(), date: z.string() })),

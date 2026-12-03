@@ -17,7 +17,7 @@ export type CreatedInvitation = {
 
 /**
  * Le formulaire d'un lien d'invitation : un nom pour s'y retrouver (facultatif), puis service, poste et niveau de la
- * personne invitée (tous trois requis). Sert à l'étape Collaborateurs de l'onboarding (l'écran Équipe a son panneau : equipe/invite-panel.tsx).
+ * personne invitée (tous trois requis). Sert à l'étape Collaborateurs de l'onboarding (l'écran Équipe a son panneau : equipe/invite-sheet.tsx).
  * `secondaryAction` (Annuler, Passer…) se place avant « Créer le lien ». `onDraft` reçoit ce qui est saisi, à mesure :
  * l'équipe dessinée à côté suit la frappe, sans rien envoyer.
  */

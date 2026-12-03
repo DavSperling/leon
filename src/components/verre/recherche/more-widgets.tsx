@@ -6,7 +6,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { ToolLogo } from '@/components/verre';
-import { FileMark } from '@/components/verre/documents/item-panel';
+import { FileMark } from '@/components/verre/documents/marks';
 import type { ToolState } from '@/lib/home-tools';
 import { PROVIDER_LABELS } from '@/lib/providers';
 import { cn } from '@/lib/verre/cn';

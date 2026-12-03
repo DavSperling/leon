@@ -1,10 +1,27 @@
 'use client';
 
-import { Plus } from 'lucide-react';
+import {
+  type Announcements,
+  type CollisionDetection,
+  closestCenter,
+  DndContext,
+  type DragEndEvent,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  pointerWithin,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import { AnimatePresence, motion } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import { type DragEvent, useState } from 'react';
-import { Avatar, GlassCard, Thing } from '@/components/verre';
-import { cn } from '@/lib/verre';
+import { type ReactNode, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { EASE, Face, rise, SPRING } from '@/components/verre/documents/look';
+import { DotPattern } from '@/components/verre/motion';
+import { cn, nb } from '@/lib/verre';
 import type { MemberRow } from '@/server/auth/members';
 
 export type ChartMember = Pick<
@@ -64,38 +81,237 @@ export function chartLayout(people: ChartMember[]) {
   return { top, unplaced, children };
 }
 
-// La personne du lecteur reste en vue quand l'arbre dépasse la largeur de la feuille.
-const keepInView = (el: HTMLElement | null) =>
-  el?.scrollIntoView({ block: 'nearest', inline: 'center' });
+// L'arbre principal est celui du lecteur : la racine au-dessus de lui ; les autres racines vont dans « Rattachés à
+// personne ». Le lecteur hors de l'arbre : la première racine.
+export function splitRoots(
+  top: ChartMember[],
+  children: Map<string, ChartMember[]>,
+): { main: ChartMember | undefined; others: ChartMember[] } {
+  const holds = (p: ChartMember): boolean =>
+    p.self || (children.get(p.id) ?? []).some((c) => holds(c));
+  const main = top.find(holds) ?? top[0];
+  return { main, others: top.filter((p) => p !== main) };
+}
+
+// Le premier mot d'un nom : « Ajouter sous Karim ».
+export const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+
+type Ctx = {
+  children: Map<string, ChartMember[]>;
+  q: string;
+  folded: boolean;
+  dragging: string | null;
+  admin: boolean;
+  sub: (p: ChartMember) => string | null;
+  open: (id: string) => void;
+  add: (p: ChartMember) => void;
+  accepts: (target: ChartMember | null) => boolean;
+};
+
+// La zone « rattaché à personne » ; les autres cibles portent l'identifiant d'une personne.
+const NOBODY = 'nobody';
+
+const hits = (p: ChartMember, q: string) =>
+  !!q && p.name.toLocaleLowerCase().includes(q.toLocaleLowerCase());
+
+function OrgNode({ p, depth, i, ctx }: { p: ChartMember; depth: number; i: number; ctx: Ctx }) {
+  const t = useTranslations('team');
+  const { setNodeRef, isOver } = useDroppable({ id: p.id, disabled: !ctx.accepts(p) });
+  const drag = useDraggable({ id: p.id, disabled: !ctx.admin });
+  const kids = ctx.children.get(p.id) ?? [];
+  const hidden = ctx.folded && depth >= 1 && kids.length > 0;
+  const hit = hits(p, ctx.q);
+  return (
+    <li>
+      <motion.div
+        ref={setNodeRef}
+        initial={{ opacity: 0, y: 12, scale: 0.96 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ delay: 0.15 + depth * 0.18 + i * 0.05, ...SPRING }}
+        className="group/node relative"
+      >
+        {hidden && (
+          <span
+            aria-hidden="true"
+            className="absolute inset-x-2.5 -bottom-[7px] h-full rounded-2xl border border-line bg-sheet"
+          />
+        )}
+        <motion.button
+          type="button"
+          ref={drag.setNodeRef}
+          {...(ctx.admin ? { ...drag.attributes, ...drag.listeners } : {})}
+          animate={{
+            opacity: drag.isDragging ? 0.35 : ctx.q && !hit ? 0.35 : 1,
+            scale: isOver ? 1.06 : hit ? 1.04 : 1,
+          }}
+          transition={SPRING}
+          onClick={() => ctx.open(p.id)}
+          className={cn(
+            'relative inline-flex w-[188px] items-center gap-3 rounded-2xl border p-3 text-left shadow-[0_6px_18px_-12px_rgba(15,15,13,0.3)] transition-[border-color,box-shadow,background-color] hover:shadow-[0_14px_30px_-16px_rgba(15,15,13,0.35)]',
+            isOver ? 'border-ink bg-mark-bg/40' : 'bg-sheet',
+            !isOver &&
+              (hit ? 'border-ink' : p.invited ? 'border-dashed border-line-strong' : 'border-line'),
+            ctx.dragging && !isOver && 'border-line-strong',
+          )}
+        >
+          <Face name={p.name} size={38} />
+          <span className="min-w-0">
+            <span className="block truncate text-[14px] font-semibold">{nb(p.name)}</span>
+            <span className="block truncate text-[12px] text-muted">{ctx.sub(p)}</span>
+          </span>
+        </motion.button>
+        {ctx.admin && !p.invited && !ctx.dragging && (
+          <button
+            type="button"
+            onClick={() => ctx.add(p)}
+            aria-label={t('addUnder', { name: p.name })}
+            className="group/plus absolute -bottom-3 left-1/2 z-10 flex h-6 -translate-x-1/2 items-center rounded-full border border-line bg-sheet px-[5px] text-muted opacity-0 shadow-[0_4px_10px_-6px_rgba(15,15,13,0.4)] transition-opacity group-hover/node:opacity-100 hover:border-ink hover:text-fg focus-visible:opacity-100 pointer-coarse:opacity-100"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              className="size-3 shrink-0"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <path d="M8 3.5v9M3.5 8h9" />
+            </svg>
+            <span className="max-w-0 overflow-hidden text-[12px] font-medium whitespace-nowrap transition-[max-width,margin] duration-300 group-hover/plus:mr-0.5 group-hover/plus:ml-1 group-hover/plus:max-w-[160px]">
+              {t('addUnderShort', { name: firstName(p.name) })}
+            </span>
+          </button>
+        )}
+      </motion.div>
+      {kids.length > 0 && !hidden && (
+        <ul>
+          {kids.map((k, ki) => (
+            <OrgNode key={k.id} p={k} depth={depth + 1} i={ki} ctx={ctx} />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+function ChipBody({ p, sub }: { p: ChartMember; sub: (p: ChartMember) => string | null }) {
+  return (
+    <>
+      <Face name={p.name} size={32} />
+      <div className="min-w-0">
+        <div className="truncate text-[14px] font-medium">{nb(p.name)}</div>
+        <div className="truncate text-[12px] text-muted">{sub(p)}</div>
+      </div>
+    </>
+  );
+}
+
+function UnplacedChip({
+  p,
+  i,
+  admin,
+  sub,
+  onOpen,
+}: {
+  p: ChartMember;
+  i: number;
+  admin: boolean;
+  sub: (p: ChartMember) => string | null;
+  onOpen: () => void;
+}) {
+  const { setNodeRef, attributes, listeners, isDragging } = useDraggable({
+    id: p.id,
+    disabled: !admin,
+  });
+  return (
+    <motion.button
+      type="button"
+      ref={setNodeRef}
+      {...(admin ? { ...attributes, ...listeners } : {})}
+      layout
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: isDragging ? 0.35 : 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.9 }}
+      transition={{ delay: i * 0.04, ...SPRING }}
+      onClick={onOpen}
+      className={cn(
+        'flex w-[220px] items-center gap-3 rounded-2xl border border-dashed border-line-strong bg-sheet/60 p-3 text-left hover:bg-sheet',
+        admin && 'cursor-grab touch-none active:cursor-grabbing',
+      )}
+    >
+      <ChipBody p={p} sub={sub} />
+    </motion.button>
+  );
+}
+
+function NobodyZone() {
+  const t = useTranslations('team');
+  const { setNodeRef, isOver } = useDroppable({ id: NOBODY });
+  return (
+    <motion.div
+      ref={setNodeRef}
+      initial={{ opacity: 0, x: -8 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: -8 }}
+      transition={{ ease: EASE }}
+      className={cn(
+        'flex h-[60px] w-[260px] items-center justify-center rounded-2xl border-2 border-dashed text-[13px] font-medium transition-colors',
+        isOver ? 'border-ink bg-mark-bg/40 text-fg' : 'border-line-strong text-muted',
+      )}
+    >
+      {t('dropHere')}
+    </motion.div>
+  );
+}
+
+// Au pointeur, la cible est sous le pointeur (la maquette) ; au clavier, il n'y a pas de pointeur : la plus proche.
+const detect: CollisionDetection = (args) =>
+  args.pointerCoordinates ? pointerWithin(args) : closestCenter(args);
 
 /**
- * L'organigramme de l'équipe (.org-tree, globals.css) : chaque personne une tuile, des traits fins entre elles. Un
- * clic ouvre sa fiche. Pour qui peut inviter : un « + » sous chaque personne invite quelqu'un sous elle (ils paraissent
- * tous dès que le pointeur entre dans l'arbre : rien à chercher, et l'arbre reste net au repos), et une
- * personne glissée sur une autre passe sous elle, un invité aussi (la fiche le fait aussi : jamais le seul moyen). Une personne déposée
- * sur « Pas encore placés » n'est plus rattachée à personne.
+ * L'organigramme, au dessin de la maquette : l'arbre du lecteur sur un bureau à points, les autres racines sous
+ * « Rattachés à personne », puis « Pas encore placés ». Un clic ouvre la fiche. Pour qui peut inviter : un « + » sous
+ * chaque personne invite quelqu'un sous elle, et une personne glissée sur une autre passe sous elle (un invité aussi :
+ * son manager s'applique à son arrivée ; la fiche le fait aussi, jamais le seul moyen). Pendant un glissement, « Déposer
+ * ici : rattaché à personne » détache.
  */
 export function OrgChart({
   people,
-  caption,
+  sub,
   admin,
-  movingId,
+  q,
+  onClearQ,
+  importButton,
   onOpen,
   onAdd,
   onMove,
 }: {
   people: ChartMember[];
-  caption: (p: ChartMember) => string | null;
+  sub: (p: ChartMember) => string | null;
   admin: boolean;
-  movingId: string | null;
+  q: string;
+  onClearQ: () => void;
+  importButton: ReactNode;
   onOpen: (id: string) => void;
-  onAdd: (managerId: string) => void;
+  onAdd: (p: ChartMember) => void;
   onMove: (memberId: string, managerId: string | null) => void;
 }) {
   const t = useTranslations('team');
   const { top, unplaced, children } = chartLayout(people);
+  const { main, others } = splitRoots(top, children);
+  const [showAll, setShowAll] = useState(true);
   const [dragging, setDragging] = useState<string | null>(null);
-  const [over, setOver] = useState<string | null>(null);
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
+    // Espace saisit ; Entrée reste le clic qui ouvre la fiche
+    useSensor(KeyboardSensor, {
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Enter'] },
+    }),
+  );
+  const placed = people.filter((p) => !unplaced.includes(p));
+  const noHit = !!q && !placed.some((p) => hits(p, q));
+  const byId = (id: unknown) => people.find((p) => p.id === String(id));
 
   // Glisser une personne sous quelqu'un qui est déjà sous elle ferait une boucle : la cible ne s'allume pas (le
   // serveur le refuse de toute façon).
@@ -104,127 +320,144 @@ export function OrgChart({
   const accepts = (target: ChartMember | null) =>
     dragging !== null &&
     (target === null
-      ? people.find((p) => p.id === dragging)?.managerId != null
+      ? byId(dragging)?.managerId != null
       : target.id !== dragging && !target.invited && !under(target.id, dragging));
-  const dropProps = (target: ChartMember | null) => ({
-    onDragOver: (e: DragEvent) => {
-      if (!accepts(target)) return;
-      e.preventDefault();
-      e.dataTransfer.dropEffect = 'move';
-      setOver(target?.id ?? '');
-    },
-    onDragLeave: () => setOver(null),
-    onDrop: (e: DragEvent) => {
-      e.preventDefault();
-      if (dragging && accepts(target)) onMove(dragging, target?.id ?? null);
-      setDragging(null);
-      setOver(null);
-    },
-  });
-
-  const tile = (p: ChartMember, wide = false) => {
-    // un invité se glisse aussi : son manager s'applique à son arrivée ; il ne reçoit personne sous lui
-    const movable = admin;
-    return (
-      <Thing
-        ref={p.self ? keepInView : undefined}
-        picture={<Avatar name={p.name} size={28} />}
-        name={p.name}
-        caption={caption(p)}
-        // la tuile garde sa largeur : le texte entier au survol
-        title={[p.name, caption(p)].filter(Boolean).join(' · ')}
-        working={movingId === p.id}
-        chevron={false}
-        onClick={() => onOpen(p.id)}
-        draggable={movable}
-        onDragStart={
-          movable
-            ? (e: DragEvent) => {
-                e.dataTransfer.setData('text/plain', p.id);
-                e.dataTransfer.effectAllowed = 'move';
-                setDragging(p.id);
-              }
-            : undefined
-        }
-        onDragEnd={() => {
-          setDragging(null);
-          setOver(null);
-        }}
-        {...dropProps(p)}
-        className={cn(
-          wide ? 'w-full' : 'w-[200px]',
-          dragging === p.id && 'opacity-50',
-          over === p.id && 'border-fg ring-1 ring-fg',
-        )}
-      />
-    );
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    setDragging(null);
+    if (!over) return;
+    const target = over.id === NOBODY ? null : byId(over.id);
+    if (target === undefined || !accepts(target)) return;
+    onMove(String(active.id), target?.id ?? null);
   };
-
-  const node = (p: ChartMember) => {
-    const team = children.get(p.id);
-    return (
-      <li key={p.id}>
-        <div className="relative">
-          {tile(p)}
-          {admin && !p.invited && (
-            <button
-              type="button"
-              aria-label={t('addUnder', { name: p.name })}
-              title={t('addUnder', { name: p.name })}
-              onClick={() => onAdd(p.id)}
-              className="absolute top-[calc(100%+6px)] left-1/2 z-[2] grid size-6 -translate-x-1/2 place-items-center rounded-full border border-line-strong bg-sheet text-fg-2 opacity-0 transition-opacity duration-150 group-hover/tree:opacity-100 hover:border-fg hover:text-fg focus-visible:opacity-100 pointer-coarse:size-7 pointer-coarse:opacity-100"
-            >
-              <Plus aria-hidden="true" strokeWidth={1.8} className="size-3.5" />
-            </button>
-          )}
-        </div>
-        {team && <ul>{team.map(node)}</ul>}
-      </li>
-    );
+  const name = (id: unknown) => byId(id)?.name ?? '';
+  const announcements: Announcements = {
+    onDragStart: ({ active }) => t('dragStart', { name: name(active.id) }),
+    onDragOver: ({ over }) =>
+      over
+        ? over.id === NOBODY
+          ? t('dragOverNobody')
+          : t('dragOver', { boss: name(over.id) })
+        : undefined,
+    onDragEnd: ({ active }) => t('dragEnd', { name: name(active.id) }),
+    onDragCancel: ({ active }) => t('dragCancel', { name: name(active.id) }),
   };
+  const ctx: Ctx = {
+    children,
+    q,
+    folded: !showAll && !q,
+    dragging,
+    admin,
+    sub,
+    open: onOpen,
+    add: onAdd,
+    accepts,
+  };
+  const nobody = dragging !== null && accepts(null);
+  const held = dragging ? byId(dragging) : undefined;
 
-  const showAside = unplaced.length > 0 || (dragging !== null && accepts(null));
   return (
-    <GlassCard
-      aria-busy={movingId !== null || undefined}
-      className="flex overflow-hidden max-[1400px]:flex-col"
+    <DndContext
+      // un identifiant fixe : celui que dnd-kit tirerait diffère entre le serveur et le navigateur
+      id="equipe-organigramme"
+      sensors={sensors}
+      collisionDetection={detect}
+      onDragStart={({ active }) => setDragging(String(active.id))}
+      onDragCancel={() => setDragging(null)}
+      onDragEnd={onDragEnd}
+      accessibility={{ announcements, screenReaderInstructions: { draggable: t('dragHelp') } }}
     >
-      {/* le défilement reste dans la feuille : la page ne défile jamais en largeur ; sur un téléphone, les bords
-          s'effacent (dans la marge, sur 24 px) pour dire que l'arbre continue */}
-      <div className="group/tree min-w-0 flex-1 overflow-x-auto px-2 pt-7 pb-9">
-        <div className="flex w-max min-w-full flex-wrap justify-center gap-x-10 gap-y-8">
-          {top.map((p) => (
-            <ul key={p.id} className="org-tree">
-              {node(p)}
-            </ul>
-          ))}
+      <motion.div
+        {...rise(1)}
+        className="relative overflow-x-auto rounded-[22px] bg-selected px-6 pt-16 pb-12"
+      >
+        <DotPattern width={20} height={20} className="text-line-strong/60" />
+        <div className="absolute top-4 right-4 left-4 z-10 flex items-center justify-between">
+          <button
+            type="button"
+            aria-expanded={showAll}
+            onClick={() => setShowAll(!showAll)}
+            className="h-9 rounded-xl border border-line bg-sheet px-3.5 text-[13px] font-medium hover:border-line-strong"
+          >
+            {showAll ? t('hide') : t('showEveryone')}
+          </button>
+          {importButton}
         </div>
-      </div>
-      {showAside && (
-        <aside
-          aria-labelledby="pas-places"
-          {...dropProps(null)}
-          className={cn(
-            'w-[280px] shrink-0 border-l border-line px-5 pt-6 pb-6 transition-colors duration-150 max-[1400px]:w-auto max-[1400px]:border-t max-[1400px]:border-l-0',
-            over === '' && 'bg-hover',
+        <AnimatePresence>
+          {noHit && (
+            <motion.p
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="relative mb-6 flex items-center justify-center gap-3 text-[14px] text-muted"
+            >
+              {nb(t('noHit', { q: q.trim() }))}
+              <button
+                type="button"
+                onClick={onClearQ}
+                className="font-medium text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
+              >
+                {t('clear')}
+              </button>
+            </motion.p>
           )}
-        >
-          <h3 id="pas-places" className="mb-3 text-label font-medium text-muted">
-            {t('notPlaced')}
-          </h3>
-          {unplaced.length > 0 ? (
-            <ul className="grid gap-2 max-[1400px]:grid-cols-[repeat(auto-fill,minmax(208px,1fr))]">
-              {unplaced.map((p) => (
-                <li key={p.id}>{tile(p, true)}</li>
-              ))}
+        </AnimatePresence>
+        {main && (
+          <div className="org-tree relative mx-auto flex w-max min-w-full justify-center">
+            <ul>
+              <OrgNode p={main} depth={0} i={0} ctx={ctx} />
             </ul>
-          ) : (
-            <p className="grid min-h-[52px] place-items-center rounded-item border border-dashed border-line-strong px-3 text-center text-label text-muted">
-              {t('dropHere')}
-            </p>
-          )}
-        </aside>
+          </div>
+        )}
+        {others.length > 0 && (
+          <div className="relative mt-10 flex flex-col items-center">
+            <div className="mb-3 text-[13px] font-medium text-muted">{t('nobodyLinked')}</div>
+            <div className="org-tree flex flex-wrap justify-center gap-y-4">
+              {others.map((r, ri) => (
+                <ul key={r.id}>
+                  <OrgNode p={r} depth={0} i={ri} ctx={ctx} />
+                </ul>
+              ))}
+            </div>
+          </div>
+        )}
+      </motion.div>
+
+      {(unplaced.length > 0 || nobody) && (
+        <motion.aside {...rise(2)} aria-labelledby="pas-places" className="mt-6">
+          <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span id="pas-places" className="text-[15px] font-semibold">
+              {t('notPlaced')}
+            </span>
+            {admin && <span className="text-[13px] text-muted">{t('dragHint')}</span>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <AnimatePresence>
+              {unplaced.map((p, i) => (
+                <UnplacedChip
+                  key={p.id}
+                  p={p}
+                  i={i}
+                  admin={admin}
+                  sub={sub}
+                  onOpen={() => onOpen(p.id)}
+                />
+              ))}
+              {nobody && <NobodyZone key="nobody" />}
+            </AnimatePresence>
+          </div>
+        </motion.aside>
       )}
-    </GlassCard>
+
+      {/* au-dessus de tout : un parent animé (transform, filter) décalerait la carte qui suit le pointeur */}
+      {held &&
+        createPortal(
+          <DragOverlay dropAnimation={null}>
+            <div className="flex w-[220px] rotate-[-2deg] cursor-grabbing items-center gap-3 rounded-2xl border border-ink bg-sheet p-3 text-fg shadow-[0_22px_40px_-16px_rgba(15,15,13,0.45)]">
+              <ChipBody p={held} sub={sub} />
+            </div>
+          </DragOverlay>,
+          document.body,
+        )}
+    </DndContext>
   );
 }

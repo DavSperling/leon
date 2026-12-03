@@ -1,34 +1,32 @@
 'use client';
 
-import { ChevronDown } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useRouter } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
-import { useRef, useState, useTransition } from 'react';
-import { flushSync } from 'react-dom';
+import { useTranslations } from 'next-intl';
+import { useState, useTransition } from 'react';
 import { setManagerAction } from '@/app/(app)/settings/actions';
 import { setInvitationManagerAction } from '@/app/(app)/team/actions';
+import { toast } from '@/components/verre';
 import {
-  Avatar,
-  Button,
-  EmptyState,
-  PageHeader,
-  SearchField,
-  Section,
-  Thing,
-  ThingGrid,
-  toast,
-} from '@/components/verre';
+  EASE,
+  Face,
+  PageTitle,
+  Primary,
+  rise,
+  Search,
+  Segmented,
+} from '@/components/verre/documents/look';
 import { departmentLabelKey, jobLabelKey } from '@/lib/onboarding';
 import { nb } from '@/lib/verre';
 import type { DirectoryState } from '@/server/auth/annuaire';
 import type { Groupe } from '@/server/auth/groupes';
 import type { MemberRow, PendingInvitation } from '@/server/auth/members';
 import type { Report } from '@/server/auth/organisation';
-import { DirectoryPanel } from './directory-panel';
-import { GroupPanel, GroupPicture } from './group-panel';
-import { InvitePanel } from './invite-panel';
-import { type ChartMember, OrgChart } from './org-chart';
-import { type Activity, InvitationPanel, type Person, PersonPanel } from './person-panel';
+import { type GroupOpen, GroupSheet } from './group-sheet';
+import { ImportSheet } from './import-sheet';
+import { InviteSheet } from './invite-sheet';
+import { type ChartMember, firstName, OrgChart } from './org-chart';
+import { type Activity, type Person, PersonSheet } from './person-sheet';
 
 const MANAGER_REFUSAL = {
   boucle: 'managerLoop',
@@ -37,9 +35,9 @@ const MANAGER_REFUSAL = {
 } as const;
 
 /**
- * L'équipe : l'organigramme (chacun une tuile, des traits fins ; à part ceux qui ne sont pas encore placés), puis tout le
- * monde, replié, puis les groupes. Une personne ouvre sa fiche (?personne=…). Qui peut inviter le fait d'ici : la
- * pastille « Inviter », ou le « + » sous une personne ; un invité paraît tout de suite dans l'arbre.
+ * L'équipe, au dessin de la maquette du 02/12 : l'organigramme (et ceux qui ne sont pas encore placés), et, pour qui
+ * peut inviter, les groupes. Une personne ouvre sa fiche (?personne=…). Qui peut inviter le fait d'ici : « Inviter »,
+ * ou le « + » sous une personne ; un invité paraît tout de suite dans l'arbre.
  */
 export function Team({
   members,
@@ -68,6 +66,8 @@ export function Team({
   const s = useTranslations('settings');
   const o = useTranslations('onboarding');
   const router = useRouter();
+  const [tab, setTab] = useState<'org' | 'groupes'>('org');
+  const [q, setQ] = useState('');
   const jobOf = (p: Pick<Person, 'department' | 'job'>) =>
     p.job ? o(jobLabelKey(p.department, p.job)) : null;
 
@@ -87,14 +87,11 @@ export function Team({
   }));
   const people: Person[] = [...members.map(({ userId: _, ...m }) => m), ...invited];
   const active = members.filter((m) => !m.former).map(({ id, name }) => ({ id, name }));
-  const caption = (p: ChartMember | Person) =>
-    p.self
-      ? t('you')
-      : p.invited
-        ? t('invited')
-        : 'former' in p && p.former
-          ? t('former')
-          : jobOf(p);
+  const sub = (p: ChartMember) => {
+    if (p.invited) return t('invitedPending');
+    const job = jobOf(p);
+    return p.self ? (job ? t('jobYou', { job }) : t('you')) : job;
+  };
 
   // La fiche ouverte se lit dans l'adresse : un lien, un rechargement, la palette y mènent. Pour une personne sous le
   // lecteur, la page recharge aussi son activité (le serveur la lit) ; sinon l'adresse change sans aller-retour.
@@ -111,262 +108,222 @@ export function Team({
   };
   const opened = people.find((p) => p.id === openId) ?? null;
 
-  const [inviting, setInviting] = useState<{ managerId: string | null; session: number } | null>(
-    null,
-  );
-  const invite = (managerId: string | null) =>
-    setInviting((current) => ({ managerId, session: (current?.session ?? 0) + 1 }));
+  const [invite, setInvite] = useState<{
+    under: { id: string; name: string } | null;
+    session: number;
+    open: boolean;
+  }>({ under: null, session: 0, open: false });
+  const startInvite = (under: { id: string; name: string } | null) =>
+    setInvite((i) => ({ under, session: i.session + 1, open: true }));
 
-  const [movingId, setMovingId] = useState<string | null>(null);
   const [, startMove] = useTransition();
   const move = (memberId: string, managerId: string | null) =>
     startMove(async () => {
-      setMovingId(memberId);
+      const who = people.find((p) => p.id === memberId);
+      const boss = people.find((p) => p.id === managerId);
       try {
-        if (people.find((p) => p.id === memberId)?.invited) {
-          const { ok } = await setInvitationManagerAction(memberId, managerId);
+        let ok: boolean;
+        if (who?.invited) {
+          ok = (await setInvitationManagerAction(memberId, managerId)).ok;
           if (!ok) toast.error(s('memberFailed'));
         } else {
           const { result } = await setManagerAction(memberId, managerId);
-          if (result !== 'ok') toast.error(nb(s(MANAGER_REFUSAL[result])));
+          ok = result === 'ok';
+          if (!ok) toast.error(nb(s(MANAGER_REFUSAL[result === 'ok' ? 'refuse' : result])));
         }
+        if (ok && who)
+          toast(
+            boss
+              ? t('movedUnder', { who: firstName(who.name), boss: firstName(boss.name) })
+              : t('movedNobody', { who: firstName(who.name) }),
+          );
       } catch {
         toast.error(s('memberFailed'));
       }
-      setMovingId(null);
     });
 
-  const [directoryOpen, setDirectoryOpen] = useState(
+  const [importing, setImporting] = useState(
     Boolean(directory && (directory.plan || directory.error)),
   );
-  const closeDirectory = (open: boolean) => {
-    setDirectoryOpen(open);
+  const closeImport = () => {
+    setImporting(false);
     // l'aperçu ne se rouvre pas au rechargement
-    if (!open && (directory?.plan || directory?.error)) router.replace('/team', { scroll: false });
+    if (directory?.plan || directory?.error) router.replace('/team', { scroll: false });
   };
 
-  const [group, setGroup] = useState<{ group: Groupe | null; session: number } | null>(null);
+  const [group, setGroup] = useState<GroupOpen | null>(null);
+  const [groupSession, setGroupSession] = useState(0);
+  const openGroup = (g: Groupe | null) => {
+    setGroupSession((n) => n + 1);
+    setGroup({ group: g, session: groupSession + 1 });
+  };
+  const groupName = (g: Groupe) => g.nom ?? o(departmentLabelKey(g.service));
 
   return (
-    <div className="mx-auto max-w-[var(--page-max)]">
-      <PageHeader
-        title={t('title')}
-        actions={
-          admin ? (
-            <Button variant="primary" onClick={() => invite(null)}>
-              {t('invite')}
-            </Button>
-          ) : undefined
-        }
-      />
-
-      <Section
-        id="organigramme"
-        title={t('chartTitle')}
-        actions={
-          admin && directory && directory.providers.length > 0 ? (
-            <Button size="sm" onClick={() => setDirectoryOpen(true)}>
-              {s('directoryTitle')}
-            </Button>
-          ) : undefined
-        }
-      >
-        <OrgChart
-          people={people.filter((p) => !p.former)}
-          caption={caption}
-          admin={admin}
-          movingId={movingId}
-          onOpen={openPerson}
-          onAdd={invite}
-          onMove={move}
-        />
-      </Section>
-
-      <Everyone people={people} caption={caption} onOpen={openPerson} />
-
-      {admin && (
-        <Section
-          id="groupes"
-          title={t('groupsTitle')}
-          actions={
-            <Button
-              size="sm"
-              onClick={() => setGroup((g) => ({ group: null, session: (g?.session ?? 0) + 1 }))}
-            >
-              {s('groupNew')}
-            </Button>
-          }
-        >
-          {groups.length === 0 ? (
-            <EmptyState title={s('groupsEmpty')} description={s('groupsEmptyHelp')} />
-          ) : (
-            <ThingGrid>
-              {groups.map((g) => (
-                <Thing
-                  key={g.id}
-                  picture={<GroupPicture />}
-                  name={g.nom ?? o(departmentLabelKey(g.service))}
-                  caption={g.service ? t('groupDepartment') : undefined}
-                  onClick={() => setGroup((c) => ({ group: g, session: (c?.session ?? 0) + 1 }))}
-                />
-              ))}
-            </ThingGrid>
+    <>
+      <PageTitle title={t('title')}>
+        <div className="flex flex-wrap items-center gap-2">
+          {admin && (
+            <div className="w-[260px]">
+              <Segmented
+                id="team-tab"
+                label={t('title')}
+                value={tab}
+                onChange={setTab}
+                options={[
+                  { v: 'org', label: t('chartTitle') },
+                  { v: 'groupes', label: t('groupsTitle') },
+                ]}
+              />
+            </div>
           )}
-        </Section>
-      )}
+          {tab === 'org' ? (
+            <>
+              <Search label={t('searchPeople')} value={q} onChange={setQ} />
+              {admin && <Primary onClick={() => startInvite(null)}>{t('invite')}</Primary>}
+            </>
+          ) : (
+            <Primary onClick={() => openGroup(null)}>{s('groupNew')}</Primary>
+          )}
+        </div>
+      </PageTitle>
 
-      {opened &&
-        (opened.invited ? (
-          <InvitationPanel
-            key={opened.id}
-            person={opened}
-            open
-            onOpenChange={(open) => !open && closePerson()}
-            people={people}
-          />
+      <AnimatePresence mode="wait" initial={false}>
+        {tab === 'org' ? (
+          <motion.div
+            key="org"
+            initial={{ opacity: 0, x: -16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -16 }}
+            transition={{ duration: 0.3, ease: EASE }}
+            className="mt-8"
+          >
+            <OrgChart
+              people={people.filter((p) => !p.former)}
+              sub={sub}
+              admin={admin}
+              q={q.trim()}
+              onClearQ={() => setQ('')}
+              importButton={
+                admin && directory && directory.providers.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setImporting(true)}
+                    className="h-9 rounded-xl border border-line bg-sheet px-3.5 text-[13px] font-medium hover:border-line-strong"
+                  >
+                    {s('directoryTitle')}
+                  </button>
+                ) : null
+              }
+              onOpen={openPerson}
+              onAdd={(p) => startInvite({ id: p.id, name: p.name })}
+              onMove={move}
+            />
+          </motion.div>
         ) : (
-          <PersonPanel
-            key={opened.id}
-            person={opened}
-            open
-            onOpenChange={(open) => !open && closePerson()}
-            people={people}
-            admin={admin}
-            report={reports.find((r) => r.memberId === opened.id)}
-            seeAllAllowed={seeAllAllowed}
-            activity={activity}
-          />
-        ))}
-      {inviting && (
-        <InvitePanel
-          key={inviting.session}
-          open
-          onOpenChange={(open) => !open && setInviting(null)}
-          managerId={inviting.managerId}
-          people={active}
-          workspace={workspace}
-        />
-      )}
-      {group && (
-        <GroupPanel
-          key={group.session}
-          group={group.group}
-          open
-          onOpenChange={(open) => !open && setGroup(null)}
-          members={active}
-        />
-      )}
-      {directory && (
-        <DirectoryPanel state={directory} open={directoryOpen} onOpenChange={closeDirectory} />
-      )}
-    </div>
+          <motion.div
+            key="groupes"
+            initial={{ opacity: 0, x: 16 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 16 }}
+            transition={{ duration: 0.3, ease: EASE }}
+            className="mt-9 space-y-10"
+          >
+            {(
+              [
+                [t('servicesTitle'), true],
+                [t('groupsTitle'), false],
+              ] as const
+            ).map(([title, svc]) => {
+              const list = groups.filter((g) => Boolean(g.service) === svc);
+              if (svc && list.length === 0) return null;
+              return (
+                <section key={title}>
+                  <h2 className="text-[17px] font-semibold">{title}</h2>
+                  <div className="mt-4 grid grid-cols-3 gap-3 max-lg:grid-cols-2 max-sm:grid-cols-1">
+                    <AnimatePresence mode="popLayout">
+                      {list.map((g, i) => (
+                        <motion.button
+                          key={g.id}
+                          type="button"
+                          layout
+                          {...rise(i)}
+                          exit={{ opacity: 0, scale: 0.96 }}
+                          whileHover={{ y: -3 }}
+                          onClick={() => openGroup(g)}
+                          className="flex h-[76px] items-center gap-4 rounded-2xl border border-line bg-sheet px-5 text-left transition-shadow hover:shadow-[0_18px_36px_-22px_rgba(15,15,13,0.35)]"
+                        >
+                          <span className="min-w-0 flex-1 truncate text-[16px] font-semibold">
+                            {nb(groupName(g))}
+                          </span>
+                          <AvatarStack ids={g.membres} people={active} />
+                        </motion.button>
+                      ))}
+                    </AnimatePresence>
+                    {!svc && !list.length && (
+                      <motion.button
+                        type="button"
+                        layout
+                        {...rise(list.length)}
+                        onClick={() => openGroup(null)}
+                        className="flex h-[76px] items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-line-strong/70 text-[14px] font-medium text-muted hover:border-ink hover:text-fg"
+                      >
+                        <svg
+                          aria-hidden="true"
+                          viewBox="0 0 16 16"
+                          className="size-3.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                        >
+                          <path d="M8 3.5v9M3.5 8h9" />
+                        </svg>
+                        {s('groupNew')}
+                      </motion.button>
+                    )}
+                  </div>
+                </section>
+              );
+            })}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <PersonSheet
+        person={opened}
+        onClose={closePerson}
+        people={people}
+        admin={admin}
+        reports={reports}
+        seeAllAllowed={seeAllAllowed}
+        activity={activity}
+        onOpen={openPerson}
+      />
+      <InviteSheet
+        key={invite.session}
+        open={invite.open}
+        under={invite.under}
+        workspace={workspace}
+        onClose={() => setInvite((i) => ({ ...i, open: false }))}
+      />
+      {directory && <ImportSheet state={directory} open={importing} onClose={closeImport} />}
+      {admin && <GroupSheet opened={group} onClose={() => setGroup(null)} members={active} />}
+    </>
   );
 }
 
-// Les visages montrés tant que « Tout le monde » est replié.
-const FACES = 8;
-
-// Tout le monde, replié d'abord : des tuiles et une recherche. Les anciens membres à la fin.
-function Everyone({
-  people,
-  caption,
-  onOpen,
-}: {
-  people: Person[];
-  caption: (p: Person) => string | null;
-  onOpen: (id: string) => void;
-}) {
-  const t = useTranslations('team');
-  const o = useTranslations('onboarding');
-  const locale = useLocale();
-  const [shown, setShown] = useState(false);
-  const [q, setQ] = useState('');
-  // Le bouton qui ouvre disparaît avec le repli : le focus va à la recherche, puis revient au bouton.
-  const showRef = useRef<HTMLButtonElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
-  const toggle = (next: boolean) => {
-    flushSync(() => setShown(next));
-    (next ? searchRef : showRef).current?.focus();
-  };
-  const words = q.trim().toLocaleLowerCase();
-  const ordered = [...people].sort(
-    // la langue de l'interface, pas celle de la machine : les visages sont rendus par le serveur puis par le navigateur
-    (a, b) => Number(a.former) - Number(b.former) || a.name.localeCompare(b.name, locale),
-  );
-  const found = ordered.filter(
-    (p) =>
-      !words ||
-      [p.name, p.email, p.job ? o(jobLabelKey(p.department, p.job)) : '']
-        .join(' ')
-        .toLocaleLowerCase()
-        .includes(words),
-  );
+function AvatarStack({ ids, people }: { ids: string[]; people: { id: string; name: string }[] }) {
+  const ms = ids
+    .map((id) => people.find((m) => m.id === id))
+    .filter((m): m is { id: string; name: string } => !!m);
   return (
-    <Section
-      id="tout-le-monde"
-      title={t('everyone')}
-      actions={
-        shown && (
-          <>
-            <SearchField
-              ref={searchRef}
-              label={t('searchPeople')}
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-            />
-            <Button size="sm" variant="quiet" onClick={() => toggle(false)}>
-              {t('hide')}
-            </Button>
-          </>
-        )
-      }
-    >
-      {/* repliée : les visages et « Voir tout le monde », sous le titre, là où l'œil est déjà */}
-      {!shown && (
-        <button
-          ref={showRef}
-          type="button"
-          aria-expanded={false}
-          onClick={() => toggle(true)}
-          className="group flex items-center gap-3 rounded-full py-1 pr-3 text-ui font-medium whitespace-nowrap text-fg-2 hover:text-fg"
-        >
-          {/* sur un téléphone, cinq visages : la ligne tient avec ses mots */}
-          <span className="flex gap-1 max-sm:[&>:nth-child(n+6)]:hidden">
-            {ordered.slice(0, FACES).map((p) => (
-              <Avatar key={p.id} name={p.name} size={28} />
-            ))}
-          </span>
-          {t('showEveryone')}
-          <ChevronDown aria-hidden="true" className="size-4 text-muted group-hover:text-fg" />
-        </button>
-      )}
-      {shown && (
-        <div id="tout-le-monde-liste">
-          {found.length === 0 ? (
-            <EmptyState
-              title={t('nobodyMatches', { q: q.trim() })}
-              action={
-                <Button size="sm" onClick={() => setQ('')}>
-                  {t('clearSearch')}
-                </Button>
-              }
-            />
-          ) : (
-            <ThingGrid>
-              {found.map((p) => (
-                <Thing
-                  key={p.id}
-                  picture={<Avatar name={p.name} size={28} />}
-                  name={p.name}
-                  caption={caption(p)}
-                  title={[p.name, caption(p)].filter(Boolean).join(' · ')}
-                  onClick={() => onOpen(p.id)}
-                />
-              ))}
-            </ThingGrid>
-          )}
-        </div>
-      )}
-    </Section>
+    <span className="flex -space-x-2">
+      {ms.slice(0, 5).map((m) => (
+        <span key={m.id} className="rounded-full ring-2 ring-sheet">
+          <Face name={m.name} size={30} />
+        </span>
+      ))}
+    </span>
   );
 }

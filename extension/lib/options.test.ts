@@ -416,6 +416,33 @@ describe('la page d’options, en français', () => {
     expect(document.byId('sign-in-message').textContent).toBe('');
   });
 
+  it('Leon refuse ensuite le jeton tiré : le message du champ vide ne reste pas sous la phrase du refus', async () => {
+    const { document, store, changed } = await openOptions({
+      settings: WITH_DRAWN,
+      status: { connection: 'connected' },
+    });
+    await document.submit();
+    expect(document.byId('token-message').textContent).toContain('garde la connexion');
+    await saveStatus(store, { connection: 'unauthorized' });
+    await changed(STATUS_KEY);
+    expect(document.byId('connection-refused').hidden).toBe(false);
+    expect(document.byId('token-message').textContent).toBe('');
+  });
+
+  it('Leon refuse ensuite le jeton tiré : le résultat du test d’un jeton tapé reste', async () => {
+    const { document, store, changed } = await openOptions({
+      settings: WITH_DRAWN,
+      status: { connection: 'connected' },
+    });
+    document.byId('token').value = PASTED;
+    await document.click('test-connection');
+    expect(document.byId('token-message').textContent).toBe('Jeton refusé par le serveur.');
+    await saveStatus(store, { connection: 'unauthorized' });
+    await changed(STATUS_KEY);
+    expect(document.byId('connection-refused').hidden).toBe(false);
+    expect(document.byId('token-message').textContent).toBe('Jeton refusé par le serveur.');
+  });
+
   // Le document simulé ne traduit pas : le texte exact se lit dans le HTML, français et anglais.
   it('le paragraphe de la connexion refusée porte son français et son anglais', () => {
     const start = HTML.indexOf('id="connection-refused"');

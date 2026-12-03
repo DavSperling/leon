@@ -235,6 +235,18 @@ body.popup {
   gap: 12px;
 }
 
+/* Lignes de sites (options et petite fenêtre) : le label prend toute la largeur, et un clic dans le vide entre le nom et
+   l'interrupteur le basculait, en coupant la capture sans rien dire. Seuls le nom et l'interrupteur se cliquent. */
+label.row,
+.sites label {
+  pointer-events: none;
+}
+
+label.row > *,
+.sites label > * {
+  pointer-events: auto;
+}
+
 /* Options et consentement */
 body.page {
   max-width: 640px;

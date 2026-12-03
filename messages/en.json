@@ -351,27 +351,10 @@
     "tooLong": "{max} characters at most.",
     "basedOn": "Based on",
     "basedOnNote": "Only from your own sources: nothing you couldn’t open yourself.",
-    "whereNext": "You can change it anytime in <link>Settings › Profile</link>."
+    "whereNext": "You can change it anytime in <link>Settings › Profile</link>.",
+    "edit": "Edit in my profile"
   },
   "draftQuestions": {
-    "line": {
-      "questions": "{name}, I have a few questions for you.",
-      "ready": "{name}, {count, plural, one {your draft is ready} other {your # drafts are ready}}.",
-      "writing": "{name}, {count, plural, one {I’m writing your draft} other {I’m writing your # drafts}}."
-    },
-    "lineAnon": {
-      "questions": "I have a few questions for you.",
-      "ready": "{count, plural, one {Your draft is ready} other {Your # drafts are ready}}.",
-      "writing": "{count, plural, one {I’m writing your draft} other {I’m writing your # drafts}}."
-    },
-    "count": {
-      "toComplete": "{count, plural, one {# email to complete} other {# emails to complete}}",
-      "toConfirm": "{count, plural, one {# preference to confirm} other {# preferences to confirm}}",
-      "toFollowUp": "{count, plural, one {# follow-up to decide} other {# follow-ups to decide}}",
-      "ready": "{count, plural, one {# draft ready} other {# drafts ready}}",
-      "writing": "{count, plural, one {# draft in progress} other {# drafts in progress}}"
-    },
-    "titleBoth": "Drafts and follow-ups",
     "mail": "Email {n} of {total}",
     "previousMail": "Previous email",
     "nextMail": "Next email",
@@ -383,8 +366,6 @@
     "noticed": "I noticed you edited my reply to {name}.",
     "noticedAnon": "I noticed you edited one of my replies.",
     "keepInMind": "Should I keep this in mind for your next drafts?",
-    "instructions": "Your instructions",
-    "relanceInstructionsHelp": "What you want to add, in a few words. You can leave it empty.",
     "relancePrepare": "Prepare the follow-up",
     "yes": "Yes",
     "no": "No",
@@ -401,9 +382,6 @@
     "gone": "This request is no longer open.",
     "received": "Received on {date}",
     "sent": "Sent on {date}",
-    "ready": "Draft ready",
-    "relanceReady": "Follow-up ready",
-    "deposited": "Saved to your Gmail drafts.",
     "confirmDiscard": "Dismiss this draft?",
     "confirmDiscardText": "It will also be deleted from your Gmail drafts.",
     "keep": "Keep",
@@ -412,7 +390,7 @@
     "draftGone": "This draft no longer exists.",
     "list": "What is waiting for you",
     "kind": {
-      "questions": "To complete",
+      "questions": "A question for you",
       "relance": "Follow-up to decide",
       "preference": "Preference to confirm",
       "pret": "Draft ready",
@@ -440,23 +418,34 @@
       "moved": "Nothing was sent: someone has written in this thread since. Check it in Gmail, where this draft is waiting."
     },
     "pile": {
-      "title": "For you",
       "all": "Go through them all",
-      "empty": "Nothing is waiting for you right now.",
-      "emptyText": "When an email needs a reply, Leon will ask its questions here, then show you its draft."
+      "empty": "Nothing is waiting for you right now."
     },
     "quiet": {
-      "line": "{count, plural, one {# email needs no reply from you.} other {# emails need no reply from you.}}",
+      "line": "{count, plural, one {One email needs no reply from you} other {# emails need no reply from you}}",
       "see": "{count, plural, one {See it} other {See them}}",
-      "list": "Emails that need no reply from you",
       "prepare": "Prepare a reply",
       "remove": "Remove from Home",
-      "instructionsHelp": "What you want to reply, in a few words. You can leave it empty.",
-      "gone": "This email is no longer in this list."
+      "gone": "This email is no longer in this list.",
+      "says": "This email doesn’t need a reply from you.",
+      "instructions": "Notes for a reply (optional)"
     },
     "read": "Show the email",
     "readHide": "Hide the email",
-    "openIn": "Open in {tool}"
+    "openIn": "Open in {tool}",
+    "title": "Your emails",
+    "allBoxes": "All inboxes",
+    "boxEmpty": "Nothing is waiting for you in this inbox.",
+    "ok": "OK",
+    "relanceInstructions": "Notes for Leon (optional)",
+    "relanceNo": "No thanks",
+    "preferenceYes": "Yes, keep it in mind",
+    "draftLabel": "Your draft",
+    "relanceLabel": "Your follow-up",
+    "editable": "editable",
+    "editLabel": "Your draft, editable",
+    "editedHere": "Changed here only: copy it, or edit it in {tool} before sending.",
+    "known": "What Leon already knows"
   },
   "search": {
     "memoryLabel": "Search the team’s memory",
@@ -490,14 +479,16 @@
       "undo": "Undo",
       "dismissFailed": "Couldn’t remove the line. Try again.",
       "undoFailed": "Couldn’t put the line back.",
-      "redo": "Redo",
+      "redo": "Redo this briefing",
       "redoNothing": "Nothing new on this folder.",
       "redoCapped": "Already 4 briefings refreshed today. Try again tomorrow.",
       "redoFailed": "Couldn’t redo the briefing.",
-      "delete": "Delete",
+      "delete": "Delete this briefing",
       "folder": "Folder",
       "deleted": "Briefing deleted.",
-      "deleteFailed": "Couldn’t delete the briefing. Try again."
+      "deleteFailed": "Couldn’t delete the briefing. Try again.",
+      "redoing": "Leon is rereading…",
+      "empty": "All settled for this morning."
     },
     "ask": "Ask or search everything Leon has saved",
     "askRecent": "What changed this week that concerns me?",
@@ -516,7 +507,85 @@
       "emptyWeek": "No meetings found this week",
       "restOfWeek": "Nothing planned until Sunday",
       "with": "With {names}",
-      "newTab": "(opens in a new tab)"
+      "newTab": "(opens in a new tab)",
+      "todayShort": "Today"
+    },
+    "widgets": {
+      "customize": "Customize",
+      "done": "Done",
+      "reset": "Default",
+      "add": "Add a widget",
+      "addOne": "Add",
+      "allAdded": "All widgets are already on your Home.",
+      "size": "Size of “{title}”",
+      "spans": {
+        "1": "Small",
+        "2": "Medium",
+        "3": "Large"
+      },
+      "letters": {
+        "1": "S",
+        "2": "M",
+        "3": "L"
+      },
+      "move": "Move “{title}”",
+      "moveShort": "Move",
+      "remove": "Remove “{title}” from Home",
+      "removeShort": "Remove from Home",
+      "removed": "“{title}” removed.",
+      "undo": "Undo",
+      "drag": {
+        "help": "To move this widget, press Space or Enter, then use the arrow keys. Space or Enter drops it, Escape cancels.",
+        "start": "“{title}” picked up.",
+        "over": "“{title}” moved to the place of “{place}”.",
+        "end": "“{title}” dropped.",
+        "cancel": "Moving “{title}” cancelled."
+      },
+      "list": {
+        "mails": {
+          "title": "Your emails",
+          "desc": "The emails waiting on you, with their drafts."
+        },
+        "agenda": {
+          "title": "This week",
+          "desc": "Your meetings today and this week."
+        },
+        "point": {
+          "title": "Morning briefing",
+          "desc": "What moved since yesterday, folder by folder."
+        },
+        "apropos": {
+          "title": "About you",
+          "desc": "What Leon understood about your role."
+        },
+        "docs": {
+          "title": "Recent documents",
+          "desc": "The latest documents added."
+        },
+        "agents": {
+          "title": "Your agents",
+          "desc": "What your agents did for you."
+        },
+        "outils": {
+          "title": "Your tools",
+          "desc": "Connected tools, and those to reconnect."
+        }
+      }
+    },
+    "more": {
+      "docsEmpty": "No documents yet.",
+      "untitled": "Untitled",
+      "agentsEmpty": "Nothing ready yet.",
+      "draftReady": "{named, select, yes {Draft ready for {name}} other {Draft ready}}",
+      "relanceReady": "{named, select, yes {Follow-up ready for {name}} other {Follow-up ready}}",
+      "seeAgents": "See agents",
+      "toolsEmpty": "No tools connected.",
+      "toolState": {
+        "ok": "{tool}, connected",
+        "paused": "{tool}, paused",
+        "error": "{tool}, broken"
+      },
+      "reconnect": "{tool} needs reconnecting"
     }
   },
   "filters": {

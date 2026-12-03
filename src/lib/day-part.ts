@@ -4,3 +4,12 @@ export type DayPart = 'morning' | 'afternoon' | 'evening';
 
 export const dayPart = (hour: number): DayPart =>
   hour < 5 || hour >= 18 ? 'evening' : hour < 12 ? 'morning' : 'afternoon';
+
+/** « mercredi 2 décembre », dans la langue de l'écran ; sans fuseau, à l'heure de qui lit. */
+export const dayLabel = (date: Date, locale: string, timeZone?: string) =>
+  new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'fr-FR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone,
+  }).format(date);

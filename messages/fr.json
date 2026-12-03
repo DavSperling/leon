@@ -351,27 +351,10 @@
     "tooLong": "{max} caractères au plus.",
     "basedOn": "Tiré de",
     "basedOnNote": "Seulement vos propres sources : rien que vous ne pourriez ouvrir vous-même.",
-    "whereNext": "Vous pourrez le modifier à tout moment dans <link>Réglages › Profil</link>."
+    "whereNext": "Vous pourrez le modifier à tout moment dans <link>Réglages › Profil</link>.",
+    "edit": "Modifier dans mon profil"
   },
   "draftQuestions": {
-    "line": {
-      "questions": "{name}, j’ai quelques questions à vous poser.",
-      "ready": "{name}, {count, plural, one {votre brouillon est prêt} other {vos # brouillons sont prêts}}.",
-      "writing": "{name}, {count, plural, one {j’écris votre brouillon} other {j’écris vos # brouillons}}."
-    },
-    "lineAnon": {
-      "questions": "J’ai quelques questions à vous poser.",
-      "ready": "{count, plural, one {Votre brouillon est prêt} other {Vos # brouillons sont prêts}}.",
-      "writing": "{count, plural, one {J’écris votre brouillon} other {J’écris vos # brouillons}}."
-    },
-    "count": {
-      "toComplete": "{count, plural, one {# mail à compléter} other {# mails à compléter}}",
-      "toConfirm": "{count, plural, one {# préférence à valider} other {# préférences à valider}}",
-      "toFollowUp": "{count, plural, one {# relance à décider} other {# relances à décider}}",
-      "ready": "{count, plural, one {# brouillon prêt} other {# brouillons prêts}}",
-      "writing": "{count, plural, one {# brouillon en cours} other {# brouillons en cours}}"
-    },
-    "titleBoth": "Brouillons et relances",
     "mail": "Mail {n} sur {total}",
     "previousMail": "Mail précédent",
     "nextMail": "Mail suivant",
@@ -383,8 +366,6 @@
     "noticed": "J’ai remarqué une retouche sur ma réponse à {name}.",
     "noticedAnon": "J’ai remarqué une retouche sur l’une de mes réponses.",
     "keepInMind": "Dois-je en tenir compte pour vos prochains brouillons ?",
-    "instructions": "Vos indications",
-    "relanceInstructionsHelp": "Ce que vous voulez ajouter, en quelques mots. Vous pouvez laisser vide.",
     "relancePrepare": "Préparer la relance",
     "yes": "Oui",
     "no": "Non",
@@ -401,9 +382,6 @@
     "gone": "Cette demande n’est plus ouverte.",
     "received": "Reçu le {date}",
     "sent": "Envoyé le {date}",
-    "ready": "Brouillon prêt",
-    "relanceReady": "Relance prête",
-    "deposited": "Déposé dans vos brouillons Gmail.",
     "confirmDiscard": "Écarter ce brouillon ?",
     "confirmDiscardText": "Il sera aussi supprimé de vos brouillons Gmail.",
     "keep": "Garder",
@@ -412,7 +390,7 @@
     "draftGone": "Ce brouillon n’existe plus.",
     "list": "Ce qui vous attend",
     "kind": {
-      "questions": "À compléter",
+      "questions": "Une question pour vous",
       "relance": "Relance à décider",
       "preference": "Préférence à valider",
       "pret": "Brouillon prêt",
@@ -440,23 +418,34 @@
       "moved": "Rien n’est parti : quelqu’un a écrit dans ce fil depuis. Relisez-le dans Gmail, où ce brouillon vous attend."
     },
     "pile": {
-      "title": "À vous",
       "all": "Tout traiter",
-      "empty": "Rien ne vous attend pour l’instant.",
-      "emptyText": "Quand un mail demandera une réponse, Leon vous posera ici ses questions, puis vous montrera son brouillon."
+      "empty": "Rien ne vous attend pour l’instant."
     },
     "quiet": {
-      "line": "{count, plural, one {# mail n’attend pas votre réponse.} other {# mails n’attendent pas votre réponse.}}",
+      "line": "{count, plural, one {Un mail n’attend pas votre réponse} other {# mails n’attendent pas votre réponse}}",
       "see": "{count, plural, one {Le voir} other {Les voir}}",
-      "list": "Les mails qui n’attendent pas votre réponse",
       "prepare": "Préparer une réponse",
       "remove": "Retirer de l’accueil",
-      "instructionsHelp": "Ce que vous voulez répondre, en quelques mots. Vous pouvez laisser vide.",
-      "gone": "Ce mail n’est plus dans cette liste."
+      "gone": "Ce mail n’est plus dans cette liste.",
+      "says": "Ce mail n’attend pas de réponse de votre part.",
+      "instructions": "Indications pour une réponse (facultatif)"
     },
     "read": "Voir le mail",
     "readHide": "Masquer le mail",
-    "openIn": "Ouvrir dans {tool}"
+    "openIn": "Ouvrir dans {tool}",
+    "title": "Vos mails",
+    "allBoxes": "Toutes les boîtes",
+    "boxEmpty": "Rien ne vous attend dans cette boîte.",
+    "ok": "OK",
+    "relanceInstructions": "Indications pour Leon (facultatif)",
+    "relanceNo": "Non merci",
+    "preferenceYes": "Oui, en tenir compte",
+    "draftLabel": "Votre brouillon",
+    "relanceLabel": "Votre relance",
+    "editable": "modifiable",
+    "editLabel": "Votre brouillon, modifiable",
+    "editedHere": "Modifié ici seulement : copiez-le, ou retouchez-le dans {tool} avant de l’envoyer.",
+    "known": "Ce que Leon sait déjà"
   },
   "search": {
     "memoryLabel": "Recherche dans la mémoire de l’équipe",
@@ -490,14 +479,16 @@
       "undo": "Annuler",
       "dismissFailed": "Impossible de retirer la ligne. Réessayez.",
       "undoFailed": "Impossible de remettre la ligne.",
-      "redo": "Refaire",
+      "redo": "Refaire ce point",
       "redoNothing": "Rien de neuf sur ce dossier.",
       "redoCapped": "Déjà 4 points refaits aujourd’hui. Réessayez demain.",
       "redoFailed": "Impossible de refaire le point.",
-      "delete": "Supprimer",
+      "delete": "Supprimer le point",
       "folder": "Dossier",
       "deleted": "Point supprimé.",
-      "deleteFailed": "Impossible de supprimer le point. Réessayez."
+      "deleteFailed": "Impossible de supprimer le point. Réessayez.",
+      "redoing": "Leon relit…",
+      "empty": "Tout est réglé pour ce matin."
     },
     "ask": "Demander ou chercher dans tout ce que Leon a gardé",
     "askRecent": "Qu’est-ce qui a bougé cette semaine qui me concerne ?",
@@ -516,7 +507,85 @@
       "emptyWeek": "Aucun rendez-vous trouvé cette semaine",
       "restOfWeek": "Rien de prévu d’ici dimanche",
       "with": "Avec {names}",
-      "newTab": "(s’ouvre dans un nouvel onglet)"
+      "newTab": "(s’ouvre dans un nouvel onglet)",
+      "todayShort": "Auj."
+    },
+    "widgets": {
+      "customize": "Personnaliser",
+      "done": "Terminé",
+      "reset": "Par défaut",
+      "add": "Ajouter un widget",
+      "addOne": "Ajouter",
+      "allAdded": "Tous les widgets sont déjà sur votre accueil.",
+      "size": "Taille de « {title} »",
+      "spans": {
+        "1": "Petit",
+        "2": "Moyen",
+        "3": "Large"
+      },
+      "letters": {
+        "1": "S",
+        "2": "M",
+        "3": "L"
+      },
+      "move": "Déplacer « {title} »",
+      "moveShort": "Déplacer",
+      "remove": "Retirer « {title} » de l’accueil",
+      "removeShort": "Retirer de l’accueil",
+      "removed": "« {title} » retiré.",
+      "undo": "Annuler",
+      "drag": {
+        "help": "Pour déplacer ce widget, appuyez sur Espace ou Entrée, puis utilisez les flèches. Espace ou Entrée le pose, Échap annule.",
+        "start": "« {title} » pris.",
+        "over": "« {title} » à la place de « {place} ».",
+        "end": "« {title} » posé.",
+        "cancel": "Déplacement de « {title} » annulé."
+      },
+      "list": {
+        "mails": {
+          "title": "Vos mails",
+          "desc": "Les mails qui attendent quelque chose de vous, avec leurs brouillons."
+        },
+        "agenda": {
+          "title": "Cette semaine",
+          "desc": "Vos rendez-vous du jour et de la semaine."
+        },
+        "point": {
+          "title": "Point du matin",
+          "desc": "Ce qui a bougé depuis hier, dossier par dossier."
+        },
+        "apropos": {
+          "title": "À propos de vous",
+          "desc": "Ce que Leon a compris de votre rôle."
+        },
+        "docs": {
+          "title": "Documents récents",
+          "desc": "Les derniers documents ajoutés."
+        },
+        "agents": {
+          "title": "Vos agents",
+          "desc": "Ce que vos agents ont fait pour vous."
+        },
+        "outils": {
+          "title": "Vos outils",
+          "desc": "Les outils branchés et ceux à reconnecter."
+        }
+      }
+    },
+    "more": {
+      "docsEmpty": "Aucun document pour l’instant.",
+      "untitled": "Sans titre",
+      "agentsEmpty": "Rien de prêt pour l’instant.",
+      "draftReady": "{named, select, yes {Brouillon prêt pour {name}} other {Brouillon prêt}}",
+      "relanceReady": "{named, select, yes {Relance prête pour {name}} other {Relance prête}}",
+      "seeAgents": "Voir les agents",
+      "toolsEmpty": "Aucun outil branché.",
+      "toolState": {
+        "ok": "{tool}, branché",
+        "paused": "{tool}, en pause",
+        "error": "{tool}, en panne"
+      },
+      "reconnect": "{tool} est à reconnecter"
     }
   },
   "filters": {

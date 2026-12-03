@@ -1,40 +1,29 @@
 'use client';
 
+import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
-import { type ReactNode, useRef, useState, useTransition } from 'react';
+import { useTranslations } from 'next-intl';
+import { useEffect, useState, useTransition } from 'react';
 import {
   buildFicheAction,
   correctFicheLineAction,
   retireFicheLineAction,
 } from '@/app/(app)/settings/actions';
-import {
-  AlertDialog,
-  Button,
-  EmptyState,
-  Field,
-  GlassCard,
-  Input,
-  Notice,
-  Section,
-  Textarea,
-  toast,
-} from '@/components/verre';
+import { toast } from '@/components/verre';
+import { TextShimmer } from '@/components/verre/motion';
 import { FICHE_MAX, linesOf } from '@/lib/fiche-view';
-import { formatDate } from '@/lib/verre';
+import { cn } from '@/lib/verre';
 import { nb } from '@/lib/verre/nb';
 import type { FicheLine } from '@/server/portrait/fiche';
-import type { FicheEtat, FicheScreen, FicheSource } from '@/server/portrait/screen';
+import type { FicheScreen, FicheSource } from '@/server/portrait/screen';
+import { Btn, Card, inputCls, Line, LineEditor, rise } from './bits';
 import { SourceThing } from './source-thing';
 
-// L'onglet « Ma fiche » des réglages : ce que Leon a compris du travail de la personne (portrait/), en mots : son rôle
-// et les tâches qu'elle refait. Chaque ligne dit d'où elle vient, se corrige et se retire. Les mesures calculées sur
-// ses mails (interlocuteurs, façon d'écrire, rythme, signature) restent enregistrées, sans s'afficher. Les gestes sont
-// ceux des leçons de l'onglet Mémoire (memoire.tsx), sans la connexion récente : la fiche n'est lue que par elle.
-// Sous ses tâches, les préférences d'écriture qu'elle a acceptées sur l'Accueil, chacune à retirer seulement : retirée,
-// elle ne sert plus et ne se repropose pas. Les agents de départ ont leur écran (agents/) ; ce que « Brouillons de
-// réponse » lui prépare se montre sur l'Accueil (recherche/reply-drafts.tsx), avec les préférences qu'il lui propose.
+// L'onglet « Ma fiche » des réglages, dessin de la maquette du 02/12 : ce que Leon a compris du travail de la personne
+// (portrait/) en trois cartes, son rôle, ses tâches répétées et les préférences d'écriture acceptées sur l'Accueil.
+// Chaque ligne se corrige sur place et se retire ; une préférence se retire seulement. Les mesures calculées sur ses
+// mails restent enregistrées, sans s'afficher. Le bouton du haut suit l'état de la construction (FicheEtat).
 
 type Result = { ok: true } | { error: string };
 type ErrorKey = 'errorNotFound' | 'errorInvalid' | 'errorFailed';
@@ -43,9 +32,7 @@ export const errorOf = (code: string): ErrorKey =>
   code === 'introuvable' ? 'errorNotFound' : code === 'invalide' ? 'errorInvalid' : 'errorFailed';
 
 // Un appel qui échoue (réseau) est une erreur comme une autre.
-const attempt = async <T extends Result>(
-  call: () => Promise<T>,
-): Promise<T | { error: 'echec' }> => {
+const attempt = async (call: () => Promise<Result>): Promise<Result> => {
   try {
     return await call();
   } catch {
@@ -53,359 +40,353 @@ const attempt = async <T extends Result>(
   }
 };
 
-// Ce que la personne corrige, par genre : les champs de correctFields (portrait/fiche.ts).
-const FIELDS = {
-  role: [{ name: 'texte', label: 'fieldRole', max: FICHE_MAX.role, required: true }],
-  tache: [
-    { name: 'titre', label: 'fieldTitle', max: FICHE_MAX.titre, required: true },
-    { name: 'detail', label: 'fieldDetail', max: FICHE_MAX.detail, required: false },
-  ],
-} as const;
-type Editable = keyof typeof FIELDS;
-const fieldsOf = (line: FicheLine) => (line.genre in FIELDS ? FIELDS[line.genre as Editable] : []);
+// Le trait de surligneur des titres de la maquette : une demi-hauteur sous les mots, une couleur par carte.
+const SECS = [
+  { id: 'role', title: 'roleTitle', color: 'rgba(90,174,255,.45)' },
+  { id: 'tache', title: 'tasksTitle', color: 'rgba(68,217,138,.45)' },
+  { id: 'preference', title: 'preferencesTitle', color: 'rgba(255,111,176,.4)' },
+] as const;
 
-// D'où vient la ligne : écrite par Leon, ou corrigée par elle (avec la date).
-function Provenance({ line }: { line: FicheLine }) {
+function useSettle() {
   const t = useTranslations('fiche');
-  const locale = useLocale();
-  if (line.provenance !== 'personne') return t('fromLeon');
+  const router = useRouter();
+  return (result: Result) => {
+    if ('ok' in result) return true;
+    const error = errorOf(result.error);
+    toast.error(nb(t(error)));
+    if (error === 'errorNotFound') router.refresh();
+    return false;
+  };
+}
+
+// Une tâche se corrige en deux champs (titre, détail) : le dessin de LineEditor, sur deux lignes.
+function TaskEditor({
+  draft,
+  setDraft,
+  onSave,
+  onCancel,
+  busy,
+}: {
+  draft: Record<string, string>;
+  setDraft: (d: Record<string, string>) => void;
+  onSave: () => void;
+  onCancel: () => void;
+  busy: boolean;
+}) {
+  const t = useTranslations('fiche');
+  const keys = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      onSave();
+    }
+    if (e.key === 'Escape') onCancel();
+  };
   return (
-    line.corrigeeLe && (
-      <time dateTime={line.corrigeeLe.toISOString()}>
-        {t('fromYou', { date: formatDate(line.corrigeeLe, locale) })}
-      </time>
-    )
+    <div className="space-y-2">
+      <input
+        // biome-ignore lint/a11y/noAutofocus: la correction s'ouvre sur un clic, le curseur y va
+        autoFocus
+        aria-label={t('fieldTitle')}
+        value={draft.titre ?? ''}
+        maxLength={FICHE_MAX.titre}
+        onChange={(e) => setDraft({ ...draft, titre: e.target.value })}
+        onKeyDown={keys}
+        className={inputCls}
+      />
+      <div className="flex items-center gap-2 max-sm:flex-wrap">
+        <input
+          aria-label={t('fieldDetail')}
+          placeholder={t('fieldDetail')}
+          value={draft.detail ?? ''}
+          maxLength={FICHE_MAX.detail}
+          onChange={(e) => setDraft({ ...draft, detail: e.target.value })}
+          onKeyDown={keys}
+          className={inputCls}
+        />
+        <Btn kind="primary" busy={busy} disabled={!(draft.titre ?? '').trim()} onClick={onSave}>
+          {t('save')}
+        </Btn>
+        <Btn kind="quiet" onClick={onCancel}>
+          {t('cancel')}
+        </Btn>
+      </div>
+    </div>
   );
 }
 
-// Une ligne de la fiche : ses mots, d'où elle vient, « Corriger » et « Retirer ».
-function Row({
-  line,
-  onGone,
-  after,
-  children,
-}: {
-  line: FicheLine;
-  // La ligne retirée emporte le bouton qui avait le focus : à l'onglet de le reprendre.
-  onGone: () => void;
-  // Sous les boutons : les sources d'une tâche.
-  after?: ReactNode;
-  children: ReactNode;
-}) {
+// Les sources où on la voit faire une tâche, celles qu'elle voit encore.
+type Source = FicheSource & { id: string };
+
+function FicheRow({ line, sources }: { line: FicheLine; sources: Source[] }) {
   const t = useTranslations('fiche');
-  const router = useRouter();
-  const fields = fieldsOf(line);
+  const settle = useSettle();
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
-  const [error, setError] = useState<ErrorKey | null>(null);
+  const [open, setOpen] = useState(false);
   const [saving, startSaving] = useTransition();
   const [removing, startRemoving] = useTransition();
-  const words = `ligne-${line.id}`;
-  const editButton = `corriger-${line.id}`;
+  const textId = `ligne-${line.id}`;
+  const valeur = line.valeur as Record<string, unknown>;
+  const editable = line.genre === 'role' || line.genre === 'tache';
 
-  const startEditing = () => {
-    const valeur = line.valeur as Record<string, unknown>;
-    setDraft(Object.fromEntries(fields.map(({ name }) => [name, String(valeur[name] ?? '')])));
-  };
-  // Ce que la ligne fait d'une réponse des actions : une erreur se dit sur place. Une ligne qui n'existe plus (retirée
-  // ailleurs) disparaît quand la page relit la fiche : c'est la pastille qui le dit.
-  const settle = (result: Result): boolean => {
-    const failed = 'ok' in result ? null : errorOf(result.error);
-    setError(failed === 'errorNotFound' ? null : failed);
-    if (failed === 'errorNotFound') {
-      toast.error(t(failed));
-      router.refresh();
-    }
-    return failed === null;
-  };
-  const stopEditing = () => {
-    setDraft(null);
-    requestAnimationFrame(() =>
-      document.getElementById(editButton)?.focus({ preventScroll: true }),
+  const startEditing = () =>
+    setDraft(
+      line.genre === 'tache'
+        ? { titre: String(valeur.titre ?? ''), detail: String(valeur.detail ?? '') }
+        : { texte: String(valeur.texte ?? '') },
     );
-  };
   const save = () =>
     startSaving(async () => {
       if (!draft) return;
       const result = await attempt(() => correctFicheLineAction({ id: line.id, champs: draft }));
       if (settle(result)) {
         toast.success(t('saved'));
-        stopEditing();
+        setDraft(null);
       }
     });
   const remove = () =>
     startRemoving(async () => {
       const result = await attempt(() => retireFicheLineAction(line.id));
-      if (settle(result)) {
-        toast.success(t('removed'));
-        onGone();
-      }
+      if (settle(result)) toast.success(t('removed'));
     });
 
+  const editor =
+    draft &&
+    (line.genre === 'tache' ? (
+      <TaskEditor
+        draft={draft}
+        setDraft={setDraft}
+        onSave={save}
+        onCancel={() => setDraft(null)}
+        busy={saving}
+      />
+    ) : (
+      <LineEditor
+        label={t('fieldRole')}
+        value={draft.texte ?? ''}
+        onChange={(texte) => setDraft({ texte })}
+        onSave={save}
+        onCancel={() => setDraft(null)}
+        busy={saving}
+        maxLength={FICHE_MAX.role}
+      />
+    ));
+
   return (
-    <li className="px-3 py-3.5">
-      {error && (
-        <Notice tone="error" live="alert" className="mb-3">
-          {nb(t(error))}
-        </Notice>
-      )}
-      {draft ? (
-        <form action={save} className="grid max-w-xl gap-3">
-          {fields.map(({ name, label, max }) => (
-            <Field
-              key={name}
-              label={t(label)}
-              aside={
-                <span className="text-muted tabular-nums">
-                  {(draft[name] ?? '').length} / {max}
-                </span>
-              }
-            >
-              {name === 'titre' ? (
-                <Input
-                  value={draft[name] ?? ''}
-                  onChange={(event) => setDraft({ ...draft, [name]: event.target.value })}
-                  maxLength={max}
-                />
-              ) : (
-                <Textarea
-                  value={draft[name] ?? ''}
-                  onChange={(event) => setDraft({ ...draft, [name]: event.target.value })}
-                  maxLength={max}
-                  rows={3}
-                  autoGrow
-                />
-              )}
-            </Field>
-          ))}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="submit"
-              size="sm"
-              variant="primary"
-              loading={saving}
-              disabled={fields.some(
-                ({ name, required }) => required && (draft[name] ?? '').trim() === '',
-              )}
-            >
-              {t('save')}
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={stopEditing}>
-              {t('cancel')}
-            </Button>
-          </div>
-        </form>
-      ) : (
+    <Line
+      textId={textId}
+      editor={editor || undefined}
+      actions={
         <>
-          <div id={words} className="grid gap-1 text-body [overflow-wrap:anywhere] text-fg">
-            {children}
-          </div>
-          {/* Une préférence vient de sa retouche, et elle l'a validée : rien à en dire de plus. */}
-          {line.provenance !== 'apprise' && (
-            <p className="mt-1 text-label text-muted">
-              <Provenance line={line} />
-            </p>
+          {sources.length > 0 && (
+            <Btn
+              kind="quiet"
+              aria-expanded={open}
+              aria-describedby={textId}
+              onClick={() => setOpen(!open)}
+            >
+              {t('seenIn', { count: sources.length })}
+            </Btn>
           )}
-          <div className="mt-2 flex flex-wrap gap-2">
-            {fields.length > 0 && (
-              <Button
-                id={editButton}
-                aria-describedby={words}
-                size="sm"
-                variant="quiet"
-                onClick={startEditing}
-              >
-                {t('edit')}
-              </Button>
-            )}
-            <AlertDialog
-              trigger={
-                <Button size="sm" variant="quiet" loading={removing} aria-describedby={words}>
-                  {t('remove')}
-                </Button>
-              }
-              title={t('removeTitle')}
-              description={t('removeDescription')}
-              confirmLabel={t('remove')}
-              cancelLabel={t('cancel')}
-              onConfirm={remove}
-            />
-          </div>
+          {editable && (
+            <Btn kind="quiet" aria-describedby={textId} onClick={startEditing}>
+              {t('edit')}
+            </Btn>
+          )}
+          <Btn kind="quiet" busy={removing} aria-describedby={textId} onClick={remove}>
+            {t('remove')}
+          </Btn>
         </>
+      }
+      below={
+        <AnimatePresence initial={false}>
+          {open && !draft && (
+            <motion.ul
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              aria-label={t('seenIn', { count: sources.length })}
+              className="grid gap-2 overflow-hidden pt-3"
+            >
+              {sources.map((source) => (
+                <li key={source.id}>
+                  <SourceThing source={source} />
+                </li>
+              ))}
+            </motion.ul>
+          )}
+        </AnimatePresence>
+      }
+    >
+      {line.genre === 'tache' ? (
+        <>
+          {String(valeur.titre ?? '')}
+          {valeur.detail ? (
+            <span className="block text-[13px] text-muted">{String(valeur.detail)}</span>
+          ) : null}
+        </>
+      ) : (
+        <span className="whitespace-pre-wrap">{String(valeur.texte ?? '')}</span>
       )}
-      {after}
-    </li>
+    </Line>
   );
 }
 
-// Une partie de la fiche : son titre, une phrase sous lui si elle en a une, et ses lignes sur une feuille. Sans ligne,
-// elle ne se montre pas.
-function Part({
-  title,
-  description,
-  children,
-}: {
-  title: string;
-  description?: string;
-  children: ReactNode[];
-}) {
-  if (children.length === 0) return null;
-  return (
-    <Section title={title} description={description} className="mt-0">
-      <GlassCard className="p-1.5">
-        <ul aria-label={title} className="divide-y divide-line">
-          {children}
-        </ul>
-      </GlassCard>
-    </Section>
-  );
-}
-
-// Les sources où on la voit faire une tâche, celles qu'elle voit encore : leur compte, et leur liste à ouvrir.
-function Sources({ id, sources }: { id: string; sources: Array<FicheSource & { id: string }> }) {
-  const t = useTranslations('fiche');
-  const [open, setOpen] = useState(false);
-  if (sources.length === 0) return null;
-  const panel = `sources-${id}`;
-  const label = t('seenIn', { count: sources.length });
-  return (
-    <div className="mt-2">
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-expanded={open}
-        aria-controls={panel}
-        aria-describedby={`ligne-${id}`}
-        onClick={() => setOpen(!open)}
-      >
-        {label}
-      </Button>
-      <ul id={panel} hidden={!open} aria-label={label} className="mt-2 grid gap-2">
-        {sources.map((source) => (
-          <li key={source.id}>
-            <SourceThing source={source} />
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-// Où en est la construction : ce qu'il faut pour commencer, le bouton (avec ce qu'une construction finie n'a pas
-// trouvé), ou « en cours ». La page relit l'état à chaque chargement (la file le dit) ; une fois le rôle ou les tâches
-// écrits, plus rien ici.
-function Build({ etat }: { etat: FicheEtat }) {
+// Le bouton du haut, selon la construction : « Construire » ou « Compléter » la lancent, « en cours » attend (la page
+// se relit seule), sans boîte branchée il mène aux connexions. Une fiche faite n'a pas de bouton : la reconstruire n'a
+// pas d'action côté serveur.
+function BuildButton({ etat }: { etat: FicheScreen['etat'] }) {
   const t = useTranslations('fiche');
   const router = useRouter();
   const [requesting, startRequesting] = useTransition();
   if (etat === 'faite') return null;
-  if (etat === 'en-cours')
-    return (
-      <Notice
-        live="status"
-        action={{ label: t('refresh'), onClick: () => router.refresh() }}
-        className="max-w-2xl"
-      >
-        {nb(t('building'))}
-      </Notice>
-    );
   if (etat === 'sans-boite')
     return (
-      <EmptyState
-        title={t('noFiche')}
-        description={t('noMailbox')}
-        action={
-          <Button asChild size="sm">
-            <Link href="/connections">{t('openConnections')}</Link>
-          </Button>
-        }
-      />
+      <Link
+        href="/connections"
+        className="flex h-10 shrink-0 items-center justify-center rounded-xl bg-ink px-4 text-[14px] font-medium text-on-ink"
+      >
+        {t('openConnections')}
+      </Link>
     );
   const request = () =>
     startRequesting(async () => {
-      const result = await attempt(async () =>
-        (await buildFicheAction()).ok ? { ok: true } : { error: 'echec' },
+      const ok = await buildFicheAction().then(
+        (r) => r.ok,
+        () => false,
       );
-      if ('ok' in result) return;
-      toast.error(t('buildFailed'));
+      if (!ok) toast.error(t('buildFailed'));
       router.refresh();
     });
-  const button = (label: 'build' | 'complete') => (
-    <Button variant="primary" loading={requesting} onClick={request}>
-      {t(label)}
-    </Button>
-  );
-  return etat === 'a-completer' ? (
-    <Notice live="status" action={button('complete')} className="max-w-2xl">
-      {nb(t('completeHint'))}
-    </Notice>
-  ) : (
-    <EmptyState
-      title={t('noFiche')}
-      description={t(etat === 'sans-mail' ? 'noMail' : 'buildHint')}
-      action={button('build')}
-    />
+  return (
+    <Btn
+      kind="primary"
+      className="shrink-0"
+      busy={requesting || etat === 'en-cours'}
+      onClick={request}
+    >
+      {t(etat === 'a-completer' ? 'complete' : 'build')}
+    </Btn>
   );
 }
 
 /** L'onglet « Ma fiche » : `data` est null quand la page n'a pas pu lire (une erreur, pas une fiche vide). */
 export function FicheSection({ data }: { data: FicheScreen | null }) {
   const t = useTranslations('fiche');
-  const top = useRef<HTMLDivElement>(null);
+  const r = useTranslations('reglages');
+  const router = useRouter();
+  const building = data?.etat === 'en-cours';
+
+  // Pendant la construction, la page se relit d'elle-même jusqu'à la fiche faite.
+  useEffect(() => {
+    if (!building) return;
+    const timer = setInterval(() => router.refresh(), 5000);
+    return () => clearInterval(timer);
+  }, [building, router]);
+
   if (!data) {
     return (
-      <Notice tone="error" live="alert">
+      <p role="alert" className="text-[14px] text-destructive">
         {nb(t('loadFailed'))}
-      </Notice>
+      </p>
     );
   }
-  const { lines } = data;
-  // La ligne retirée emporte le bouton qui avait le focus : il passe au haut de la fiche.
-  const onGone = () => requestAnimationFrame(() => top.current?.focus({ preventScroll: true }));
-  const tasks = linesOf(lines, 'tache').sort((x, y) => Number(x.cle) - Number(y.cle));
+  const { lines, etat } = data;
+  const hint =
+    etat === 'sans-boite'
+      ? 'noMailbox'
+      : etat === 'sans-mail'
+        ? 'noMail'
+        : etat === 'a-completer'
+          ? 'completeHint'
+          : etat === 'a-construire'
+            ? 'buildHint'
+            : etat === 'en-cours'
+              ? 'building'
+              : null;
+  const sourcesOf = (line: FicheLine): Source[] =>
+    line.genre === 'tache'
+      ? (line.valeur as { sources: string[] }).sources.flatMap((id) => {
+          const source = data.sources[id];
+          return source ? [{ id, ...source }] : [];
+        })
+      : [];
 
   return (
-    <div ref={top} tabIndex={-1} className="grid gap-12 outline-none">
-      <Section title={t('title')} description={t('description')} className="mt-0">
-        <Build etat={data.etat} />
-      </Section>
+    <>
+      <motion.div {...rise(0)} className="flex items-center justify-between gap-6">
+        <p className="text-[15px] text-muted">{r('ficheLead')}</p>
+        <BuildButton etat={etat} />
+      </motion.div>
+      {/* sous la phrase de la maquette : où en est la construction, sinon qui voit la fiche */}
+      <motion.p {...rise(0)} className="mt-2 max-w-[640px] text-[13px] leading-[1.5] text-muted">
+        {nb(hint ? t(hint) : r('fichePrivate'))}
+      </motion.p>
 
-      <Part title={t('roleTitle')}>
-        {linesOf(lines, 'role').map((line) => (
-          <Row key={line.id} line={line} onGone={onGone}>
-            <p className="whitespace-pre-wrap">{line.valeur.texte}</p>
-          </Row>
-        ))}
-      </Part>
-
-      <Part title={t('tasksTitle')}>
-        {tasks.map((line) => (
-          <Row
-            key={line.id}
-            line={line}
-            onGone={onGone}
-            after={
-              <Sources
-                id={line.id}
-                sources={line.valeur.sources.flatMap((id) => {
-                  const source = data.sources[id];
-                  return source ? [{ id, ...source }] : [];
-                })}
-              />
-            }
+      <AnimatePresence>
+        {building && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden"
           >
-            <p className="font-medium">{line.valeur.titre}</p>
-            {line.valeur.detail && <p className="text-fg-2">{line.valeur.detail}</p>}
-          </Row>
-        ))}
-      </Part>
+            <div role="status" className="mt-5 rounded-2xl border border-line bg-sheet p-4">
+              <TextShimmer className="text-[14px]">{r('ficheReading')}</TextShimmer>
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-selected">
+                {/* shortcut: la durée réelle n'est pas connue, la barre repart tant que la construction dure */}
+                <motion.div
+                  className="h-full rounded-full bg-f2"
+                  initial={{ width: '0%' }}
+                  animate={{ width: '100%' }}
+                  transition={{
+                    duration: 2.7,
+                    ease: [0.4, 0, 0.2, 1],
+                    repeat: Number.POSITIVE_INFINITY,
+                  }}
+                />
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-      <Part title={t('preferencesTitle')}>
-        {linesOf(lines, 'preference').map((line) => (
-          <Row key={line.id} line={line} onGone={onGone}>
-            <p>{line.valeur.texte}</p>
-          </Row>
-        ))}
-      </Part>
-    </div>
+      {/* une fiche pas encore construite n'a pas de cartes vides à montrer */}
+      {(etat === 'faite' || lines.length > 0) && (
+        <div className="mt-6 grid grid-cols-2 items-start gap-4 max-lg:grid-cols-1">
+          {SECS.map((s, i) => {
+            const list = linesOf(lines, s.id);
+            if (s.id === 'tache') list.sort((x, y) => Number(x.cle) - Number(y.cle));
+            return (
+              <Card
+                key={s.id}
+                i={1 + i}
+                className={cn('p-0', s.id === 'role' && 'col-span-2 max-lg:col-span-1')}
+              >
+                <h2 id={`fiche-${s.id}`} className="px-5 pt-4 pb-1 text-[15px] font-semibold">
+                  <span
+                    className="px-[0.1em]"
+                    style={{
+                      background: `linear-gradient(transparent 55%, ${s.color} 55%, ${s.color} 92%, transparent 92%)`,
+                    }}
+                  >
+                    {t(s.title)}
+                  </span>
+                </h2>
+                <ul aria-labelledby={`fiche-${s.id}`}>
+                  <AnimatePresence initial={false}>
+                    {list.map((line) => (
+                      <FicheRow key={line.id} line={line} sources={sourcesOf(line)} />
+                    ))}
+                  </AnimatePresence>
+                  {list.length === 0 && (
+                    <li className="px-5 py-5 text-[14px] text-muted">{r('nothingYet')}</li>
+                  )}
+                </ul>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+    </>
   );
 }

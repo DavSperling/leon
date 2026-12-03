@@ -2593,7 +2593,7 @@
         "tech": "Produit et tech"
       },
       "memberSub": "Votre rôle a été fixé par un administrateur. Dites à Leon sur quoi vous aider.",
-      "memberRole": "Votre rôle : {role}",
+      "memberRole": "Votre rôle : {role}",
       "toolsTitle": "Où travaille votre équipe ?",
       "toolsSub": "Cochez vos outils. Vous les brancherez un par un juste après, en deux clics chacun.",
       "teamTitle": "Avec qui travaillez-vous ?",
@@ -2605,7 +2605,7 @@
       "sent": "Envoyée",
       "remove": "Retirer {email}",
       "emailInvalid": "Saisissez une adresse e-mail valide.",
-      "placementMissing": "Choisissez son service, son poste et son niveau : ils figurent sur son invitation.",
+      "placementMissing": "Choisissez son service, son poste et son niveau : ils figurent sur son invitation.",
       "lines": {
         "direction": {
           "0": {
@@ -2703,7 +2703,7 @@
         },
         "yourSpace": "Votre espace",
         "reading": "Leon lira {site}",
-        "siteHint": "Indiquez votre site : Leon en lit les pages pour répondre aux questions sur l’entreprise.",
+        "siteHint": "Indiquez votre site : Leon en lit les pages pour répondre aux questions sur l’entreprise.",
         "pages": {
           "home": {
             "page": "Accueil",
@@ -2735,7 +2735,7 @@
         "morning": "Votre point du matin",
         "chooseRole": "Choisissez un rôle",
         "keeps": "Ce que Leon retient",
-        "keepsEmpty": "Cochez un outil : vous verrez ici ce que Leon en retient.",
+        "keepsEmpty": "Cochez un outil : vous verrez ici ce que Leon en retient.",
         "sample": "{tool} · {what}",
         "samples": {
           "msg": "les échanges et les décisions",
@@ -2769,8 +2769,8 @@
         "open": "Ouvrir Leon",
         "connect": "Brancher un outil",
         "panel": "Votre première question",
-        "answerSite": "Je lis {site} : ses pages me servent à répondre aux questions sur votre entreprise.",
-        "answerTools": "Je lis déjà {tools}. Posez la question : je réponds avec mes sources.",
+        "answerSite": "Je lis {site} : ses pages me servent à répondre aux questions sur votre entreprise.",
+        "answerTools": "Je lis déjà {tools}. Posez la question : je réponds avec mes sources.",
         "answerNone": "Rien n’est encore branché. {connect}, et je réponds avec mes sources.",
         "more": "{first} et {n} autres",
         "reading": "Leon lit {site}…",

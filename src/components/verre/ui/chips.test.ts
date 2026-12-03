@@ -45,6 +45,7 @@ describe('SourceChip', () => {
         createElement(NextIntlClientProvider, {
           locale: 'fr',
           messages: fr,
+          // biome-ignore lint/correctness/noChildrenProp: createElement(Fournisseur, props, enfant) ne type pas ses enfants
           children: createElement(SourceChip, {
             kind: 'gmail',
             label: 'Gmail',

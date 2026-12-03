@@ -778,18 +778,15 @@
   },
   "agents": {
     "title": "Agents",
-    "ready": "Prêts à l’emploi",
     "soon": "Bientôt",
-    "active": "Actif",
-    "activate": "Activer",
     "asked": "Demandé",
     "own": "Vos propres agents",
     "ownCaption": "Vous les construirez vous-même.",
-    "example": "Exemple fictif",
     "state": {
       "on": "Actif",
       "off": "Désactivé",
-      "soon": "Pas encore en service"
+      "soon": "Pas encore en service",
+      "missing": "Il lui manque quelque chose"
     },
     "switchOn": "Activer « {name} »",
     "switchSoon": "Le recevoir dès sa sortie",
@@ -801,11 +798,6 @@
     },
     "whereHome": "Sur l’accueil, dans « À vous ».",
     "whoYou": "Vous seulement.",
-    "needs": {
-      "boite": "Gmail ou Outlook, branché par vous, et votre fiche.",
-      "reunions": "Un enregistreur de réunion branché par vous (tl;dv, Fireflies, Fathom…), et votre fiche.",
-      "outlook": "Outlook, branché par vous, et votre fiche."
-    },
     "missing": {
       "boite": "Il lui faut votre boîte mail.",
       "reunions": "Il lui faut un enregistreur de réunion.",
@@ -829,10 +821,10 @@
     "failed": "Votre réponse n’a pas pu s’enregistrer. Réessayez.",
     "loadFailed": "Les agents n’ont pas pu se lire. Rechargez la page.",
     "notice": {
-      "building": "Leon construit votre fiche. Vos agents vous seront proposés ensuite.",
+      "building": "Leon construit votre fiche à partir de vos mails envoyés",
       "noMailbox": "Vos agents partent de votre boîte mail. Branchez Gmail ou Outlook pour les activer.",
       "noFiche": "Vos agents partent de votre fiche. Construisez-la pour les activer.",
-      "refresh": "Recharger"
+      "seeFiche": "Voir ma fiche"
     },
     "list": {
       "suite-reunion": {
@@ -844,7 +836,8 @@
           "a": "<hl>Valider les plans avant vendredi</hl>",
           "b": "Envoyer le devis révisé à Paul",
           "foot": "Brouillon de suivi"
-        }
+        },
+        "card": "Après une réunion enregistrée, un résumé et un brouillon de mail de suivi."
       },
       "brouillon-reponse": {
         "name": "Brouillons de réponse",
@@ -854,7 +847,8 @@
           "meta": "Réponse à Sophie",
           "a": "Bonjour Sophie, <hl>je vous confirme jeudi à 10 h</hl> pour la visite du chantier.",
           "foot": "Envoyer"
-        }
+        },
+        "card": "Quand un mail attend une réponse, un brouillon écrit comme vous, sur l’accueil."
       },
       "brief-rendez-vous": {
         "name": "Brief avant rendez-vous",
@@ -864,7 +858,8 @@
           "meta": "14 h 30 · Rendez-vous avec Julie",
           "a": "Le dossier : devis signé, chantier en mars.",
           "b": "Promis : <hl>le planning cette semaine</hl>."
-        }
+        },
+        "card": "Avant un rendez-vous, qui est en face, où en est le dossier, ce qui a été promis."
       },
       "relance": {
         "name": "Relances",
@@ -874,7 +869,8 @@
           "meta": "Sans réponse depuis cinq jours",
           "a": "Bonjour Marc, <hl>je reviens vers vous</hl> au sujet du devis envoyé lundi.",
           "foot": "Envoyer"
-        }
+        },
+        "card": "Quand un mail que vous avez envoyé reste cinq jours sans réponse, Leon propose une relance."
       },
       "point-du-jour": {
         "name": "Point du jour",
@@ -884,8 +880,19 @@
           "meta": "Ce matin",
           "a": "9 h 00 · Point équipe",
           "b": "<hl>Deux mails attendent votre réponse</hl>"
-        }
+        },
+        "card": "Chaque matin, votre agenda, les mails qui attendent, vos tâches."
       }
+    },
+    "sub": "Ils travaillent pour vous, à partir de ce que Leon sait.",
+    "exampleTag": "exemple fictif",
+    "needOk": "Prêt :",
+    "needMissing": "Manque :",
+    "need": {
+      "boite": "Gmail ou Outlook, branché par vous",
+      "reunions": "Un enregistreur de réunion branché par vous (tl;dv, Fireflies, Fathom…)",
+      "outlook": "Outlook, branché par vous",
+      "fiche": "Votre fiche (votre façon d’écrire)"
     }
   },
   "answer": {
@@ -964,7 +971,6 @@
     "statusPaused": "En pause",
     "statusError": "En erreur",
     "statusStopped": "Arrêtée",
-    "lastCapture": "Dernière capture {time}",
     "connectorsUnavailable": "Les connecteurs ne sont pas configurés sur ce serveur : ajoutez LEON_CONNECTORS_KEY (voir .env.example), puis redémarrez Leon.",
     "periodLabel": "Lire ce qui date de",
     "periodHelp": "Borne le premier passage, donc son coût.",
@@ -1011,12 +1017,7 @@
     "privateTool": "Pas partagé avec l’équipe par défaut.",
     "sharedTool": "Visible de toute l’équipe par défaut.",
     "syncUnavailable": "Impossible de joindre le serveur. Réessayez.",
-    "captureNone": "Aucune capture pour l’instant",
     "captureSince": "Aucune capture depuis {days} j",
-    "dragLeon": "Attrapez-moi",
-    "summary": "{count, plural, one {# outil branché} other {# outils branchés}}",
-    "summaryLastSync": "dernier passage {time}",
-    "graphLabel": "Schéma des connexions",
     "family": {
       "dev": "Dev",
       "reunions": "Réunions",
@@ -1025,19 +1026,22 @@
       "support": "Support",
       "mails": "Mails, chat et agenda"
     },
-    "play": "Jouer",
-    "playHint": "Mémoire vive : un petit jeu d’arcade sur le schéma.",
-    "gameName": "Mémoire vive",
-    "gameHowTo": "Leon suit votre souris : attrapez les fragments, évitez les bugs. Au clavier : les flèches.",
-    "gameScore": "Score",
-    "gameLevel": "Niveau {level}",
-    "gameLives": "{count, plural, =0 {Plus de vie} one {# vie restante} other {# vies restantes}}",
-    "gameBest": "Record",
-    "gameMagnet": "Aimant !",
-    "gameOver": "Partie terminée : {score, number} points",
-    "gameNewBest": "Nouveau record !",
-    "gameReplay": "Rejouer",
-    "gameQuit": "Quitter"
+    "fresh": "Tout neuf",
+    "hubReads": "{count, plural, =0 {Leon ne lit encore aucun outil pour {organization}.} one {Leon lit # outil pour {organization}.} other {Leon lit # outils pour {organization}.}}",
+    "hubBroken": "{count, plural, one {Un est à reconnecter.} other {# sont à reconnecter.}}",
+    "sinceShort": {
+      "7": "7 jours",
+      "30": "30 jours",
+      "90": "90 jours",
+      "365": "1 an"
+    },
+    "whereKeyAsk": "Où trouver la clé ?",
+    "stateRow": "État",
+    "syncedRow": "Synchronisé",
+    "access": "Accès",
+    "connectIntro": "Leon relève ce qui s’y écrit et s’y décide, pour que vous le retrouviez en une question.",
+    "changeLater": "Vous pourrez le changer une fois l’outil branché.",
+    "adminConsentTitle": "Accord de l’administrateur"
   },
   "settings": {
     "title": "Réglages",

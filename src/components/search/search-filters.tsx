@@ -11,6 +11,7 @@ import { FilterMenu, type FilterMenuName, type FilterOption, FilterPerson } from
 import {
   type CanonicalKey,
   canonicalKey,
+  FILTER_KEYS,
   type FilterKey,
   filterTokens,
   searchHref,
@@ -19,12 +20,13 @@ import {
 } from './url-state';
 import { NATURE_LABELS, toolOptions } from './view-model';
 
-// Les filtres de la recherche : ceux qui sont dans la requête, en puces qu'on retire d'un clic, et les menus qui
-// en ajoutent. Tout passe par la requête (`outil:github`, `de:julie`…), la même que celle qu'on tape dans la
+// Les filtres de la recherche : les menus qui en ajoutent, chacun montrant ce qui est choisi, et en pastilles qu'on
+// retire d'un clic ceux qu'aucun menu ne montre. Tout passe par la requête (`outil:github`, `de:julie`…), la même que celle qu'on tape dans la
 // barre : aucun état caché. Les filtres sont lus par `parseQuery`, qui reste la seule à dire ce qui est reconnu.
 
 export type ActiveChip = {
   id: string;
+  key: CanonicalKey;
   label: string;
   // Faux : la recherche ignore ce filtre (outil ou durée inconnus).
   recognized: boolean;
@@ -132,6 +134,7 @@ export function buildActiveChips(q: string, now: Date, locale = 'fr'): ActiveChi
       locale === 'en' ? `${KEY_LABELS_EN[key]}: ${text}` : `${KEY_LABELS[key]} : ${text}`;
     return {
       id: `${index}-${token.key}-${token.value}`,
+      key,
       label,
       recognized,
       removeHref: searchHref({ q: withoutFilter(q, token.key, token.value) }),
@@ -264,13 +267,61 @@ export function buildMenus(q: string, locale = 'fr', now = new Date()): FilterMe
   ];
 }
 
+// Le menu qui montre chaque clé ; `avant:` n'en a pas.
+const MENU_OF: Partial<Record<CanonicalKey, FilterMenuName>> = {
+  outil: 'outil',
+  type: 'type',
+  depuis: 'periode',
+};
+
+/**
+ * Une puce par menu (« Tous les outils », ou ce qui est choisi, à l'encre), « Tout le monde », puis « Effacer » quand
+ * un filtre est posé. Un filtre qu'aucune puce ne montre (non reconnu, `avant:`, une date que la période n'a pas)
+ * reste une pastille qu'on retire d'un clic.
+ */
 export function SearchFilters({ q, now }: { q: string; now: Date }) {
   const locale = useLocale();
   const t = useTranslations('filters');
-  const chips = buildActiveChips(q, now, locale);
+  const tokens = filterTokens(q);
+  const menus = buildMenus(q, locale, now);
+  const shownBy = new Set(
+    menus.filter((menu) => menu.options.some((o) => o.active)).map((menu) => menu.name),
+  );
+  const chips = buildActiveChips(q, now, locale).filter((chip) => {
+    if (!chip.recognized) return true;
+    if (chip.key === 'de') return false;
+    const menu = MENU_OF[chip.key];
+    return !menu || !shownBy.has(menu);
+  });
+  const without = (keys: CanonicalKey[]) =>
+    searchHref({
+      q: tokens
+        .filter((token) => keys.includes(canonicalKey(token.key)))
+        .reduce((rest, token) => withoutFilter(rest, token.key, token.value), q),
+    });
+  const all = { outil: t('allTools'), type: t('allTypes'), periode: t('anyTime') };
+  const keysOf = { outil: ['outil'], type: ['type'], periode: ['depuis'] } as const;
   return (
-    <fieldset className="m-0 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0 max-sm:gap-1.5">
+    <fieldset className="m-0 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0">
       <legend className="sr-only">{t('filters')}</legend>
+      {menus.map((menu) => (
+        <FilterMenu
+          key={menu.name}
+          name={menu.name}
+          label={menu.label}
+          all={all[menu.name]}
+          allHref={without([...keysOf[menu.name]])}
+          options={menu.options}
+        />
+      ))}
+      <FilterPerson
+        query={q}
+        locale={locale}
+        names={tokens
+          .filter((token) => canonicalKey(token.key) === 'de')
+          .map((token) => token.value)}
+        allHref={without(['de'])}
+      />
       {chips.map((chip) => {
         // Toute la pastille retire le filtre : un lien vers la recherche sans lui.
         const pill = (
@@ -280,6 +331,7 @@ export function SearchFilters({ q, now }: { q: string; now: Date }) {
             variant={chip.recognized ? 'active' : 'warning'}
             icon={chip.recognized ? undefined : TriangleAlert}
             removable
+            className="h-9"
           >
             <Link
               href={chip.removeHref}
@@ -297,10 +349,15 @@ export function SearchFilters({ q, now }: { q: string; now: Date }) {
           </Tooltip>
         );
       })}
-      {buildMenus(q, locale, now).map((menu) => (
-        <FilterMenu key={menu.name} name={menu.name} label={menu.label} options={menu.options} />
-      ))}
-      <FilterPerson query={q} locale={locale} />
+      {tokens.length > 0 && (
+        <Link
+          href={without([...FILTER_KEYS])}
+          aria-label={t('clearAllLabel')}
+          className="flex h-9 items-center rounded-lg px-2 text-[13px] font-medium text-muted transition-colors hover:text-fg max-shell:h-11"
+        >
+          {t('clearAll')}
+        </Link>
+      )}
     </fieldset>
   );
 }

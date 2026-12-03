@@ -269,7 +269,7 @@
     "skipToContent": "Skip to content",
     "askLeonButton": "Ask Leon",
     "askOrSearch": "Ask or search…",
-    "searchPlaceholder": "Ask Leon, or find a tool, a person, a document",
+    "searchPlaceholder": "Ask, search or go somewhere",
     "openMenu": "Open menu",
     "menu": "Menu",
     "primaryNavigation": "Primary navigation",
@@ -290,6 +290,8 @@
     "askLeon": "Ask Leon: {query}",
     "askingLeon": "Asking Leon…",
     "searchQuery": "Search: {query}",
+    "leonGroup": "Leon",
+    "escapeKey": "Esc",
     "paletteTitle": "Ask Leon or search",
     "suggestions": "Suggestions",
     "needsAttention": "Needs attention",
@@ -528,7 +530,13 @@
     "personNameEmail": "Person’s name or email address",
     "nameOrEmail": "Name or email",
     "add": "Add",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "allTools": "All tools",
+    "allTypes": "All types",
+    "anyTime": "Any time",
+    "everyone": "Everyone",
+    "clearAll": "Clear",
+    "clearAllLabel": "Remove all filters"
   },
   "common": {
     "copy": "Copy",
@@ -549,8 +557,6 @@
   },
   "discussions": {
     "modelUnavailable": "No AI model is connected to this server, so Leon can’t answer. Search still works.",
-    "yourDiscussions": "Your discussions",
-    "newQuestion": "How can Leon help?",
     "newQuestionLabel": "New discussion: your question for Leon",
     "busy": "Leon is replying…",
     "questionTooLong": "Enter a question of no more than 4,000 characters.",
@@ -558,7 +564,7 @@
     "deleteSuccess": "Discussion deleted.",
     "deleteFailed": "Couldn’t delete this discussion. Please try again.",
     "deleteDescription": "The discussion and all its messages will be deleted. This can’t be undone.",
-    "newQuestionPlaceholder": "Ask another question…",
+    "newQuestionPlaceholder": "Ask another question",
     "disabledPlaceholder": "Leon can’t answer on this server",
     "delete": "Delete",
     "continueUnavailable": "This search can’t be continued as a discussion.",
@@ -567,15 +573,19 @@
     "examplesLabel": "Try asking",
     "newTitle": "New discussion",
     "ask": "Ask",
-    "reads": "Leon reads {tools}. Open Connections.",
-    "keep": "Keep it",
+    "keep": "Keep",
     "deleteTitle": "Delete this discussion?",
     "deleting": "Deleting…",
-    "visibleTo": "Visible to",
-    "onlyYou": "Only you",
-    "started": "Started",
-    "questions": "Questions",
-    "sourcesCited": "Sources cited"
+    "visibleOnlyYou": "Visible to you only",
+    "history": "History",
+    "historySearch": "Search discussions",
+    "historyEmpty": "No discussions yet.",
+    "historyNone": "No discussion has that title.",
+    "sources": "Sources",
+    "showSources": "Show sources",
+    "hideSources": "Hide sources",
+    "whatToKnow": "What would you like to know?",
+    "askPlaceholder": "Ask Leon a question"
   },
   "thread": {
     "title": "Discussion",
@@ -598,6 +608,7 @@
   },
   "discussionView": {
     "sourceLabel": "Source {number}: {title}",
+    "noSources": "This answer cites no sources.",
     "you": "You:",
     "searchSeeds": "Search results",
     "untitled": "Untitled",
@@ -621,6 +632,7 @@
     },
     "action": {
       "label": "Action proposed by Leon",
+      "awaiting": "Leon suggests · waiting for your approval",
       "kinds": {
         "creer_branche": "Create the branch {branch} in {repo}, from {from} (commit {sha}).",
         "supprimer_branche": "Delete the branch {branch} from {repo} (last commit {sha}).",
@@ -759,22 +771,20 @@
     "shortPageDescription": "This page is empty because the results end earlier.",
     "firstPage": "Back to the first page",
     "sources": "Sources",
+    "results": "Results",
     "untitled": "Untitled"
   },
   "agents": {
     "title": "Agents",
-    "ready": "Ready to use",
     "soon": "Coming soon",
-    "active": "Active",
-    "activate": "Turn on",
     "asked": "Requested",
     "own": "Your own agents",
     "ownCaption": "You’ll build them yourself.",
-    "example": "Fictional example",
     "state": {
       "on": "Active",
       "off": "Off",
-      "soon": "Not running yet"
+      "soon": "Not running yet",
+      "missing": "Something is missing"
     },
     "switchOn": "Turn on {name}",
     "switchSoon": "Get it as soon as it’s out",
@@ -786,11 +796,6 @@
     },
     "whereHome": "On the home page, under “For you”.",
     "whoYou": "Only you.",
-    "needs": {
-      "boite": "Gmail or Outlook, connected by you, and your work profile.",
-      "reunions": "A meeting recorder connected by you (tl;dv, Fireflies, Fathom…), and your work profile.",
-      "outlook": "Outlook, connected by you, and your work profile."
-    },
     "missing": {
       "boite": "It needs your mailbox.",
       "reunions": "It needs a meeting recorder.",
@@ -814,10 +819,10 @@
     "failed": "Your answer couldn’t be saved. Try again.",
     "loadFailed": "Your agents couldn’t be loaded. Reload the page.",
     "notice": {
-      "building": "Leon is building your work profile. Your agents will be offered next.",
+      "building": "Leon is building your profile from the emails you sent",
       "noMailbox": "Your agents start from your mailbox. Connect Gmail or Outlook to turn them on.",
       "noFiche": "Your agents start from your work profile. Build it to turn them on.",
-      "refresh": "Reload"
+      "seeFiche": "See my profile"
     },
     "list": {
       "suite-reunion": {
@@ -829,7 +834,8 @@
           "a": "<hl>Approve the plans by Friday</hl>",
           "b": "Send Paul the revised quote",
           "foot": "Follow-up draft"
-        }
+        },
+        "card": "After a recorded meeting, a summary and a draft follow-up email."
       },
       "brouillon-reponse": {
         "name": "Reply drafts",
@@ -839,7 +845,8 @@
           "meta": "Reply to Sophie",
           "a": "Hi Sophie, <hl>Thursday at 10 works for me</hl> for the site visit.",
           "foot": "Send"
-        }
+        },
+        "card": "When an email awaits your reply, a draft written like you, on the home page."
       },
       "brief-rendez-vous": {
         "name": "Pre-meeting brief",
@@ -849,7 +856,8 @@
           "meta": "2:30 pm · Meeting with Julie",
           "a": "Status: quote signed, work starts in March.",
           "b": "Promised: <hl>the schedule this week</hl>."
-        }
+        },
+        "card": "Before a meeting, who you are meeting, where the file stands, what was promised."
       },
       "relance": {
         "name": "Follow-ups",
@@ -859,7 +867,8 @@
           "meta": "No reply for five days",
           "a": "Hi Marc, <hl>just following up</hl> on the quote I sent on Monday.",
           "foot": "Send"
-        }
+        },
+        "card": "When an email you sent gets no reply for five days, Leon suggests a follow-up."
       },
       "point-du-jour": {
         "name": "Daily brief",
@@ -869,8 +878,19 @@
           "meta": "This morning",
           "a": "9:00 · Team check-in",
           "b": "<hl>Two emails are waiting for your reply</hl>"
-        }
+        },
+        "card": "Every morning, your calendar, the emails waiting, your tasks."
       }
+    },
+    "sub": "They work for you, from what Leon knows.",
+    "exampleTag": "fictional example",
+    "needOk": "Ready:",
+    "needMissing": "Missing:",
+    "need": {
+      "boite": "Gmail or Outlook, connected by you",
+      "reunions": "A meeting recorder connected by you (tl;dv, Fireflies, Fathom…)",
+      "outlook": "Outlook, connected by you",
+      "fiche": "Your profile (the way you write)"
     }
   },
   "answer": {
@@ -949,7 +969,6 @@
     "statusPaused": "Paused",
     "statusError": "Error",
     "statusStopped": "Stopped",
-    "lastCapture": "Last capture {time}",
     "connectorsUnavailable": "Connectors are not configured on this server. Add LEON_CONNECTORS_KEY and restart Leon.",
     "periodLabel": "Read items from",
     "periodHelp": "Sets the starting point for the first sync and its cost.",
@@ -996,12 +1015,7 @@
     "privateTool": "Not shared with the team by default.",
     "sharedTool": "Visible to the team by default.",
     "syncUnavailable": "Could not reach the server. Try again.",
-    "captureNone": "No captures yet",
     "captureSince": "No captures for {days, plural, one {# day} other {# days}}",
-    "dragLeon": "Drag me",
-    "summary": "{count, plural, one {# connected tool} other {# connected tools}}",
-    "summaryLastSync": "last sync {time}",
-    "graphLabel": "Connections diagram",
     "family": {
       "dev": "Dev",
       "reunions": "Meetings",
@@ -1010,19 +1024,22 @@
       "support": "Support",
       "mails": "Mail, chat, and calendar"
     },
-    "play": "Play",
-    "playHint": "Quick Recall: a little arcade game on the diagram.",
-    "gameName": "Quick Recall",
-    "gameHowTo": "Leon follows your pointer: catch the fragments, dodge the bugs. Keyboard: arrow keys.",
-    "gameScore": "Score",
-    "gameLevel": "Level {level}",
-    "gameLives": "{count, plural, =0 {No lives left} one {# life left} other {# lives left}}",
-    "gameBest": "Best",
-    "gameMagnet": "Magnet!",
-    "gameOver": "Game over: {score, number} points",
-    "gameNewBest": "New best!",
-    "gameReplay": "Play again",
-    "gameQuit": "Quit"
+    "fresh": "Brand new",
+    "hubReads": "{count, plural, =0 {Leon does not read any tool for {organization} yet.} one {Leon reads # tool for {organization}.} other {Leon reads # tools for {organization}.}}",
+    "hubBroken": "{count, plural, one {One needs reconnecting.} other {# need reconnecting.}}",
+    "sinceShort": {
+      "7": "7 days",
+      "30": "30 days",
+      "90": "90 days",
+      "365": "1 year"
+    },
+    "whereKeyAsk": "Where do I find the key?",
+    "stateRow": "Status",
+    "syncedRow": "Synced",
+    "access": "Access",
+    "connectIntro": "Leon picks up what is written and decided there, so you can find it again with one question.",
+    "changeLater": "You can change this once the tool is connected.",
+    "adminConsentTitle": "Administrator approval"
   },
   "settings": {
     "title": "Settings",

@@ -1,40 +1,38 @@
 'use client';
 
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { type RefObject, useLayoutEffect, useRef, useState } from 'react';
 import {
   Button,
-  CitationChip,
   CitedMarkdown,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
   CopyButton,
-  Flag,
-  GlassCard,
-  Reading,
-  SourceNumber,
   Thing,
   ThingGrid,
   ToolLogo,
-  toneOf,
 } from '@/components/verre';
+import { TextShimmer } from '@/components/verre/motion';
+import { Logo } from '@/components/verre/shell/brand';
 import { type CitationView, replyParts } from '@/lib/discussion-events';
 import { SOURCE_KIND_LABELS } from '@/lib/labels';
-import { citingSentences, markCited, stripMarks } from '@/lib/source-marks';
+import { markCited, stripMarks } from '@/lib/source-marks';
 import { cn, nb } from '@/lib/verre';
-import { stackNotes } from './note-places';
 import type { PanelSource } from './preview';
 import './fil.css';
 
-// Un message du fil : ce que la personne a écrit, à droite ; la réponse de Leon, à gauche, sur sa feuille, avec ses
-// sources au pied de la feuille, comme les notes d'une page. Seuls les mots qui viennent d'une source sont sous le surligneur, dans sa couleur
-// (lib/source-marks.ts). Un numéro ou une tuile ouvre l'original dans le panneau. Le texte vient du modèle : jamais lu
-// comme du HTML.
+// Un message du fil (maquette du 02/12) : la question de la personne, à droite, sur le papier ; la réponse de Leon, à
+// gauche, derrière son logo, en grand, avec ses renvois. Seuls les mots qui viennent d'une source passent sous le
+// surligneur, dans sa couleur (lib/source-marks.ts). Un renvoi ouvre la colonne des sources ; pointé, il y appuie sa
+// source, et inversement. Le texte vient du modèle : jamais lu comme du HTML.
 
 export type OpenSource = (source: PanelSource) => void;
+
+export const EASE = [0.16, 1, 0.3, 1] as const;
+export const SPRING = { type: 'spring', stiffness: 420, damping: 34 } as const;
 
 const titleOf = (citation: CitationView, fallback: string): string =>
   citation.title?.trim() || fallback;
@@ -54,7 +52,25 @@ export const panelSource = (citation: CitationView): PanelSource => ({
   passage: citation.passage,
 });
 
-/** Les résultats d'où part une discussion : une tuile par source, sur le bureau, aux deux colonnes du fil. */
+/** Le logo de Leon sur sa tuile d'encre : il signe une réponse. */
+export function LeonMark({ className, pop }: { className?: string; pop?: boolean }) {
+  return (
+    <motion.span
+      aria-hidden="true"
+      initial={pop ? { scale: 0.6, opacity: 0 } : false}
+      animate={{ scale: 1, opacity: 1 }}
+      transition={{ delay: 0.1, ...SPRING }}
+      className={cn(
+        'flex size-9 shrink-0 items-center justify-center rounded-xl bg-ink',
+        className,
+      )}
+    >
+      <Logo className="size-5" />
+    </motion.span>
+  );
+}
+
+/** Les résultats d'où part une discussion : une tuile par source, aux deux colonnes du fil. */
 function SourceTiles({
   citations,
   onOpen,
@@ -83,150 +99,37 @@ function SourceTiles({
   );
 }
 
-/**
- * Les sources d'une réponse : ses notes. Dans une fenêtre large, chacune sort du bord droit de la feuille sous son
- * drapeau, à la hauteur de la phrase qu'elle appuie (fil.css, `usePlacedNotes`) ; sinon elles restent au pied de la
- * feuille, comme les notes d'une page. Une note ouvre l'original ; pointée, elle appuie ses mots dans le texte (`onLit`).
- */
-function SourceNotes({
-  citations,
-  lit,
-  fresh,
-  onLit,
-  onOpen,
-}: {
-  citations: CitationView[];
-  lit: number | null;
-  fresh?: boolean;
-  onLit: (n: number | null) => void;
-  onOpen: OpenSource;
-}) {
-  const t = useTranslations('discussionView');
-  return (
-    <ol className="fil-notes" data-fresh={fresh || undefined}>
-      {citations.map((c) => (
-        <li key={c.n} data-n={c.n}>
-          <button
-            type="button"
-            aria-label={nb(t('sourceLabel', { number: c.n, title: titleOf(c, t('untitled')) }))}
-            title={titleOf(c, t('untitled'))}
-            data-lit={lit === c.n || undefined}
-            onClick={() => onOpen(panelSource(c))}
-            onPointerEnter={() => onLit(c.n)}
-            onPointerLeave={() => onLit(null)}
-            onFocus={() => onLit(c.n)}
-            onBlur={() => onLit(null)}
-            // sa couleur (cN) : celle de son drapeau, et de la toile qui le suit quand on le tire
-            className={`fil-note group/src c${toneOf(c.n)}`}
-          >
-            <Flag tone={toneOf(c.n)} className="fil-note__flag" aria-hidden="true">
-              {c.n}
-            </Flag>
-            <SourceNumber n={c.n} className="fil-note__num" />
-            {/* l'outil et « Vous et vos managers » seulement quand le serveur les connaît (citationDetails) */}
-            {c.kind && <ToolLogo kind={c.kind} size={20} className="fil-note__logo" />}
-            <span className="fil-note__title">{titleOf(c, t('untitled'))}</span>
-            {c.visibility === 'moi' && <span className="fil-note__cap">{t('visibility.moi')}</span>}
-            <ChevronRight
-              aria-hidden="true"
-              strokeWidth={1.8}
-              className="fil-note__go size-4 shrink-0 text-fg opacity-0 transition-[translate,opacity] duration-150 group-hover/src:translate-x-0.5 group-hover/src:opacity-100 group-focus-visible/src:opacity-100 max-shell:hidden"
-            />
-          </button>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/**
- * Dans la marge, chaque note se place à la hauteur du premier renvoi à sa source ; deux notes qui se toucheraient
- * se suivent. Une source sans renvoi dans le texte vient après les autres. Au pied de la feuille, rien à placer.
- */
-function usePlacedNotes(sheet: RefObject<HTMLDivElement | null>, key: string) {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` dit quand le texte ou ses sources ont changé
-  useLayoutEffect(() => {
-    const el = sheet.current;
-    const list = el?.querySelector<HTMLElement>('.fil-notes');
-    if (!el || !list) return;
-    const place = () => {
-      if (getComputedStyle(list).position !== 'absolute') {
-        delete list.dataset.placed;
-        el.style.removeProperty('--notes-min');
-        return;
-      }
-      // la page est arrivée avec ses notes l'une sous l'autre : à leur première mise en place, elles glissent jusqu'à
-      // leur phrase (rien ne saute) ; une réponse qui vient d'arriver pose les siennes elle-même (fil.css)
-      const glide =
-        list.dataset.placed === undefined &&
-        list.dataset.fresh === undefined &&
-        document.documentElement.dataset.motion !== 'off' &&
-        !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-      const was = new Map(
-        glide ? ([...list.children] as HTMLElement[]).map((note) => [note, note.offsetTop]) : [],
-      );
-      const top = el.getBoundingClientRect().top + el.clientTop;
-      const notes = ([...list.children] as HTMLElement[])
-        .map((note) => {
-          const chip = el.querySelector(`[data-cite="${note.dataset.n}"]`)?.getBoundingClientRect();
-          // le drapeau (22 px) à mi-hauteur du numéro (19 px)
-          return { note, y: chip ? chip.top - top - 2 : Infinity, x: chip?.left ?? 0 };
-        })
-        // dans l'ordre du texte : de haut en bas, et sur une même ligne de gauche à droite
-        .sort((a, b) => a.y - b.y || a.x - b.x);
-      const tops = stackNotes(
-        notes.map(({ note, y }) => ({ y, height: note.offsetHeight })),
-        24,
-        10,
-      );
-      let end = 0;
-      notes.forEach(({ note }, i) => {
-        const at = tops[i] as number;
-        note.style.setProperty('--y', `${at}px`);
-        note.style.setProperty('--i', String(i));
-        end = at + note.offsetHeight;
-        const from = was.get(note);
-        if (from !== undefined && from !== at)
-          note.animate([{ translate: `0 ${from - at}px` }, { translate: '0 0' }], {
-            duration: 220,
-            easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)',
-          });
-      });
-      list.dataset.placed = '';
-      // la feuille descend au moins jusqu'au pied de la dernière note (ses deux traits compris)
-      el.style.setProperty('--notes-min', `${end + 8}px`);
-    };
-    place();
-    const watch = new ResizeObserver(place);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, [sheet, key]);
-}
-
 export function UserBubble({
   content,
   seeds,
   onOpen,
+  fresh,
 }: {
   content: string;
   // Les résultats de la recherche d'où part la discussion (sur sa première question seulement).
   seeds: CitationView[];
   onOpen: OpenSource;
+  fresh?: boolean;
 }) {
   const t = useTranslations('discussionView');
   return (
     <div className="grid justify-items-end gap-2">
-      {/* un mot posé à droite du fil : son coin bas à droite reste vif, du côté de qui parle */}
-      <div className="w-fit max-w-[min(86%,560px)] rounded-card rounded-br-[4px] bg-n-150 px-5 py-3">
+      <motion.div
+        initial={fresh ? { opacity: 0, y: 10 } : false}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.45, ease: EASE }}
+        className="w-fit max-w-[80%] rounded-2xl rounded-br-md bg-selected px-4 py-3"
+      >
         <p className="sr-only">{t('you')}</p>
-        {/* la question se lit à la taille de la réponse : c'est la moitié de la conversation, pas une étiquette */}
-        <p className="text-answer break-words whitespace-pre-wrap text-fg">{content}</p>
-      </div>
+        <p className="text-[16px] leading-[1.5] font-medium break-words whitespace-pre-wrap text-fg">
+          {content}
+        </p>
+      </motion.div>
       {seeds.length > 0 && (
         // les résultats d'origine sont secondaires : repliés, ouverts à la demande
         <Collapsible className="w-full">
           <div className="flex justify-end">
-            <CollapsibleTrigger className="group -mr-2 inline-flex min-h-8 items-center gap-1 rounded-item px-2 text-label font-medium text-muted transition-colors hover:bg-hover hover:text-fg max-shell:min-h-11">
+            <CollapsibleTrigger className="group -mr-2 inline-flex min-h-8 items-center gap-1 rounded-xl px-2 text-[13px] font-medium text-muted transition-colors hover:bg-selected hover:text-fg max-shell:min-h-11">
               {t('searchSeeds')}
               <ChevronDown
                 aria-hidden="true"
@@ -254,7 +157,13 @@ type LeonCardProps = {
   live?: Live;
   /** Réponse qui vient d'arriver : ses traits sont tracés une fois. */
   fresh?: boolean;
-  onOpen: OpenSource;
+  /** La source pointée (son renvoi, ou sa carte dans la colonne des sources). */
+  lit?: number | null;
+  onLit?: (n: number | null) => void;
+  /** Un renvoi cliqué : la colonne des sources s'ouvre sur lui. */
+  onCite?: (c: CitationView, used: string[] | undefined) => void;
+  /** Sous la réponse : ses actions proposées. */
+  children?: React.ReactNode;
 };
 
 /** Le texte copié : la réponse avec ses renvois, puis la liste des sources (« [1] Notion · Titre · adresse »). */
@@ -267,64 +176,76 @@ function copyText(main: string, citations: CitationView[], untitled: string): st
   return [main.trim(), sources.join('\n')].filter(Boolean).join('\n\n');
 }
 
-// La feuille d'une réponse : une page au format du fil, ses marges, son texte.
-const SHEET = 'px-8 pt-7 pb-6 max-shell:px-5 max-shell:py-5';
+// Le texte d'une réponse : 19 px, interligne 1,65, comme la maquette.
+const ANSWER =
+  'fil-answer text-[19px] leading-[1.65] break-words text-pretty max-shell:text-[17px]';
 
-export function LeonCard({ content, citations, live, fresh, onOpen }: LeonCardProps) {
-  const t = useTranslations('discussionView');
-  // la source pointée (son numéro dans le texte, sa ligne au pied de la feuille) : ses mots s'appuient
-  const [lit, setLit] = useState<number | null>(null);
-  const sheet = useRef<HTMLDivElement>(null);
-  usePlacedNotes(
-    sheet,
-    `${content}|${citations.map((c) => `${c.n}${c.kind ?? ''}${c.title ?? ''}`).join()}`,
+/** Un renvoi [n] : un petit carré sur le papier, d'encre quand sa source est pointée. */
+export function Cite({
+  n,
+  active,
+  label,
+  ...props
+}: {
+  n: number;
+  active?: boolean;
+  label: string;
+} & Omit<React.ComponentProps<'button'>, 'children'>) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      data-cite={n}
+      {...props}
+      className={cn(
+        'relative mx-0.5 inline-flex size-[22px] -translate-y-0.5 items-center justify-center rounded-md align-middle text-[12px] leading-none font-semibold tabular-nums transition-colors after:absolute after:-inset-2 after:content-[""]',
+        active ? 'bg-ink text-on-ink' : 'bg-selected text-muted',
+      )}
+    >
+      {n}
+    </button>
   );
+}
+
+export function LeonCard({
+  content,
+  citations,
+  live,
+  fresh,
+  lit = null,
+  onLit,
+  onCite,
+  children,
+}: LeonCardProps) {
+  const t = useTranslations('discussionView');
   const byN = new Map(citations.map((c) => [c.n, c]));
   // Une phrase fixe (refus, rien trouvé) s'affiche traduite ; une limite atteinte, à part, en note.
   const reply = replyParts(content);
   const main = reply.fixed ? t(reply.fixed) : reply.main;
 
+  let body: React.ReactNode;
   if (live)
-    return (
-      <GlassCard aria-busy="true" className={SHEET}>
-        <p className="sr-only">Leon</p>
-        {live.text === '' ? (
-          // avant le premier évènement, rien d'inventé : seulement « Leon travaille »
-          <Reading>{live.activity ?? t('activity.autre')}</Reading>
-        ) : (
-          <div className="answer break-words text-fg">
-            {/* Les renvois [n] restent du texte jusqu'à la fin : leurs sources arrivent avec elle. */}
-            <CitedMarkdown
-              text={live.text}
-              renderCite={(n) => `[${n}]`}
-              tail={<span className="caret" aria-hidden="true" />}
-            />
-          </div>
-        )}
-      </GlassCard>
-    );
-
-  // le panneau marque les mots que la réponse a pris à la source, comme la réponse elle-même
-  const open = (c: CitationView) =>
-    onOpen({ ...panelSource(c), used: main ? citingSentences(main, c.n) : undefined });
-  return (
-    <div>
-      {/* une feuille, mais pas découpée à son bord : ses drapeaux en sortent */}
-      <div
-        ref={sheet}
-        className={cn(
-          'fil-sheet relative rounded-card border border-line bg-sheet shadow-sheet',
-          SHEET,
-        )}
-      >
-        <div
-          className={cn(
-            'answer break-words',
-            reply.fixed ? 'text-muted' : 'text-fg',
-            fresh && 'hl-arrive',
-          )}
-        >
-          <p className="sr-only">Leon</p>
+    body =
+      live.text === '' ? (
+        // avant le premier évènement, rien d'inventé : seulement ce que Leon fait
+        <TextShimmer as="p" className="pt-1.5 text-[15px]">
+          {live.activity ?? t('activity.autre')}
+        </TextShimmer>
+      ) : (
+        <div className={cn(ANSWER, 'text-fg')}>
+          {/* Les renvois [n] restent du texte jusqu'à la fin : leurs sources arrivent avec elle. */}
+          <CitedMarkdown
+            text={live.text}
+            renderCite={(n) => `[${n}]`}
+            tail={<span className="caret" aria-hidden="true" />}
+          />
+        </div>
+      );
+  else
+    body = (
+      <>
+        <div className={cn(ANSWER, reply.fixed ? 'text-muted' : 'text-fg', fresh && 'hl-arrive')}>
           {main && (
             <CitedMarkdown
               text={main}
@@ -344,47 +265,156 @@ export function LeonCard({ content, citations, live, fresh, onOpen }: LeonCardPr
               renderCite={(n) => {
                 const c = byN.get(n) as CitationView;
                 return (
-                  <CitationChip
+                  <Cite
                     n={n}
                     active={lit === n}
-                    data-cite={n}
                     label={nb(t('sourceLabel', { number: n, title: titleOf(c, t('untitled')) }))}
-                    onClick={() => open(c)}
-                    onPointerEnter={() => setLit(n)}
-                    onPointerLeave={() => setLit(null)}
-                    onFocus={() => setLit(n)}
-                    onBlur={() => setLit(null)}
+                    onClick={() => onCite?.(c, undefined)}
+                    onPointerEnter={() => onLit?.(n)}
+                    onPointerLeave={() => onLit?.(null)}
+                    onFocus={() => onLit?.(n)}
+                    onBlur={() => onLit?.(null)}
                   />
                 );
               }}
             />
           )}
-          {reply.fixed === 'empty' && citations.length === 0 && (
-            <Button asChild variant="link" className="mt-2 text-ui">
-              <Link href="/connections">{t('connectTool')}</Link>
-            </Button>
-          )}
-          {reply.limit && <p className="mt-4 text-ui text-muted">{nb(t('limitNote'))}</p>}
         </div>
-        {citations.length > 0 && (
-          <SourceNotes
-            citations={citations}
-            lit={lit}
-            fresh={fresh}
-            onLit={setLit}
-            onOpen={(source) => open(byN.get(source.n) as CitationView)}
+        {reply.fixed === 'empty' && citations.length === 0 && (
+          <Button asChild variant="link" className="mt-2 text-ui">
+            <Link href="/connections">{t('connectTool')}</Link>
+          </Button>
+        )}
+        {reply.limit && <p className="mt-4 text-ui text-muted">{nb(t('limitNote'))}</p>}
+        {main && !reply.fixed && (
+          <CopyButton
+            value={copyText(stripMarks(main), citations, t('untitled'))}
+            variant="quiet"
+            size="xs"
+            className="mt-2 -ml-2 text-muted hover:text-fg"
           />
         )}
+        {children}
+      </>
+    );
+
+  return (
+    <div className="flex gap-4" aria-busy={live ? true : undefined}>
+      <LeonMark pop={!!live || fresh} />
+      <div className="min-w-0 flex-1">
+        <p className="sr-only">Leon</p>
+        {body}
       </div>
-      {main && !reply.fixed && (
-        // sous la feuille, pas dessus : le texte garde toute sa largeur
-        <CopyButton
-          value={copyText(stripMarks(main), citations, t('untitled'))}
-          variant="quiet"
-          size="xs"
-          className="mt-1.5 ml-4 text-muted hover:text-fg max-shell:ml-1"
-        />
-      )}
     </div>
+  );
+}
+
+/**
+ * La colonne des sources (340 px), qui s'ouvre et se ferme en glissant : une carte par source de la réponse, son numéro,
+ * son outil, son titre et le passage cité. Pointée, une carte appuie son renvoi dans la réponse ; cliquée, elle ouvre
+ * l'original dans le panneau.
+ */
+export function SourcesAside({
+  open,
+  citations,
+  lit,
+  onLit,
+  onOpen,
+}: {
+  open: boolean;
+  citations: CitationView[];
+  lit: number | null;
+  onLit: (n: number | null) => void;
+  onOpen: (c: CitationView) => void;
+}) {
+  const t = useTranslations('discussionView');
+  const d = useTranslations('discussions');
+  return (
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.aside
+          aria-labelledby="sources-titre"
+          initial={{ width: 0, opacity: 0 }}
+          animate={{ width: 340, opacity: 1 }}
+          exit={{ width: 0, opacity: 0 }}
+          transition={{ duration: 0.35, ease: EASE }}
+          className="shrink-0 overflow-hidden border-l border-line bg-desk/50 max-shell:hidden"
+        >
+          <div className="h-full w-[340px] overflow-y-auto px-6 pt-8 pb-6">
+            <motion.h2
+              id="sources-titre"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              transition={{ delay: 0.3 }}
+              className="mb-4 text-[13px] font-semibold text-fg"
+            >
+              {d('sources')}
+            </motion.h2>
+            {citations.length === 0 ? (
+              <p className="text-[14px] text-muted">{t('noSources')}</p>
+            ) : (
+              <ul className="flex flex-col gap-2.5">
+                {citations.map((c, i) => {
+                  const on = lit === c.n;
+                  const title = titleOf(c, t('untitled'));
+                  return (
+                    <motion.li
+                      key={c.n}
+                      initial={{ opacity: 0, x: 16 }}
+                      animate={{ opacity: 1, x: 0, scale: on ? 1.02 : 1 }}
+                      transition={{ delay: lit === null ? 0.5 + i * 0.12 : 0, ...SPRING }}
+                    >
+                      <button
+                        type="button"
+                        data-source={c.n}
+                        aria-label={nb(t('sourceLabel', { number: c.n, title }))}
+                        onClick={() => onOpen(c)}
+                        onPointerEnter={() => onLit(c.n)}
+                        onPointerLeave={() => onLit(null)}
+                        onFocus={() => onLit(c.n)}
+                        onBlur={() => onLit(null)}
+                        className={cn(
+                          'w-full rounded-2xl border bg-sheet p-4 text-left transition-[border-color,box-shadow]',
+                          on
+                            ? 'border-fg shadow-[0_14px_30px_-18px_rgba(15,15,13,0.4)]'
+                            : 'border-line',
+                        )}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <span
+                            className={cn(
+                              'flex size-[22px] shrink-0 items-center justify-center rounded-md text-[12px] font-semibold tabular-nums transition-colors',
+                              on ? 'bg-ink text-on-ink' : 'bg-selected text-muted',
+                            )}
+                          >
+                            {c.n}
+                          </span>
+                          {c.kind && <ToolLogo kind={c.kind} size={16} />}
+                          <span className="min-w-0 truncate text-[13px] font-medium text-muted">
+                            {title}
+                          </span>
+                        </span>
+                        {c.passage && (
+                          <span className="mt-2.5 line-clamp-5 text-[14px] leading-[1.5] text-fg">
+                            <span className={cn('fil-mark', on && 'is-on')}>
+                              « {stripMarks(c.passage).trim()} »
+                            </span>
+                          </span>
+                        )}
+                        {c.visibility === 'moi' && (
+                          <span className="mt-2 block text-[12px] text-icon">
+                            {t('visibility.moi')}
+                          </span>
+                        )}
+                      </button>
+                    </motion.li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </motion.aside>
+      )}
+    </AnimatePresence>
   );
 }

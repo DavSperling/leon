@@ -114,7 +114,7 @@ export function WeekCalendar({
                     onClick={() => setOpenDay(r.debut.slice(0, 10))}
                     className="col-span-full grid min-h-11 w-full grid-cols-subgrid items-center rounded-item px-2 py-1.5 text-left text-ui transition-colors duration-150 hover:bg-hover active:bg-n-150"
                   >
-                    <span className="min-w-[5.25rem] whitespace-nowrap text-label text-muted tabular-nums first-letter:uppercase">
+                    <span className="min-w-[5.25rem] whitespace-nowrap text-label text-muted first-letter:uppercase">
                       {r.debut.startsWith(today)
                         ? t('today')
                         : short.format(asDate(r.debut.slice(0, 10)))}{' '}
@@ -169,7 +169,7 @@ export function WeekCalendar({
                           isPast(r) && 'opacity-60',
                         )}
                       >
-                        <span className="whitespace-nowrap pt-px text-ui text-fg-2 tabular-nums">
+                        <span className="whitespace-nowrap pt-px text-ui text-fg-2">
                           {hourOf(r.debut)
                             ? [hourOf(r.debut), hourOf(r.fin)].filter(Boolean).join('–')
                             : t('allDay')}

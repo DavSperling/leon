@@ -580,68 +580,68 @@
     }
   }
 
-  /* ---------- Organigramme : boîtes et traits, sans librairie. Chaque <li> trace sa moitié du trait horizontal qui
-     relie ses frères, et le trait qui descend vers lui ; le <ul> d'enfants trace le trait qui descend du parent. */
-  .org-tree,
+  /* ---------- Organigramme (maquette du 02/12) : boîtes et traits, sans librairie. Chaque <li> trace sa moitié du trait
+     horizontal qui relie ses frères, et le trait qui descend vers lui ; un <ul> d'enfants trace le trait qui descend du
+     parent. Structure : .org-tree > ul > li (la racine), puis ul > li. */
   .org-tree ul {
     position: relative;
     display: flex;
     justify-content: center;
+    padding-top: 28px;
   }
-  .org-tree ul {
-    padding-top: 20px;
-  }
-  .org-tree ul::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 50%;
-    height: 20px;
-    border-left: 1px solid var(--line-strong);
+  .org-tree > ul {
+    padding-top: 0;
   }
   .org-tree li {
     position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 20px 6px 0;
+    padding: 28px 10px 0;
   }
-  .org-tree > li {
+  .org-tree > ul > li {
     padding-top: 0;
   }
-  .org-tree ul > li::before,
-  .org-tree ul > li::after {
+  .org-tree li::before,
+  .org-tree li::after {
     content: "";
     position: absolute;
     top: 0;
-    right: 50%;
     width: 50%;
-    height: 20px;
-    border-top: 1px solid var(--line-strong);
+    height: 28px;
+    border-top: 1.5px solid var(--line-strong);
   }
-  .org-tree ul > li::after {
-    right: auto;
+  .org-tree li::before {
+    right: 50%;
+  }
+  .org-tree li::after {
     left: 50%;
-    border-left: 1px solid var(--line-strong);
+    border-left: 1.5px solid var(--line-strong);
   }
-  .org-tree ul > li:only-child::before {
+  .org-tree li:only-child::before,
+  .org-tree li:only-child::after {
     display: none;
   }
-  .org-tree ul > li:only-child::after {
-    border-top: 0;
+  .org-tree li:only-child {
+    padding-top: 0;
   }
-  .org-tree ul > li:first-child::before,
-  .org-tree ul > li:last-child::after {
-    border-top: 0;
+  .org-tree li:first-child::before,
+  .org-tree li:last-child::after {
+    border: 0 none;
   }
-  .org-tree ul > li:last-child:not(:only-child)::before {
-    border-right: 1px solid var(--line-strong);
-    border-radius: 0 6px 0 0;
+  .org-tree li:last-child::before {
+    border-right: 1.5px solid var(--line-strong);
+    border-radius: 0 10px 0 0;
   }
-  .org-tree ul > li:first-child:not(:only-child)::after {
-    border-radius: 6px 0 0 0;
+  .org-tree li:first-child::after {
+    border-radius: 10px 0 0 0;
   }
-  .org-tree ul > li:last-child:not(:only-child)::after {
-    border-left: 0;
+  .org-tree ul ul::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    height: 28px;
+    border-left: 1.5px solid var(--line-strong);
   }
 }

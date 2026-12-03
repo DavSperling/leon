@@ -1,33 +1,18 @@
+'use client';
+
+import { AnimatePresence, motion } from 'motion/react';
+import { useState } from 'react';
+import { useFormStatus } from 'react-dom';
+import { NumberTicker } from '@/components/verre/motion';
+import { EASE, PageTitle, rise, Spinner } from '@/components/verre/reglages/bits';
 import { formatRelative } from '@/lib/format';
+import { cn } from '@/lib/verre';
 import type { AdminStats } from '@/server/admin/stats';
 import type { AccessRequest } from '@/server/auth/access';
-import { Button } from '../ui/button';
-import { PageHeader, Section } from '../ui/layout';
-import { GlassCard } from '../ui/surfaces';
+import { Avatar, initialsOf } from '../ui/avatar';
+import { ToolLogo } from '../ui/chips';
 
-// Tableau des admins de Leon : en français seulement, il ne sert qu'à l'équipe.
-
-const int = new Intl.NumberFormat('fr-FR');
-const usd = (value: number, digits = 2) =>
-  new Intl.NumberFormat('fr-FR', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(value);
-const compact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
-
-function duration(seconds: number): string {
-  if (seconds < 60) return `${Math.round(seconds)} s`;
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
-  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
-}
-
-const dayLabel = (iso: string) =>
-  new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(
-    new Date(`${iso}T00:00:00Z`),
-  );
+// Tableau des admins de Leon, dessin de la maquette du 02/12 : en français seulement, il ne sert qu'à l'équipe.
 
 const STEPS: Record<string, string> = {
   reponse: 'Réponses de la recherche',
@@ -40,210 +25,120 @@ const STEPS: Record<string, string> = {
   brouillon: 'Brouillons de réponse',
   tri: 'Tri des mails',
 };
+// Les couleurs de « Où va l'argent », dans l'ordre de la maquette.
+const MODEL_COLORS = ['bg-f1', 'bg-f4', 'bg-f3', 'bg-f2'];
+
+const euroComma = (v: number, digits = 2) => v.toFixed(digits).replace('.', ',');
+const int = new Intl.NumberFormat('fr-FR');
+const usd = (v: number, digits = 2) =>
+  `${new Intl.NumberFormat('fr-FR', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v)} $`;
+const compact = new Intl.NumberFormat('fr-FR', { notation: 'compact', maximumFractionDigits: 1 });
+
+function duration(seconds: number): string {
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`;
+}
+
+/** Le temps par connexion, dans l'unité qui le lit le mieux : secondes, minutes ou heures. */
+export function timeFigure(seconds: number): { value: number; dec: number; unit: string } {
+  if (seconds < 60) return { value: seconds, dec: 1, unit: ' s' };
+  if (seconds < 3600) return { value: seconds / 60, dec: 0, unit: ' min' };
+  return { value: seconds / 3600, dec: 1, unit: ' h' };
+}
+
+function AcceptButton() {
+  const { pending } = useFormStatus();
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="flex h-9 items-center gap-2 rounded-xl bg-ink px-3.5 text-[13px] font-medium text-on-ink disabled:opacity-40"
+    >
+      {pending && <Spinner className="size-3.5" />}
+      Accepter
+    </button>
+  );
+}
 
 type Day = AdminStats['parJour'][number];
-type Series = { title: string; pick: (day: Day) => number; format: (value: number) => string };
 
-// Une série sur 30 jours : barres fines, survol natif par jour (zone de survol de toute la hauteur).
-function DailyBars({ title, days, pick, format }: Series & { days: Day[] }) {
+/**
+ * Une série sur 30 jours, en barres, au dessin du graphique « Questions par jour » de la maquette : la dernière barre
+ * pleine, les autres pâles, celle qu'on survole à l'encre, et sa valeur en haut à droite.
+ */
+function DailyBars({
+  title,
+  days,
+  pick,
+  format,
+  idle,
+  bar,
+  i,
+  tall,
+}: {
+  title: string;
+  days: Day[];
+  pick: (day: Day) => number;
+  format: (value: number) => string;
+  idle: string;
+  /** La couleur de la dernière barre, puis celle des autres. */
+  bar: [string, string];
+  i: number;
+  tall?: boolean;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
   const values = days.map(pick);
   const max = Math.max(...values, 0);
-  const total = values.reduce((sum, value) => sum + value, 0);
-  const width = 300;
-  const height = 56;
-  const slot = width / Math.max(days.length, 1);
+  const total = values.reduce((a, b) => a + b, 0);
   return (
-    <div className="min-w-0">
-      <p className="text-label text-muted">{title}</p>
-      <svg
-        viewBox={`0 0 ${width} ${height}`}
-        preserveAspectRatio="none"
-        className="mt-2 h-14 w-full"
+    <motion.div {...rise(i)} className="rounded-2xl border border-line bg-sheet p-5">
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="text-[15px] font-semibold">{title}</div>
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={hover ?? -1}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            aria-live="polite"
+            className="truncate text-[13px] text-muted tabular-nums"
+          >
+            {hover === null
+              ? idle
+              : `Il y a ${values.length - 1 - hover} j · ${format(values[hover] ?? 0)}`}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+      <div
         role="img"
         aria-label={`${title} : ${format(total)} sur 30 jours, au plus ${format(max)} en un jour`}
-      >
-        {days.map((day, i) => {
-          const value = values[i] ?? 0;
-          const h = max > 0 ? Math.max((value / max) * (height - 4), value > 0 ? 2 : 0) : 0;
-          return (
-            <g key={day.jour} className="group">
-              <title>{`${dayLabel(day.jour)} : ${format(value)}`}</title>
-              <rect
-                x={i * slot}
-                y="0"
-                width={slot}
-                height={height}
-                className="fill-transparent transition-colors duration-150 group-hover:fill-n-150"
-              />
-              <rect
-                x={i * slot + 1}
-                y={height - h}
-                width={Math.max(slot - 2, 1)}
-                height={h}
-                rx="1.5"
-                className="fill-fg"
-              />
-            </g>
-          );
-        })}
-        <line
-          x1="0"
-          x2={width}
-          y1={height - 0.5}
-          y2={height - 0.5}
-          className="stroke-line-strong"
-        />
-      </svg>
-    </div>
-  );
-}
-
-// Une ligne du relevé : le chiffre (ici la valeur EST l'information), son détail, et sa série jour par jour à côté :
-// les quatre séries partagent le même axe, écrit une fois sous la dernière.
-function Line({
-  label,
-  value,
-  detail,
-  days,
-  series,
-}: {
-  label: string;
-  value: string;
-  detail: string;
-  days: Day[];
-  series: Series;
-}) {
-  return (
-    <div className="grid gap-x-10 gap-y-4 border-line border-t py-5 first:border-t-0 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] md:items-end">
-      <div className="min-w-0">
-        <p className="text-label text-muted">{label}</p>
-        <p className="mt-1 text-h1 font-semibold tracking-[-0.022em] text-fg">{value}</p>
-        <p className="mt-1 max-w-[46ch] text-label leading-[1.45] text-muted">{detail}</p>
-      </div>
-      <DailyBars days={days} {...series} />
-    </div>
-  );
-}
-
-// Un chiffre du pied du relevé : plus petit, sans série.
-function Figure({ label, value, detail }: { label: string; value: string; detail: string }) {
-  return (
-    <div className="min-w-0 py-4 md:px-6 md:first:pl-0 md:last:pr-0">
-      <p className="text-label text-muted">{label}</p>
-      <p className="mt-1 text-head font-semibold tracking-[-0.018em] text-fg">{value}</p>
-      <p className="mt-1 text-label leading-[1.45] text-muted">{detail}</p>
-    </div>
-  );
-}
-
-// Une répartition : nom, barre proportionnelle, valeur.
-function Breakdown({
-  rows,
-  empty,
-}: {
-  rows: { nom: string; value: number; label: string }[];
-  empty: string;
-}) {
-  const max = Math.max(...rows.map((row) => row.value), 0);
-  if (rows.length === 0) return <p className="text-body text-muted">{empty}</p>;
-  return (
-    <ul className="grid gap-3">
-      {rows.map((row) => (
-        <li key={row.nom} className="grid gap-1">
-          <div className="flex justify-between gap-3 text-ui">
-            <span className="truncate text-fg">{row.nom}</span>
-            <span className="shrink-0 text-fg-2">{row.label}</span>
-          </div>
-          <div className="h-1.5 rounded-full bg-n-150">
-            <div
-              className="h-full rounded-full bg-fg"
-              style={{ width: `${max > 0 ? (row.value / max) * 100 : 0}%` }}
-            />
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) {
-  return (
-    <GlassCard className="overflow-x-auto">
-      <table className="w-full min-w-[560px] text-left text-ui whitespace-nowrap">
-        <thead className="text-label text-muted">
-          <tr>
-            {head.map((cell, i) => (
-              <th key={cell} className={`px-5 py-3 font-medium ${i > 0 ? 'text-right' : ''}`}>
-                {cell}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, r) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: lignes figées, rendues une fois côté serveur
-            <tr key={r} className="border-t border-line">
-              {row.map((cell, i) => (
-                <td
-                  // biome-ignore lint/suspicious/noArrayIndexKey: colonnes figées
-                  key={i}
-                  // les chiffres de la police en tabulaire élargissent aussi « . » et « , » : les nombres seuls
-                  className={`px-5 py-2.5 ${i > 0 ? 'text-right text-fg-2' : 'text-fg'} ${typeof cell === 'number' ? 'tabular-nums' : ''}`}
-                >
-                  {cell}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </GlassCard>
-  );
-}
-
-// Pendant les essais, chaque nouvel espace attend l'accord d'un admin (auth/access.ts).
-type Approve = (formData: FormData) => Promise<void>;
-function AccessRequests({
-  requests,
-  approve,
-  now,
-}: {
-  requests: AccessRequest[];
-  approve: Approve;
-  now: Date;
-}) {
-  return (
-    <Section title="Demandes d’accès" count={requests.length}>
-      <GlassCard>
-        {requests.length === 0 ? (
-          <p className="px-5 py-4 text-ui text-muted">Aucune demande en attente.</p>
-        ) : (
-          <ul>
-            {requests.map((request, i) => (
-              <li
-                key={request.id}
-                className={`flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 ${i > 0 ? 'border-t border-line' : ''}`}
-              >
-                <span className="min-w-0 flex-1 text-ui text-fg">
-                  {request.name} <span className="text-muted">· {request.email}</span>
-                </span>
-                <span className="text-ui text-fg-2">
-                  {formatRelative(request.requestedAt, now, 'fr')}
-                </span>
-                <form action={approve}>
-                  <input type="hidden" name="userId" value={request.id} />
-                  <Button type="submit" variant="primary" size="sm">
-                    Autoriser
-                  </Button>
-                </form>
-              </li>
-            ))}
-          </ul>
+        className={cn(
+          'flex items-end',
+          tall ? 'mt-5 h-[150px] gap-[5px]' : 'mt-4 h-[72px] gap-[3px]',
         )}
-      </GlassCard>
-    </Section>
+        onMouseLeave={() => setHover(null)}
+      >
+        {values.map((v, k) => (
+          <motion.div
+            key={days[k]?.jour ?? k}
+            onMouseEnter={() => setHover(k)}
+            initial={{ height: 0 }}
+            animate={{ height: `${max > 0 ? (v / max) * 100 : 0}%` }}
+            transition={{ delay: 0.3 + k * 0.015, duration: 0.6, ease: EASE }}
+            className={cn(
+              'flex-1 rounded-t-[4px] transition-colors',
+              hover === k ? 'bg-ink' : k === values.length - 1 ? bar[0] : bar[1],
+            )}
+          />
+        ))}
+      </div>
+    </motion.div>
   );
 }
+
+type Approve = (formData: FormData) => Promise<void>;
 
 export function AdminDashboard({
   stats,
@@ -257,159 +152,336 @@ export function AdminDashboard({
   now: Date;
 }) {
   const { utilisateurs, actifs, organisations, connexions, questions, couts } = stats;
+  const costMax = Math.max(...couts.parEtape.map((c) => c.cout), 0);
+  const modelTotal = couts.parModele.reduce((a, m) => a + m.cout, 0);
+  const toolMax = stats.connecteurs[0]?.total ?? 0;
+  const asked = questions.mois + questions.recherches30;
+  const time = timeFigure(connexions.tempsMedian);
   const seen = (iso: string | null) => (iso ? formatRelative(new Date(iso), now, 'fr') : 'jamais');
-  const perQuestion =
-    questions.mois + questions.recherches30 > 0
-      ? couts.mois / (questions.mois + questions.recherches30)
-      : 0;
+
   return (
     <>
-      <PageHeader title="Admin" />
+      <PageTitle title="Administration" sub="Réservé à l'équipe Leon" />
 
-      <AccessRequests requests={requests} approve={approve} now={now} />
+      <AnimatePresence>
+        {requests.length > 0 && (
+          <motion.section
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, height: 0 }}
+            className="mt-8"
+          >
+            <div className="mb-3 flex items-center gap-2.5">
+              <span aria-hidden="true" className="relative flex size-2">
+                <span className="absolute inset-0 animate-ping rounded-full bg-f4 opacity-70" />
+                <span className="relative size-2 rounded-full bg-f4" />
+              </span>
+              <h2 className="text-[17px] font-semibold">En attente d'accord</h2>
+            </div>
+            <ul className="grid grid-cols-2 gap-3 max-lg:grid-cols-1">
+              <AnimatePresence mode="popLayout">
+                {requests.map((p) => (
+                  <motion.li
+                    key={p.id}
+                    layout
+                    exit={{ opacity: 0, scale: 0.95, x: 40 }}
+                    className="flex items-center gap-4 rounded-2xl border border-line bg-sheet p-4"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-ink text-[14px] font-semibold text-on-ink"
+                    >
+                      {initialsOf(p.name)}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[15px] font-semibold">{p.name}</div>
+                      <div className="truncate text-[13px] text-muted">
+                        {p.email} · {formatRelative(p.requestedAt, now, 'fr')}
+                      </div>
+                    </div>
+                    <form action={approve}>
+                      <input type="hidden" name="userId" value={p.id} />
+                      <AcceptButton />
+                    </form>
+                  </motion.li>
+                ))}
+              </AnimatePresence>
+            </ul>
+          </motion.section>
+        )}
+      </AnimatePresence>
 
-      {/* Le relevé : une seule feuille. Quatre lignes (un chiffre et ses 30 jours), puis quatre chiffres au pied. */}
-      <GlassCard className="px-6 pt-1 pb-2">
-        <Line
-          label="Utilisateurs"
-          value={int.format(utilisateurs.total)}
-          detail={`+${int.format(utilisateurs.nouveaux7)} en 7 jours · +${int.format(utilisateurs.nouveaux30)} en 30`}
+      <div className="mt-8 grid grid-cols-4 gap-3 max-lg:grid-cols-2">
+        {[
+          {
+            label: 'Utilisateurs',
+            value: utilisateurs.total,
+            dec: 0,
+            detail: `+${int.format(utilisateurs.nouveaux7)} en 7 jours · +${int.format(utilisateurs.nouveaux30)} en 30`,
+          },
+          {
+            label: 'Actifs (7 j)',
+            value: actifs.semaine,
+            dec: 0,
+            detail: `${int.format(actifs.jour)} aujourd’hui · ${int.format(actifs.mois)} sur 30 jours`,
+          },
+          {
+            label: 'Organisations',
+            value: organisations.total,
+            dec: 0,
+            detail: `${int.format(organisations.actives30)} actives sur 30 jours · ${int.format(organisations.membresMoyen)} membres en moyenne`,
+          },
+          {
+            label: 'Connexions',
+            value: connexions.total,
+            dec: 0,
+            detail: `${int.format(connexions.semaine)} en 7 jours · ${int.format(connexions.mois)} en 30`,
+          },
+          {
+            label: 'Questions (30 j)',
+            value: questions.mois,
+            dec: 0,
+            detail: `en discussion · + ${int.format(questions.recherches30)} réponses de la recherche · ${int.format(questions.total)} au total`,
+          },
+          {
+            label: 'Dépensé en API (30 j)',
+            value: couts.mois,
+            dec: 2,
+            unit: ' $',
+            detail: `${usd(couts.semaine)} en 7 jours · ${usd(couts.total)} au total`,
+          },
+          {
+            label: 'Coût par question',
+            value: asked > 0 ? couts.mois / asked : 0,
+            dec: 3,
+            unit: ' $',
+            detail: `sur 30 jours · ${int.format(utilisateurs.deuxFacteurs)} comptes avec la 2FA`,
+          },
+          {
+            label: 'Temps par connexion',
+            value: time.value,
+            dec: time.dec,
+            unit: time.unit,
+            detail: `médiane · moyenne ${duration(connexions.tempsMoyen)} · ${duration(connexions.tempsTotal30)} sur 30 jours`,
+          },
+        ].map((k, i) => (
+          <motion.div
+            key={k.label}
+            {...rise(i)}
+            className="rounded-2xl border border-line bg-sheet p-5"
+          >
+            <div className="text-[13px] text-muted">{k.label}</div>
+            <div className="mt-2 text-[30px] font-semibold tracking-[-0.02em]">
+              <NumberTicker
+                value={k.value}
+                decimalPlaces={k.dec}
+                className="tracking-[-0.02em] text-fg"
+              />
+              {k.unit}
+            </div>
+            <div className="mt-1 text-[12px] leading-[1.45] text-muted">{k.detail}</div>
+          </motion.div>
+        ))}
+      </div>
+
+      <div className="mt-3 grid grid-cols-[minmax(0,1fr)_400px] gap-3 max-lg:grid-cols-1">
+        <DailyBars
+          title="Questions par jour"
           days={stats.parJour}
-          series={{ title: 'Inscriptions', pick: (d) => d.inscriptions, format: int.format }}
+          pick={(d) => d.questions}
+          format={(v) => `${int.format(v)} questions`}
+          idle="30 derniers jours"
+          bar={['bg-f3', 'bg-f3/45']}
+          i={4}
+          tall
         />
-        <Line
-          label="Connexions (30 jours)"
-          value={int.format(connexions.mois)}
-          detail={`${int.format(connexions.semaine)} en 7 jours · ${int.format(connexions.total)} au total`}
-          days={stats.parJour}
-          series={{ title: 'Connexions', pick: (d) => d.connexions, format: int.format }}
-        />
-        <Line
-          label="Questions (30 jours)"
-          value={int.format(questions.mois)}
-          detail={`en discussion · + ${int.format(questions.recherches30)} réponses de la recherche · ${int.format(questions.total)} au total`}
-          days={stats.parJour}
-          series={{
-            title: 'Questions en discussion',
-            pick: (d) => d.questions,
-            format: int.format,
-          }}
-        />
-        <Line
-          label="Dépensé en API (30 jours)"
-          value={usd(couts.mois)}
-          detail={`${usd(couts.semaine)} en 7 jours · ${usd(couts.total)} au total, compté depuis la mise en ligne de ce tableau`}
-          days={stats.parJour}
-          series={{ title: 'Coût des API', pick: (d) => d.cout, format: (v) => usd(v) }}
-        />
-        {/* l'axe des quatre séries, une fois */}
-        <div className="-mt-3 grid gap-x-10 pb-4 max-md:hidden md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-          <span />
-          <div className="flex justify-between text-label text-muted">
-            <span>{stats.parJour[0] && dayLabel(stats.parJour[0].jour)}</span>
-            <span>{stats.parJour.at(-1) && dayLabel(stats.parJour.at(-1)?.jour as string)}</span>
+        <motion.div {...rise(5)} className="rounded-2xl border border-line bg-sheet p-5">
+          <div className="text-[15px] font-semibold">Coût des API par étape</div>
+          <div className="mt-4 space-y-3">
+            {couts.parEtape.map((c, i) => (
+              <div key={c.nom}>
+                <div className="flex justify-between text-[13px]">
+                  <span className="text-muted">{STEPS[c.nom] ?? c.nom}</span>
+                  <span className="font-medium">
+                    {euroComma(c.cout)} ${' '}
+                    <span className="font-normal text-muted">· {int.format(c.appels)} appels</span>
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-selected">
+                  <motion.div
+                    className="h-full rounded-full bg-f4"
+                    initial={{ width: 0 }}
+                    animate={{ width: `${costMax > 0 ? (c.cout / costMax) * 100 : 0}%` }}
+                    transition={{ delay: 0.4 + i * 0.06, duration: 0.7, ease: EASE }}
+                  />
+                </div>
+              </div>
+            ))}
+            {couts.parEtape.length === 0 && (
+              <p className="text-[13px] text-muted">Aucun appel sur 30 jours.</p>
+            )}
           </div>
-        </div>
-        <div className="grid grid-cols-2 gap-x-6 border-line border-t md:grid-cols-4 md:gap-x-0 md:divide-x md:divide-line">
-          <Figure
-            label="Actifs"
-            value={int.format(actifs.semaine)}
-            detail={`sur 7 jours · ${int.format(actifs.jour)} aujourd’hui · ${int.format(actifs.mois)} sur 30`}
-          />
-          <Figure
-            label="Organisations"
-            value={int.format(organisations.total)}
-            detail={`${int.format(organisations.actives30)} actives sur 30 jours · ${int.format(organisations.membresMoyen)} membres en moyenne`}
-          />
-          <Figure
-            label="Temps passé par connexion"
-            value={duration(connexions.tempsMedian)}
-            detail={`médiane · moyenne ${duration(connexions.tempsMoyen)} · ${duration(connexions.tempsTotal30)} en tout sur 30 jours, compté depuis la mise en ligne`}
-          />
-          <Figure
-            label="Coût par question"
-            value={usd(perQuestion, 3)}
-            detail={`sur 30 jours · ${int.format(utilisateurs.deuxFacteurs)} comptes avec la 2FA`}
-          />
-        </div>
-      </GlassCard>
+        </motion.div>
+      </div>
 
-      <Section
-        title="Où va l’argent"
-        description={`Sur 30 jours : ${int.format(couts.appels30)} appels au modèle, ${compact.format(couts.tokensEntree30)} tokens lus, ${compact.format(couts.tokensSortie30)} écrits.${couts.nonChiffres30 > 0 ? ` ${int.format(couts.nonChiffres30)} appels à un modèle sans tarif connu ne sont pas chiffrés.` : ''}`}
+      {/* les trois autres séries par jour du relevé, au même dessin, en plus petit */}
+      <div className="mt-3 grid grid-cols-3 gap-3 max-lg:grid-cols-1">
+        <DailyBars
+          title="Inscriptions par jour"
+          days={stats.parJour}
+          pick={(d) => d.inscriptions}
+          format={(v) => `${int.format(v)} inscription${v > 1 ? 's' : ''}`}
+          idle={`${int.format(stats.parJour.reduce((a, d) => a + d.inscriptions, 0))} sur 30 j`}
+          bar={['bg-f1', 'bg-f1/45']}
+          i={6}
+        />
+        <DailyBars
+          title="Connexions par jour"
+          days={stats.parJour}
+          pick={(d) => d.connexions}
+          format={(v) => `${int.format(v)} connexion${v > 1 ? 's' : ''}`}
+          idle={`${int.format(stats.parJour.reduce((a, d) => a + d.connexions, 0))} sur 30 j`}
+          bar={['bg-f2', 'bg-f2/45']}
+          i={7}
+        />
+        <DailyBars
+          title="Coût des API par jour"
+          days={stats.parJour}
+          pick={(d) => d.cout}
+          format={(v) => usd(v)}
+          idle={`${usd(stats.parJour.reduce((a, d) => a + d.cout, 0))} sur 30 j`}
+          bar={['bg-f4', 'bg-f4/45']}
+          i={8}
+        />
+      </div>
+
+      <motion.section
+        {...rise(9)}
+        aria-label="Organisations"
+        className="mt-3 overflow-hidden rounded-2xl border border-line bg-sheet"
       >
-        <div className="grid gap-3 md:grid-cols-2">
-          <GlassCard className="px-5 py-4">
-            <p className="mb-4 text-ui font-medium text-fg">Par modèle</p>
-            <Breakdown
-              empty="Aucun appel sur 30 jours."
-              rows={couts.parModele.map((m) => ({
-                nom: m.nom,
-                value: m.cout,
-                label: `${usd(m.cout)} · ${int.format(m.appels)} appels`,
-              }))}
-            />
-          </GlassCard>
-          <GlassCard className="px-5 py-4">
-            <p className="mb-4 text-ui font-medium text-fg">Par usage</p>
-            <Breakdown
-              empty="Aucun appel sur 30 jours."
-              rows={couts.parEtape.map((e) => ({
-                nom: STEPS[e.nom] ?? e.nom,
-                value: e.cout,
-                label: `${usd(e.cout)} · ${int.format(e.appels)} appels`,
-              }))}
-            />
-          </GlassCard>
+        <div className="grid grid-cols-[minmax(0,1fr)_80px_110px_90px_100px_150px] gap-4 border-b border-line bg-selected/50 px-5 py-2.5 text-[12px] font-medium text-muted">
+          <span>Organisation</span>
+          <span>Membres</span>
+          <span>Questions (30 j)</span>
+          <span>Questions</span>
+          <span>Connecteurs</span>
+          <span className="text-right">Dernière activité</span>
         </div>
-      </Section>
+        <AnimatePresence initial={false}>
+          {stats.listeOrganisations.map((o) => (
+            <motion.div
+              key={`${o.nom}-${o.creeLe}`}
+              layout
+              initial={{ opacity: 0, backgroundColor: 'rgba(68,217,138,.18)' }}
+              animate={{ opacity: 1, backgroundColor: 'rgba(68,217,138,0)' }}
+              transition={{ duration: 1.6 }}
+              className="grid grid-cols-[minmax(0,1fr)_80px_110px_90px_100px_150px] items-center gap-4 border-b border-line px-5 py-3 text-[14px] last:border-b-0"
+            >
+              <span className="truncate font-medium">{o.nom}</span>
+              <span className="text-muted tabular-nums">{o.membres}</span>
+              <span className="text-muted tabular-nums">{o.questions30}</span>
+              <span className="text-muted tabular-nums">{o.questions}</span>
+              <span className="text-muted tabular-nums">{o.connecteurs}</span>
+              <span className="text-right text-muted">{seen(o.derniereActivite)}</span>
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </motion.section>
 
-      <Section title="Connecteurs branchés">
-        <GlassCard className="px-5 py-4">
-          <Breakdown
-            empty="Aucun connecteur branché."
-            rows={stats.connecteurs.map((c) => ({
-              nom: c.nom,
-              value: c.total,
-              label: `${int.format(c.total)} · ${int.format(c.organisations)} organisation${c.organisations > 1 ? 's' : ''}`,
-            }))}
-          />
-        </GlassCard>
-      </Section>
-
-      <Section title="Organisations, les 50 plus récemment actives">
-        <Table
-          head={[
-            'Organisation',
-            'Membres',
-            'Questions (30 j)',
-            'Questions',
-            'Connecteurs',
-            'Dernière activité',
-          ]}
-          rows={stats.listeOrganisations.map((o) => [
-            o.nom,
-            o.membres,
-            o.questions30,
-            o.questions,
-            o.connecteurs,
-            seen(o.derniereActivite),
-          ])}
-        />
-      </Section>
-
-      <Section title="Derniers inscrits">
-        <Table
-          head={['Personne', 'E-mail', 'Organisation', 'Inscrit', 'Dernière activité']}
-          rows={stats.derniersInscrits.map((u) => [
-            u.nom,
-            u.email,
-            u.organisation ?? '—',
-            seen(u.creeLe),
-            seen(u.derniereActivite),
-          ])}
-        />
-      </Section>
+      <div className="mt-3 grid grid-cols-3 gap-3 max-lg:grid-cols-1">
+        <motion.section {...rise(10)} className="rounded-2xl border border-line bg-sheet p-5">
+          <div className="text-[15px] font-semibold">Où va l'argent</div>
+          <p className="mt-1 text-[12px] leading-[1.45] text-muted">
+            Sur 30 jours : {int.format(couts.appels30)} appels au modèle,{' '}
+            {compact.format(couts.tokensEntree30)} tokens lus,{' '}
+            {compact.format(couts.tokensSortie30)} écrits.
+            {couts.nonChiffres30 > 0 &&
+              ` ${int.format(couts.nonChiffres30)} appels à un modèle sans tarif connu ne sont pas chiffrés.`}
+          </p>
+          {modelTotal > 0 ? (
+            <>
+              <div className="mt-4 flex h-3 overflow-hidden rounded-full">
+                {couts.parModele.map((m, i) => (
+                  <motion.div
+                    key={m.nom}
+                    className={MODEL_COLORS[i % MODEL_COLORS.length]}
+                    initial={{ width: 0 }}
+                    animate={{ width: `${(m.cout / modelTotal) * 100}%` }}
+                    transition={{ delay: 0.5 + i * 0.08, duration: 0.7, ease: EASE }}
+                  />
+                ))}
+              </div>
+              <div className="mt-4 space-y-2">
+                {couts.parModele.map((m, i) => (
+                  <div key={m.nom} className="flex items-center gap-2.5 text-[13px]">
+                    <span
+                      className={cn('size-2 rounded-full', MODEL_COLORS[i % MODEL_COLORS.length])}
+                    />
+                    <span className="flex-1 truncate text-muted">{m.nom}</span>
+                    <span className="text-muted">
+                      {usd(m.cout)} · {int.format(m.appels)} appels
+                    </span>
+                    <span className="w-10 text-right font-medium">
+                      {Math.round((m.cout / modelTotal) * 100)} %
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <p className="mt-4 text-[13px] text-muted">Aucun appel sur 30 jours.</p>
+          )}
+        </motion.section>
+        <motion.section {...rise(11)} className="rounded-2xl border border-line bg-sheet p-5">
+          <div className="text-[15px] font-semibold">Connecteurs branchés</div>
+          <div className="mt-4 space-y-2.5">
+            {stats.connecteurs.map((c, i) => (
+              <div key={c.nom} className="flex items-center gap-2.5 text-[13px]">
+                <ToolLogo kind={c.nom} size={16} />
+                <span className="sr-only">{c.nom}</span>
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-selected">
+                  <motion.div
+                    className="h-full rounded-full bg-f3"
+                    initial={{ width: 0 }}
+                    animate={{ width: `${toolMax > 0 ? (c.total / toolMax) * 100 : 0}%` }}
+                    transition={{ delay: 0.5 + i * 0.06, duration: 0.7, ease: EASE }}
+                  />
+                </div>
+                <span className="w-5 text-right font-medium">{c.total}</span>
+                <span className="w-12 text-right text-muted">{c.organisations} org.</span>
+              </div>
+            ))}
+            {stats.connecteurs.length === 0 && (
+              <p className="text-[13px] text-muted">Aucun connecteur branché.</p>
+            )}
+          </div>
+        </motion.section>
+        <motion.section {...rise(12)} className="rounded-2xl border border-line bg-sheet p-5">
+          <div className="text-[15px] font-semibold">Derniers inscrits</div>
+          <div className="mt-3">
+            {stats.derniersInscrits.map((u) => (
+              <div key={`${u.email}`} className="flex items-center gap-3 py-2">
+                <Avatar name={u.nom} size={28} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[14px] font-medium">{u.nom}</div>
+                  <div className="truncate text-[12px] text-muted">
+                    {[u.organisation, u.email].filter(Boolean).join(' · ')}
+                  </div>
+                </div>
+                <div className="shrink-0 text-right text-[12px] leading-[1.4] text-muted">
+                  {seen(u.creeLe)}
+                  <br />
+                  {u.derniereActivite ? `actif ${seen(u.derniereActivite)}` : 'jamais actif'}
+                </div>
+              </div>
+            ))}
+            {stats.derniersInscrits.length === 0 && (
+              <p className="text-[13px] text-muted">Personne pour l'instant.</p>
+            )}
+          </div>
+        </motion.section>
+      </div>
     </>
   );
 }

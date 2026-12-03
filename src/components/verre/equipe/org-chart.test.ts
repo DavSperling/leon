@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type ChartMember, chartLayout, orgView } from './org-chart';
+import { type ChartMember, chartLayout, firstName, orgView, splitRoots } from './org-chart';
 
 const m = (id: string, managerId: string | null = null, self = false): ChartMember => ({
   id,
@@ -67,5 +67,29 @@ describe('chartLayout', () => {
     const { top, unplaced } = chartLayout([m('Bob', 'parti'), m('Hugo', 'Bob')]);
     expect(ids(top)).toEqual(['Bob']);
     expect(unplaced).toEqual([]);
+  });
+});
+
+describe('splitRoots', () => {
+  it("l'arbre principal est celui du lecteur ; les autres racines vont à part", () => {
+    const org = [...ORG, m('Paul'), m('Eve', 'Paul')];
+    const { top, children } = chartLayout(org);
+    const { main, others } = splitRoots(top, children);
+    expect(main?.id).toBe('Claire');
+    expect(ids(others)).toEqual(['Paul']);
+  });
+
+  it('sans le lecteur dans un arbre, la première racine est la principale', () => {
+    const org = [m('Bob', 'Ana'), m('Ana'), m('Zoé', 'Yann'), m('Yann'), m('Inès', null, true)];
+    const { top, children } = chartLayout(org);
+    expect(splitRoots(top, children).main?.id).toBe('Ana');
+    expect(ids(splitRoots(top, children).others)).toEqual(['Yann']);
+  });
+});
+
+describe('firstName', () => {
+  it('garde le premier mot', () => {
+    expect(firstName('  Karim Benali ')).toBe('Karim');
+    expect(firstName('Léa')).toBe('Léa');
   });
 });

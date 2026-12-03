@@ -12,7 +12,6 @@
     "password": "Mot de passe",
     "name": "Nom",
     "confirmPassword": "Confirmer le mot de passe",
-    "companyName": "Nom de l’entreprise",
     "passwordHint": "8 caractères minimum.",
     "inviteEmailHint": "Une adresse qui n’a pas encore de compte Leon.",
     "showPassword": "Voir le mot de passe",
@@ -47,7 +46,6 @@
     "passwordRequired": "Saisissez votre mot de passe.",
     "nameRequired": "Indiquez votre nom.",
     "passwordLength": "Le mot de passe doit contenir entre 8 et 128 caractères.",
-    "companyInvalid": "Indiquez le nom de votre entreprise (2 à 100 caractères).",
     "emailTaken": "Cette adresse e-mail est déjà utilisée.",
     "signUpFailed": "Impossible de créer le compte. Réessayez.",
     "signedUpNotIn": "Compte créé, mais la connexion a échoué. Connectez-vous.",
@@ -2428,10 +2426,11 @@
     "memberTitle": "Bienvenue chez {organization}",
     "language": "Langue",
     "company": "Nom de l’entreprise",
+    "website": "Site de l’entreprise",
+    "websiteHelp": "Facultatif. Leon en lit quelques pages pour répondre aux questions sur votre entreprise.",
     "department": "Service",
     "job": "Poste",
     "seniorityLabel": "Niveau",
-    "size": "Taille de l’entreprise",
     "goalsLabel": "Sur quoi Leon doit-il vous aider ?",
     "goalsHint": "Plusieurs choix possibles",
     "choose": "Choisir…",
@@ -2439,16 +2438,6 @@
     "signOut": "Se déconnecter",
     "locked": "Fixé par un administrateur de l’espace {organization}. Une erreur ? Demandez-lui de le corriger.",
     "notSet": "Pas encore renseigné. Un administrateur le fixera.",
-    "preview": {
-      "profile": "Votre fiche",
-      "profileIn": "Votre fiche chez {organization}",
-      "owner": "Propriétaire",
-      "admin": "Administrateur",
-      "member": "Membre",
-      "connect": "Leon vous proposera de brancher",
-      "ask": "Ce que vous pourrez demander dans le Chat",
-      "settingUp": "Votre espace se prépare"
-    },
     "other": "Autre",
     "departments": {
       "engineering": "Dev",
@@ -2597,11 +2586,8 @@
       }
     },
     "errors": {
-      "department": "Choisissez votre service.",
-      "job": "Choisissez votre poste.",
-      "seniority": "Choisissez votre niveau.",
-      "size": "Choisissez la taille de l’entreprise.",
       "company": "Saisissez le nom de l’entreprise (2 à 100 caractères).",
+      "website": "Saisissez l’adresse d’un site public, par exemple exemple.fr.",
       "form": "Un problème est survenu. Réessayez."
     },
     "inviteErrors": {
@@ -2667,20 +2653,17 @@
         "whatLeaves": "Ce qui part"
       }
     },
-    "steps": {
-      "label": "Progression de l’accueil",
-      "about": "Vous",
-      "tools": "Vos outils",
-      "teammates": "Collaborateurs",
-      "completed": "Terminée"
-    },
     "done": {
       "title": "C’est prêt",
       "lead": "Leon lit vos premières sources. Posez votre première question dans le Chat.",
       "leadEmpty": "Rien n’est encore branché. Branchez un outil depuis Connexions quand vous voulez.",
+      "website": "Leon lit {site}. Demandez dans le Chat ce que votre site dit de votre entreprise.",
       "connect": "Brancher un outil",
       "openChat": "Ouvrir le Chat",
-      "sources": "Les sources que Leon lit"
+      "sources": "Les sources que Leon lit",
+      "pagesLabel": "Les pages de {site} que Leon a lues",
+      "pagesRead": "{count, plural, one {# page lue} other {# pages lues}}",
+      "readingSite": "Leon lit {site}…"
     },
     "pending": {
       "title": "Votre demande est bien reçue",
@@ -2688,6 +2671,229 @@
       "emailSubject": "Votre accès à Leon est ouvert",
       "emailIntro": "Bonne nouvelle : vous pouvez maintenant créer l’espace de votre entreprise sur Leon.",
       "emailAction": "Créer mon espace"
+    },
+    "arrival": {
+      "welcomeTitle": "Bienvenue sur Leon",
+      "welcomeLead": "Leon retient ce qui se dit et se décide dans vos outils, et vous le rend au moment où vous en avez besoin.",
+      "start": "Commencer",
+      "or": "ou",
+      "enterKey": "Entrée",
+      "toolsStrip": "Leon se branche sur les outils que vous utilisez déjà",
+      "steps": {
+        "label": "Étapes de l’arrivée",
+        "company": "Entreprise",
+        "you": "Vous",
+        "tools": "Outils",
+        "team": "Équipe",
+        "done": "terminée"
+      },
+      "back": "Retour",
+      "next": "Continuer",
+      "skip": "Passer",
+      "later": "Plus tard",
+      "sendAndContinue": "Envoyer et continuer",
+      "optional": "Facultatif",
+      "companyTitle": "Comment s’appelle votre entreprise ?",
+      "companySub": "Leon range tout ce qu’il apprend dans un espace à son nom, partagé avec votre équipe.",
+      "companyPlaceholder": "Votre entreprise",
+      "sitePlaceholder": "votre-site.fr",
+      "roleTitle": "Et vous, quel est votre rôle ?",
+      "roleSub": "Chaque matin, Leon vous prépare un point fait pour ce que vous faites. Il change sous vos yeux.",
+      "yourName": "Votre nom",
+      "roleLabel": "Votre rôle",
+      "roles": {
+        "direction": "Direction",
+        "commercial": "Commercial",
+        "operations": "Opérations",
+        "finance": "Finance",
+        "support": "Service client",
+        "tech": "Produit et tech"
+      },
+      "memberSub": "Votre rôle a été fixé par un administrateur. Dites à Leon sur quoi vous aider.",
+      "memberRole": "Votre rôle : {role}",
+      "toolsTitle": "Où travaille votre équipe ?",
+      "toolsSub": "Cochez vos outils. Vous les brancherez un par un juste après, en deux clics chacun.",
+      "teamTitle": "Avec qui travaillez-vous ?",
+      "teamSub": "Invitez deux ou trois collègues. Leon devient vraiment utile quand toute l’équipe y met ce qu’elle sait.",
+      "emailLabel": "Adresse e-mail du collègue",
+      "emailPlaceholder": "prenom@votre-entreprise.fr",
+      "add": "Ajouter",
+      "toInvite": "À inviter",
+      "sent": "Envoyée",
+      "remove": "Retirer {email}",
+      "emailInvalid": "Saisissez une adresse e-mail valide.",
+      "placementMissing": "Choisissez son service, son poste et son niveau : ils figurent sur son invitation.",
+      "lines": {
+        "direction": {
+          "0": {
+            "text": "Un devis attend votre accord depuis mardi.",
+            "act": "Valider"
+          },
+          "1": {
+            "text": "Deux factures clients dépassent 30 jours.",
+            "act": "Relancer"
+          },
+          "2": {
+            "text": "Deux créneaux proposés pour un recrutement.",
+            "act": "Choisir"
+          }
+        },
+        "commercial": {
+          "0": {
+            "text": "Un client a relancé hier sur son devis.",
+            "act": "Répondre"
+          },
+          "1": {
+            "text": "Nouvelle demande arrivée par le site.",
+            "act": "Rappeler"
+          },
+          "2": {
+            "text": "Rendez-vous demain, notes prêtes.",
+            "act": "Relire"
+          }
+        },
+        "operations": {
+          "0": {
+            "text": "Une livraison glisse d’un jour.",
+            "act": "Prévenir"
+          },
+          "1": {
+            "text": "Deux commandes fournisseur sans confirmation.",
+            "act": "Vérifier"
+          },
+          "2": {
+            "text": "L’équipe est complète la semaine prochaine.",
+            "act": "Planifier"
+          }
+        },
+        "finance": {
+          "0": {
+            "text": "Deux factures clients dépassent 30 jours.",
+            "act": "Relancer"
+          },
+          "1": {
+            "text": "Un fournisseur change ses conditions de paiement.",
+            "act": "Lire"
+          },
+          "2": {
+            "text": "Trois notes de frais attendent votre accord.",
+            "act": "Valider"
+          }
+        },
+        "support": {
+          "0": {
+            "text": "Un client attend une réponse sur sa garantie.",
+            "act": "Répondre"
+          },
+          "1": {
+            "text": "Trois clients demandent les mêmes délais.",
+            "act": "Rédiger"
+          },
+          "2": {
+            "text": "Un ticket ouvert est réglé côté équipe.",
+            "act": "Clore"
+          }
+        },
+        "tech": {
+          "0": {
+            "text": "Une page attend une relecture.",
+            "act": "Relire"
+          },
+          "1": {
+            "text": "Un bug signalé deux fois.",
+            "act": "Trier"
+          },
+          "2": {
+            "text": "Lundi, une décision sur les paiements.",
+            "act": "Noter"
+          }
+        }
+      },
+      "preview": {
+        "live": "Aperçu en direct · exemple fictif",
+        "company": "Votre entreprise",
+        "name": "Prénom",
+        "tabs": {
+          "home": "Accueil",
+          "sources": "Sources",
+          "team": "Équipe"
+        },
+        "yourSpace": "Votre espace",
+        "reading": "Leon lira {site}",
+        "siteHint": "Indiquez votre site : Leon en lit les pages pour répondre aux questions sur l’entreprise.",
+        "pages": {
+          "home": {
+            "page": "Accueil",
+            "path": "/",
+            "quote": "Ce que fait l’entreprise"
+          },
+          "about": {
+            "page": "À propos",
+            "path": "/a-propos",
+            "quote": "Qui elle est, d’où elle vient"
+          },
+          "work": {
+            "page": "Réalisations",
+            "path": "/realisations",
+            "quote": "Ses clients et ses projets"
+          },
+          "offer": {
+            "page": "Offre",
+            "path": "/offre",
+            "quote": "Ce qu’elle propose, à quel prix"
+          },
+          "contact": {
+            "page": "Contact",
+            "path": "/contact",
+            "quote": "Où et quand la joindre"
+          }
+        },
+        "hello": "Bonjour",
+        "morning": "Votre point du matin",
+        "chooseRole": "Choisissez un rôle",
+        "keeps": "Ce que Leon retient",
+        "keepsEmpty": "Cochez un outil : vous verrez ici ce que Leon en retient.",
+        "sample": "{tool} · {what}",
+        "samples": {
+          "msg": "les échanges et les décisions",
+          "ticket": "les tickets et où ils en sont",
+          "doc": "les documents et comptes rendus",
+          "client": "les clients et les affaires"
+        },
+        "team": "L’équipe",
+        "you": "Vous · {role}",
+        "admin": "Admin",
+        "invited": "Invitation prête",
+        "teamEmpty": "Vos collègues apparaîtront ici.",
+        "teamRule": "Chacun ne retrouve dans Leon que ce qu’il a déjà le droit de voir dans ses outils."
+      },
+      "prep": {
+        "title": "Leon prépare votre espace",
+        "space": "Création de l’espace {name}",
+        "site": "Lecture de {site}",
+        "sheet": "Préparation de la fiche de l’entreprise",
+        "tools": "Préparation de {tools}",
+        "toolsNone": "Préparation des branchements",
+        "more": "{first} et {n} autres",
+        "invites": "{count, plural, one {Une invitation envoyée} other {# invitations envoyées}}",
+        "team": "Espace d’équipe ouvert",
+        "morning": "Votre premier point du matin"
+      },
+      "ready": {
+        "title": "Tout est prêt, {name}.",
+        "titleNoName": "Tout est prêt.",
+        "lead": "Posez votre première question. Leon répond avec ses sources, et vous retrouvez chaque phrase là où elle a été écrite.",
+        "open": "Ouvrir Leon",
+        "connect": "Brancher un outil",
+        "panel": "Votre première question",
+        "answerSite": "Je lis {site} : ses pages me servent à répondre aux questions sur votre entreprise.",
+        "answerTools": "Je lis déjà {tools}. Posez la question : je réponds avec mes sources.",
+        "answerNone": "Rien n’est encore branché. {connect}, et je réponds avec mes sources.",
+        "more": "{first} et {n} autres",
+        "reading": "Leon lit {site}…",
+        "sources": "Ce que Leon lit déjà",
+        "tryAlso": "Essayez aussi"
+      }
     }
   },
   "computer": {

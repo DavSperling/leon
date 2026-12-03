@@ -1,335 +1,349 @@
 'use client';
 
-import { Check, Lock } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { useLocale, useTranslations } from 'next-intl';
-import {
-  type FormEvent,
-  type ReactNode,
-  startTransition,
-  useActionState,
-  useEffect,
-  useRef,
-  useState,
-  useTransition,
-} from 'react';
-import { type PlacementInput, setLocaleAction } from '@/app/(app)/settings/actions';
+import { motion } from 'motion/react';
+import { useTranslations } from 'next-intl';
+import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import {
   type AboutStepErrors,
-  type AboutStepField,
   type AboutStepState,
   completeAboutStepAction,
 } from '@/app/(onboarding)/welcome/actions';
 import type { ProviderId } from '@/capture/turn';
-import { AuthNote } from '@/components/verre/auth/frame';
-import { Button } from '@/components/verre/ui/button';
-import { Field, Input } from '@/components/verre/ui/form';
-import { Pill } from '@/components/verre/ui/pill';
-import {
-  COMPANY_SIZES,
-  departmentLabelKey,
-  GOALS,
-  jobLabelKey,
-  type OnboardingStepId,
-  seniorityId,
-} from '@/lib/onboarding';
-import { nb } from '@/lib/verre/nb';
+import { DotPattern } from '@/components/verre/motion/dot-pattern';
+import { InfiniteSlider } from '@/components/verre/motion/infinite-slider';
+import { ShimmerButton } from '@/components/verre/motion/shimmer-button';
+import { TextEffect } from '@/components/verre/motion/text-effect';
+import { TransitionPanel } from '@/components/verre/motion/transition-panel';
+import { departmentLabelKey, GOALS, type OnboardingStepId } from '@/lib/onboarding';
+import { PROVIDER_LABELS } from '@/lib/providers';
+import { cn } from '@/lib/verre/cn';
 import type { Placement } from '@/server/auth/onboarding';
-import { PlacementFields } from './placement-fields';
-import { AboutPreview } from './preview';
-import { OnboardingSteps, PICK } from './steps';
+import { panelVariants, useArrival, useArrivalNav, VISIBLE } from './arrival';
+import { EASE, Field, Kbd, Logo, Question, ROLES, ToolLogo } from './arrival-ui';
 
 export type AboutStepProps = {
-  /** newcomer : connecté sans espace (il nomme son entreprise) ; owner : crée l'espace ; member : invité, son poste est fixé par un administrateur. */
+  /** newcomer : connecté sans espace (il nomme son entreprise) ; owner : l'espace existe ; member : invité, son poste est fixé par un administrateur. */
   mode: 'newcomer' | 'owner' | 'member';
-  /** Le rôle dans l'espace, pour l'étiquette de l'aperçu (un administrateur existant s'y lit « Admin »). */
+  /** Le rôle dans l'espace. */
   spaceRole: 'owner' | 'admin' | 'member';
   userName: string;
   organizationName: string | null;
   /** Ce qu'un administrateur a fixé pour un membre. */
   placement: Placement | null;
-  /** Les étapes que cette personne va parcourir ; une seule, et le fil d'étapes disparaît. */
+  /** Les étapes que cette personne va parcourir. */
   steps: OnboardingStepId[];
-  /** Les outils que l'étape Vos outils propose (`onboardingReady`) : l'aperçu n'annonce qu'eux. */
+  /** Les outils que l'étape Vos outils propose (`onboardingReady`) : la bande de l'écran de bienvenue. */
   readyTools: ProviderId[];
 };
 
-// Le trait d'union des tailles ('11-50') s'écrit en tiret demi-cadratin ; la valeur envoyée reste l'identifiant.
-const sizeLabel = (size: string) => size.replace('-', '–');
+// Les outils de la bande de bienvenue quand le serveur n'en branche encore aucun en un clic : ceux de la maquette.
+const STRIP: ProviderId[] = [
+  'gmail',
+  'outlook',
+  'slack',
+  'teams',
+  'drive',
+  'notion',
+  'granola',
+  'hubspot',
+  'linear',
+  'jira',
+  'github',
+  'whatsapp',
+];
 
-function Group({
-  legend,
-  hint,
-  error,
-  children,
-}: {
-  legend: string;
-  hint?: string;
-  error?: string;
-  children: ReactNode;
-}) {
-  return (
-    <fieldset className="min-w-0">
-      <legend className="mb-1.5 text-label font-medium text-fg">
-        {legend}
-        {hint && <span className="ml-2 font-normal text-muted">{hint}</span>}
-      </legend>
-      <div className="flex flex-wrap gap-2">{children}</div>
-      {error && (
-        <p role="alert" className="mt-1.5 text-label font-medium text-destructive">
-          {error}
-        </p>
-      )}
-    </fieldset>
-  );
-}
-
-export function AboutStep({
-  mode,
-  spaceRole,
-  userName,
-  organizationName,
-  placement,
-  steps,
-  readyTools,
-}: AboutStepProps) {
+/**
+ * /welcome : la bienvenue, puis « Votre entreprise » et « Vous » de la maquette. Les réponses vivent dans l'arrivée
+ * (l'aperçu les suit) et partent ensemble à la fin de « Vous » : l'espace (nouveau venu), le site, le nom, le rôle
+ * (le service gardé en base) ou, pour un invité, ses attentes.
+ */
+export function AboutStep({ mode, organizationName, placement, readyTools }: AboutStepProps) {
   const t = useTranslations('onboarding');
-  const languages = useTranslations('preferences');
-  const locale = useLocale();
-  const router = useRouter();
-  const [, switchLocale] = useTransition();
+  const ta = useTranslations('onboarding.arrival');
+  const { step, dir, go, s, set, path } = useArrival();
+  const member = mode === 'member';
   const [state, formAction, pending] = useActionState<AboutStepState, FormData>(
     completeAboutStepAction,
     {},
   );
-  const formRef = useRef<HTMLFormElement>(null);
+  const [goals, setGoals] = useState<string[]>([]);
 
-  // Les erreurs sont des codes, traduits au rendu (un changement de langue les suit). La copie locale se remet à
-  // l'état de l'action à chaque réponse, et perd l'erreur d'un champ dès que sa valeur change. La remise à zéro se
-  // fait pendant le rendu, non dans l'effet : le focus ci-dessous lit `aria-invalid` dans le DOM déjà à jour.
-  const [seenState, setSeenState] = useState(state);
-  const [errors, setErrors] = useState<AboutStepErrors>(state.errors ?? {});
-  if (state !== seenState) {
-    setSeenState(state);
+  // Les erreurs sont des codes, traduits au rendu ; chacune s'efface quand son champ change.
+  const [seen, setSeen] = useState(state);
+  const [errors, setErrors] = useState<AboutStepErrors>({});
+  if (state !== seen) {
+    setSeen(state);
     setErrors(state.errors ?? {});
   }
-  const clearErrors = (...fields: AboutStepField[]) =>
-    setErrors((current) => {
-      const next = { ...current };
-      for (const field of fields) delete next[field];
-      return next;
-    });
-  const errorOf = (field: AboutStepField) => {
+  const errorOf = (field: keyof AboutStepErrors) => {
     const code = errors[field];
     return code ? t(`errors.${code}`) : undefined;
   };
-
-  // Les choix vivent ici : l'aperçu les suit sans envoi, et ils résistent à un refus et au changement de langue.
-  // Les champs cachés envoient les mêmes valeurs.
-  const [company, setCompany] = useState('');
-  const [chosen, setChosen] = useState<PlacementInput>({ department: '', job: '', seniority: '' });
-  const { department, job, seniority } = chosen;
-  const [size, setSize] = useState('');
-  const [goals, setGoals] = useState<string[]>([]);
-
-  // Après un refus : le focus va au premier champ en erreur (le déclencheur d'une liste, la première pastille d'un groupe).
+  const clear = (field: keyof AboutStepErrors) => setErrors(({ [field]: _, ...rest }) => rest);
+  // Le nom de l'entreprise ou le site refusé : on revient à l'étape qui les demande.
+  // Une fois par réponse du serveur (pas à chaque étape : `go` change avec elle).
+  const goRef = useRef(go);
+  goRef.current = go;
   useEffect(() => {
-    if (state.errors)
-      formRef.current
-        ?.querySelector<HTMLElement>('[aria-invalid="true"], [data-invalid="true"]')
-        ?.focus();
-  }, [state]);
+    if (!member && (state.errors?.organizationName || state.errors?.website)) goRef.current(1);
+  }, [state, member]);
 
-  // Pas de `action={formAction}` : React remet le formulaire à zéro après une action, et les listes (Radix Select)
-  // se vident avec lui. On envoie donc nous-mêmes, dans une transition, ce qui garde aussi `pending`.
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
+  const submit = () => {
+    const data = new FormData();
+    if (mode === 'newcomer') data.set('organizationName', s.company.trim());
+    if (!member) {
+      data.set('website', s.site.trim());
+      const role = ROLES.find((r) => r.id === s.role);
+      if (role) data.set('department', role.department);
+    }
+    data.set('name', s.name.trim());
+    for (const goal of goals) data.append('goals', goal);
     startTransition(() => formAction(data));
   };
 
-  const chooseLanguage = (next: string) => {
-    if (next === locale) return;
-    const data = new FormData();
-    data.set('locale', next);
-    switchLocale(async () => {
-      await setLocaleAction(data);
-      router.refresh();
-    });
-  };
+  const canNext =
+    step === 1
+      ? mode !== 'newcomer' || s.company.trim().length > 1
+      : s.name.trim().length > 0 && (member || Boolean(s.role));
+  useArrivalNav(
+    step === 0
+      ? null
+      : {
+          label: ta('next'),
+          canNext,
+          pending,
+          back: step > (VISIBLE[path][0] ?? 1) ? () => go(step - 1) : undefined,
+          next: step === 1 ? () => go(2) : submit,
+        },
+  );
 
-  const editable = mode !== 'member';
-  const orgName = mode === 'newcomer' ? company.trim() : (organizationName ?? '');
-  // L'aperçu montre ce qui est choisi (propriétaire, nouveau venu) ou ce qu'un administrateur a fixé (membre).
-  const shown: Placement =
-    mode === 'member'
-      ? (placement ?? { department: null, job: null, seniority: null })
-      : { department, job, seniority: seniority === '' ? null : Number(seniority) };
-  const fixedLevel = seniorityId(placement?.seniority ?? null);
+  if (step === 0)
+    return (
+      <Welcome
+        onStart={() => go(VISIBLE[path][0] ?? 1)}
+        tools={readyTools.length > 0 ? readyTools : STRIP}
+      />
+    );
 
-  // Une puce choisie : un trait d'encre et sa coche, pas un aplat (la seule encre de la vue reste « Continuer »).
-  const pick = (on: boolean, label: ReactNode) => (
-    <>
-      {on && <Check aria-hidden="true" strokeWidth={2.4} />}
-      {label}
-    </>
+  const formError = errors.form && (
+    <p role="alert" className="mt-5 text-[14px] font-medium text-destructive">
+      {errorOf('form')}
+    </p>
+  );
+
+  const nameField = (
+    <Field
+      label={ta('yourName')}
+      autoFocus
+      autoComplete="name"
+      value={s.name}
+      onChange={(e) => set({ name: e.target.value })}
+    />
   );
 
   return (
-    <div className="grid gap-6">
-      <OnboardingSteps steps={steps} current="about" />
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-20 gap-y-10 lg:grid-cols-[minmax(0,520px)_minmax(0,1fr)]">
-        {/* Les réponses s'écrivent à même le bureau ; la feuille, c'est ce qu'elles remplissent, à droite. gap-4 : à
-            1512 × 771, « Continuer » tient dans la fenêtre. */}
-        <form ref={formRef} noValidate onSubmit={submit} className="grid min-w-0 gap-4">
-          <h1 className="text-h1 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere] text-fg">
-            {mode === 'member' ? t('memberTitle', { organization: orgName }) : t('title')}
-          </h1>
+    <TransitionPanel
+      activeIndex={member ? 0 : step - 1}
+      custom={dir}
+      variants={panelVariants}
+      transition={{ duration: 0.5, ease: EASE }}
+      className="w-full"
+    >
+      {member
+        ? [
+            <Question
+              key="2"
+              title={t('memberTitle', { organization: organizationName ?? '' })}
+              sub={ta('memberSub')}
+            >
+              <div className="space-y-7">
+                {nameField}
+                {placement?.department && (
+                  <p className="text-[14px] text-muted">
+                    {ta('memberRole', { role: t(departmentLabelKey(placement.department)) })}
+                  </p>
+                )}
+                <fieldset>
+                  <legend className="mb-3 block text-[14px] font-medium">{t('goalsLabel')}</legend>
+                  <div className="flex flex-wrap gap-2">
+                    {GOALS.map((goal) => {
+                      const on = goals.includes(goal);
+                      return (
+                        <button
+                          key={goal}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() =>
+                            setGoals(on ? goals.filter((g) => g !== goal) : [...goals, goal])
+                          }
+                          className={cn(
+                            'relative h-11 rounded-full border px-5 text-[15px] font-medium transition-colors duration-200',
+                            on
+                              ? 'border-ink bg-ink text-paper'
+                              : 'border-line bg-card text-ink hover:border-line-strong',
+                          )}
+                        >
+                          {t(`goals.${goal}`)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              </div>
+              {formError}
+            </Question>,
+          ]
+        : [
+            <Question key="1" title={ta('companyTitle')} sub={ta('companySub')}>
+              <div className="space-y-5">
+                <Field
+                  label={t('company')}
+                  autoFocus={mode === 'newcomer'}
+                  autoComplete="organization"
+                  placeholder={ta('companyPlaceholder')}
+                  readOnly={mode !== 'newcomer'}
+                  value={s.company}
+                  error={errorOf('organizationName')}
+                  onChange={(e) => {
+                    set({ company: e.target.value });
+                    clear('organizationName');
+                  }}
+                />
+                <Field
+                  label={t('website')}
+                  hint={ta('optional')}
+                  inputMode="url"
+                  autoComplete="url"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder={ta('sitePlaceholder')}
+                  value={s.site}
+                  error={errorOf('website')}
+                  onChange={(e) => {
+                    set({ site: e.target.value });
+                    clear('website');
+                  }}
+                />
+              </div>
+              {formError}
+            </Question>,
+            <Question key="2" title={ta('roleTitle')} sub={ta('roleSub')}>
+              <div className="space-y-7">
+                {nameField}
+                <fieldset>
+                  <legend className="mb-3 block text-[14px] font-medium">{ta('roleLabel')}</legend>
+                  <div className="flex flex-wrap gap-2">
+                    {ROLES.map((r) => {
+                      const on = s.role === r.id;
+                      return (
+                        <button
+                          key={r.id}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => set({ role: r.id })}
+                          className={cn(
+                            'relative h-11 rounded-full border px-5 text-[15px] font-medium transition-colors duration-200',
+                            on
+                              ? 'border-ink text-paper'
+                              : 'border-line bg-card text-ink hover:border-line-strong',
+                          )}
+                        >
+                          {on && (
+                            <motion.span
+                              layoutId="role-pill"
+                              className="absolute inset-0 rounded-full bg-ink"
+                              transition={{ type: 'spring', stiffness: 420, damping: 34 }}
+                            />
+                          )}
+                          <span className="relative">{ta(`roles.${r.id}`)}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </fieldset>
+              </div>
+              {formError}
+            </Question>,
+          ]}
+    </TransitionPanel>
+  );
+}
 
-          <Group legend={t('language')}>
-            {(['en', 'fr'] as const).map((code) => (
-              <Pill
-                key={code}
-                lang={code}
-                aria-pressed={locale === code}
-                className={PICK}
-                onClick={() => chooseLanguage(code)}
-              >
-                {pick(locale === code, languages(code === 'en' ? 'english' : 'french'))}
-              </Pill>
-            ))}
-          </Group>
-
-          {mode === 'newcomer' && (
-            <Field label={t('company')} error={errorOf('organizationName')}>
-              <Input
-                name="organizationName"
-                autoComplete="organization"
-                value={company}
-                onChange={(event) => {
-                  setCompany(event.target.value);
-                  clearErrors('organizationName');
-                }}
-              />
-            </Field>
-          )}
-
-          {editable && (
-            <>
-              <PlacementFields
-                value={chosen}
-                onChange={(next, field) => {
-                  setChosen(next);
-                  clearErrors(field);
-                  if (field === 'department') clearErrors('job');
-                }}
-                errors={{
-                  department: errorOf('department'),
-                  job: errorOf('job'),
-                  seniority: errorOf('seniority'),
-                }}
-              />
-
-              <Group legend={t('size')} error={errorOf('size')}>
-                {COMPANY_SIZES.map((option, i) => (
-                  <Pill
-                    key={option}
-                    aria-pressed={size === option}
-                    className={PICK}
-                    data-invalid={errors.size && i === 0 ? 'true' : undefined}
-                    onClick={() => {
-                      setSize(option);
-                      clearErrors('size');
-                    }}
-                  >
-                    {pick(size === option, sizeLabel(option))}
-                  </Pill>
-                ))}
-              </Group>
-
-              <input type="hidden" name="department" value={department} />
-              <input type="hidden" name="job" value={job} />
-              <input type="hidden" name="seniority" value={seniority} />
-              <input type="hidden" name="size" value={size} />
-            </>
-          )}
-
-          {mode === 'member' && (
-            // Ce qu'un administrateur a fixé : lu ici, sans champ ; la ligne du cadenas dit pourquoi.
-            <div className="grid gap-2">
-              {placement && (placement.department || placement.job || fixedLevel) ? (
-                <dl className="grid divide-y divide-line rounded-item border border-line bg-sheet">
-                  {(
-                    [
-                      ['job', placement.job && t(jobLabelKey(placement.department, placement.job))],
-                      ['seniorityLabel', fixedLevel && t(`seniority.${fixedLevel}`)],
-                      [
-                        'department',
-                        placement.department && t(departmentLabelKey(placement.department)),
-                      ],
-                    ] as const
-                  )
-                    .filter(([, value]) => value)
-                    .map(([label, value]) => (
-                      <div key={label} className="flex items-baseline gap-4 px-4 py-2.5">
-                        <dt className="w-28 shrink-0 text-label text-muted">{t(label)}</dt>
-                        <dd className="min-w-0 text-ui text-fg">{value}</dd>
-                      </div>
-                    ))}
-                </dl>
-              ) : (
-                <p className="text-ui text-fg">{t('notSet')}</p>
-              )}
-              <p className="flex items-start gap-2 text-label text-muted">
-                <Lock aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" strokeWidth={1.8} />
-                {nb(t('locked', { organization: orgName }))}
-              </p>
-            </div>
-          )}
-
-          <Group legend={t('goalsLabel')} hint={t('goalsHint')}>
-            {GOALS.map((goal) => {
-              const on = goals.includes(goal);
-              return (
-                <Pill
-                  key={goal}
-                  aria-pressed={on}
-                  className={PICK}
-                  onClick={() =>
-                    setGoals(on ? goals.filter((other) => other !== goal) : [...goals, goal])
-                  }
-                >
-                  {pick(on, t(`goals.${goal}`))}
-                </Pill>
-              );
-            })}
-          </Group>
-          {goals.map((goal) => (
-            <input key={goal} type="hidden" name="goals" value={goal} />
-          ))}
-
-          {errors.form && <AuthNote tone="error">{errorOf('form') ?? ''}</AuthNote>}
-
-          <Button
-            type="submit"
-            variant="primary"
-            loading={pending}
-            className="mt-2 h-10 min-w-40 justify-self-start max-shell:h-11 max-shell:w-full"
+function Welcome({ onStart, tools }: { onStart: () => void; tools: ProviderId[] }) {
+  const t = useTranslations('onboarding.arrival');
+  return (
+    <div className="relative flex h-full flex-col items-center justify-center overflow-hidden max-lg:min-h-[calc(100dvh-4rem)]">
+      <DotPattern
+        width={22}
+        height={22}
+        className="text-line-strong/70 [mask-image:radial-gradient(520px_circle_at_50%_45%,white,transparent)]"
+      />
+      <div className="relative flex flex-col items-center px-4 text-center">
+        <motion.div
+          initial={{ scale: 0.6, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ duration: 0.8, ease: EASE }}
+        >
+          <Logo draw className="size-20" />
+        </motion.div>
+        <TextEffect
+          as="h1"
+          per="word"
+          preset="fade-in-blur"
+          delay={0.35}
+          className="mt-8 text-[76px] font-semibold leading-[0.95] tracking-[-0.035em] max-sm:text-[48px]"
+        >
+          {t('welcomeTitle')}
+        </TextEffect>
+        <motion.p
+          initial={{ opacity: 0, y: 8, filter: 'blur(4px)' }}
+          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+          transition={{ delay: 0.8, duration: 0.6, ease: EASE }}
+          className="mt-6 max-w-[34rem] text-[20px] leading-[1.45] text-muted"
+        >
+          {t('welcomeLead')}
+        </motion.p>
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 1.05, duration: 0.6, ease: EASE }}
+          className="mt-10 flex items-center gap-4"
+        >
+          <ShimmerButton
+            onClick={onStart}
+            background="var(--ink)"
+            shimmerColor="#ffd48f"
+            className="h-14 px-8 text-[17px] font-medium text-paper"
           >
-            {steps.length <= 1 ? t('teammates.enter') : t('continue')}
-          </Button>
-        </form>
-
-        <AboutPreview
-          organization={orgName || null}
-          userName={userName}
-          role={spaceRole}
-          department={shown.department ?? ''}
-          job={shown.job ?? ''}
-          seniority={shown.seniority}
-          readyTools={readyTools}
-        />
+            {t('start')}
+          </ShimmerButton>
+          <span className="flex items-center gap-2 text-[14px] text-faint">
+            {t('or')} <Kbd>{t('enterKey')}</Kbd>
+          </span>
+        </motion.div>
       </div>
+
+      <motion.div
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 1.4, duration: 1 }}
+        className="absolute inset-x-0 bottom-12 flex flex-col items-center gap-5 max-lg:hidden"
+      >
+        <span className="text-[13px] text-faint">{t('toolsStrip')}</span>
+        <div className="w-[min(860px,80vw)] [mask-image:linear-gradient(90deg,transparent,black_18%,black_82%,transparent)]">
+          <InfiniteSlider gap={56} speed={28}>
+            {tools.map((id) => (
+              <span
+                key={id}
+                className="flex items-center gap-2.5 text-[15px] font-medium text-muted"
+              >
+                <ToolLogo id={id} className="size-6" />
+                {PROVIDER_LABELS[id]}
+              </span>
+            ))}
+          </InfiniteSlider>
+        </div>
+      </motion.div>
     </div>
   );
 }

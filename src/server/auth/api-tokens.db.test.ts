@@ -6,6 +6,7 @@ import { db } from '@/server/db/client';
 import { apiTokens } from '@/server/db/schema/api-tokens';
 import { members, users } from '@/server/db/schema/auth';
 import { adminDb } from '@/test/db';
+import { createUserWithOrganization } from '@/test/sign-up';
 import {
   createApiToken,
   createGrant,
@@ -16,7 +17,6 @@ import {
   revokeApiToken,
   verifyApiToken,
 } from './api-tokens';
-import { createUserWithOrganization } from './sign-up';
 import { resolveTenantContext, type TenantContext } from './tenant-context';
 
 afterEach(() => vi.restoreAllMocks());
@@ -28,7 +28,6 @@ async function signUp(name: string): Promise<TenantContext> {
     password: 'motdepasse-solide',
     organizationName: `Organisation de ${name}`,
   });
-  if (!result.ok) throw new Error(`inscription refusée : ${result.error}`);
   const ctx = await resolveTenantContext(result.userId, result.tenantId);
   if (!ctx) throw new Error('contexte introuvable');
   return ctx;

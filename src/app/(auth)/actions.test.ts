@@ -4,7 +4,7 @@ import { authorizePath, EXTENSION_IDS } from '@/server/auth/computer-authorize';
 import { joinWithInvitation } from '@/server/auth/members';
 import { authAttemptAllowed } from '@/server/auth/rate-limit';
 import { getSession, getUserContext, signInWithPassword } from '@/server/auth/session';
-import { createUserWithInvitation, createUserWithOrganization } from '@/server/auth/sign-up';
+import { createUser, createUserWithInvitation } from '@/server/auth/sign-up';
 import {
   joinAction,
   joinWithSessionAction,
@@ -36,7 +36,7 @@ vi.mock('@/server/auth/auth', () => ({
 }));
 vi.mock('@/server/auth/sign-up', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/server/auth/sign-up')>()),
-  createUserWithOrganization: vi.fn(),
+  createUser: vi.fn(),
   createUserWithInvitation: vi.fn(),
 }));
 vi.mock('@/server/auth/session', () => ({
@@ -60,12 +60,11 @@ const form = (fields: Record<string, string>) => {
   return data;
 };
 
+// Trois champs : ni entreprise (nommée à l'accueil) ni confirmation du mot de passe.
 const validSignUp = {
   name: 'Paul Martin',
   email: 'paul@example.com',
   password: 'motdepasse-solide',
-  confirmation: 'motdepasse-solide',
-  organizationName: 'Dupont Rénovation',
 };
 
 beforeEach(() => {
@@ -104,7 +103,7 @@ describe('limite de débit', () => {
       expect.any(Headers),
     );
     expect(state.errors).toEqual({ form: TOO_MANY_ATTEMPTS });
-    expect(createUserWithOrganization).not.toHaveBeenCalled();
+    expect(createUser).not.toHaveBeenCalled();
     expect(signInWithPassword).not.toHaveBeenCalled();
   });
 });
@@ -113,17 +112,11 @@ describe('signUpAction', () => {
   it('renvoie une erreur par champ invalide, sans créer de compte', async () => {
     const state = await signUpAction(
       {},
-      form({ name: '', email: 'pas-un-mail', password: 'court', organizationName: 'D' }),
+      form({ name: '', email: 'pas-un-mail', password: 'court' }),
     );
 
-    expect(Object.keys(state.errors ?? {}).sort()).toEqual([
-      'confirmation',
-      'email',
-      'name',
-      'organizationName',
-      'password',
-    ]);
-    expect(createUserWithOrganization).not.toHaveBeenCalled();
+    expect(Object.keys(state.errors ?? {}).sort()).toEqual(['email', 'name', 'password']);
+    expect(createUser).not.toHaveBeenCalled();
   });
 
   it('garde ce qui a été saisi, sauf le mot de passe', async () => {
@@ -132,12 +125,11 @@ describe('signUpAction', () => {
     expect(state.values).toEqual({
       name: 'Paul Martin',
       email: 'pas-un-mail',
-      organizationName: 'Dupont Rénovation',
     });
   });
 
   it("place l'erreur d'un e-mail déjà pris sur le champ e-mail", async () => {
-    vi.mocked(createUserWithOrganization).mockResolvedValue({ ok: false, error: 'email_pris' });
+    vi.mocked(createUser).mockResolvedValue({ ok: false, error: 'email_pris' });
 
     const state = await signUpAction({}, form(validSignUp));
 
@@ -146,7 +138,7 @@ describe('signUpAction', () => {
   });
 
   it('affiche un message général quand la création échoue pour une autre raison', async () => {
-    vi.mocked(createUserWithOrganization).mockResolvedValue({ ok: false, error: 'invalide' });
+    vi.mocked(createUser).mockResolvedValue({ ok: false, error: 'invalide' });
 
     const state = await signUpAction({}, form(validSignUp));
 
@@ -155,11 +147,7 @@ describe('signUpAction', () => {
   });
 
   it('envoie un lien de vérification sans ouvrir la session (vérification d’e-mail active)', async () => {
-    vi.mocked(createUserWithOrganization).mockResolvedValue({
-      ok: true,
-      userId: 'u',
-      tenantId: 't',
-    });
+    vi.mocked(createUser).mockResolvedValue({ ok: true, userId: 'u' });
 
     const state = await signUpAction({}, form(validSignUp));
 
@@ -169,11 +157,7 @@ describe('signUpAction', () => {
 
   it('connecte le nouvel utilisateur puis va à l’accueil quand l’envoi d’e-mails n’est pas configuré', async () => {
     resend.configured = false;
-    vi.mocked(createUserWithOrganization).mockResolvedValue({
-      ok: true,
-      userId: 'u',
-      tenantId: 't',
-    });
+    vi.mocked(createUser).mockResolvedValue({ ok: true, userId: 'u' });
     vi.mocked(signInWithPassword).mockResolvedValue({ ok: true });
 
     await expect(signUpAction({}, form(validSignUp))).rejects.toThrow('NEXT_REDIRECT /');
@@ -181,22 +165,19 @@ describe('signUpAction', () => {
     expect(signInWithPassword).toHaveBeenCalledWith('paul@example.com', 'motdepasse-solide');
   });
 
-  it('refuse deux mots de passe différents, sans créer de compte', async () => {
-    const state = await signUpAction({}, form({ ...validSignUp, confirmation: 'autre-chose' }));
+  it('crée le compte seul, sans entreprise ni confirmation', async () => {
+    vi.mocked(createUser).mockResolvedValue({ ok: true, userId: 'u' });
 
-    expect(state.errors).toEqual({ confirmation: 'Les mots de passe ne correspondent pas.' });
-    expect(createUserWithOrganization).not.toHaveBeenCalled();
+    await signUpAction({}, form(validSignUp));
+
+    expect(createUser).toHaveBeenCalledWith(validSignUp);
   });
 });
 
 describe('signUpAction, connexion qui échoue après la création (sans envoi d’e-mails)', () => {
   it("invite à se connecter à la main au lieu d'aller à l'accueil", async () => {
     resend.configured = false;
-    vi.mocked(createUserWithOrganization).mockResolvedValue({
-      ok: true,
-      userId: 'u',
-      tenantId: 't',
-    });
+    vi.mocked(createUser).mockResolvedValue({ ok: true, userId: 'u' });
     vi.mocked(signInWithPassword).mockResolvedValue({ ok: false });
 
     const state = await signUpAction({}, form(validSignUp));

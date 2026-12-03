@@ -1,30 +1,24 @@
 import { and, eq } from 'drizzle-orm';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { members, organizations, users } from '@/server/db/schema/auth';
-import { dropPoints, pointIsStale, queuedRefreshes, seedPoint } from '@/test/briefing-points';
+import { sources } from '@/server/db/schema/memory';
 import { adminDb } from '@/test/db';
 import { createTestTenant, createTestUser } from '@/test/fixtures';
 import {
   completeMemberStep,
   completeOwnerStep,
   isSoleMember,
-  type OwnerStep,
+  organizationWebsite,
   readOnboardingMember,
   spaceRole,
+  websitePages,
 } from './onboarding';
 import type { TenantContext } from './tenant-context';
 
-const step: OwnerStep = {
-  department: 'engineering',
-  job: 'backend',
-  seniority: 5,
-  size: '11-50',
-  goals: ['find', 'briefing'],
-};
+const step = { website: 'https://exemple.fr' };
 
 // Chaque test a son espace : Ana en est propriétaire, Bob membre. Les updates visent leurs propres lignes
 // (la base de test est partagée entre les workers).
-const tenantIds: string[] = [];
 let tenantId: string;
 let ana: TenantContext;
 let bob: TenantContext;
@@ -35,19 +29,14 @@ const setRole = (ctx: TenantContext, role: string) =>
     .set({ role })
     .where(and(eq(members.userId, ctx.userId), eq(members.organizationId, ctx.tenantId)));
 
-const sizeOf = async () =>
-  (await adminDb.select().from(organizations).where(eq(organizations.id, tenantId)))[0]?.size;
+const websiteOf = () => organizationWebsite(ana);
 
 beforeEach(async () => {
   const tenant = await createTestTenant(['Ana', 'Bob']);
   tenantId = tenant.tenantId;
-  tenantIds.push(tenantId);
   [ana, bob] = tenant.members as [TenantContext, TenantContext];
   await setRole(ana, 'owner');
 });
-
-// Les points marqués périmés touchent le vrai pg-boss de la base de test : on retire leurs travaux à la fin.
-afterAll(() => dropPoints(tenantIds));
 
 describe('readOnboardingMember', () => {
   it("un membre neuf n'a ni poste ni étape validée", async () => {
@@ -69,93 +58,48 @@ describe('readOnboardingMember', () => {
 });
 
 describe('completeOwnerStep', () => {
-  it('le propriétaire enregistre son poste, son niveau, ses attentes et la taille', async () => {
+  it("le propriétaire valide l'étape et donne le site, sans poste ni taille", async () => {
     expect(await completeOwnerStep(ana, step)).toBe(true);
     expect(await readOnboardingMember(ana)).toEqual(
-      expect.objectContaining({
-        department: 'engineering',
-        job: 'backend',
-        seniority: 5,
-        goals: ['find', 'briefing'],
-        onboardedAt: expect.any(Date),
-      }),
-    );
-    expect(await sizeOf()).toBe('11-50');
-  });
-
-  it("ne réécrit rien une fois l'étape validée", async () => {
-    await completeOwnerStep(ana, step);
-    expect(await completeOwnerStep(ana, { ...step, job: 'cto', size: '201+' })).toBe(false);
-    expect(await readOnboardingMember(ana)).toEqual(expect.objectContaining({ job: 'backend' }));
-    expect(await sizeOf()).toBe('11-50');
-  });
-
-  it("garde la taille déjà posée quand un autre propriétaire passe l'étape, mais écrit son poste", async () => {
-    await adminDb.update(organizations).set({ size: '201+' }).where(eq(organizations.id, tenantId));
-    await setRole(bob, 'owner');
-
-    expect(await completeOwnerStep(bob, step)).toBe(true);
-    expect(await sizeOf()).toBe('201+');
-    expect(await readOnboardingMember(bob)).toEqual(
-      expect.objectContaining({
-        department: 'engineering',
-        job: 'backend',
-        onboardedAt: expect.any(Date),
-      }),
-    );
-  });
-
-  it("refuse l'étape du propriétaire à un membre", async () => {
-    expect(await completeOwnerStep(bob, step)).toBe(false);
-    expect(await readOnboardingMember(bob)).toEqual(
       expect.objectContaining({
         department: null,
         job: null,
         seniority: null,
         goals: [],
-        onboardedAt: null,
+        onboardedAt: expect.any(Date),
       }),
     );
-    expect(await sizeOf()).toBeNull();
+    expect(await websiteOf()).toBe('https://exemple.fr');
+    const [org] = await adminDb.select().from(organizations).where(eq(organizations.id, tenantId));
+    expect(org?.size).toBeNull();
+  });
+
+  it('valide aussi sans site', async () => {
+    expect(await completeOwnerStep(ana, { website: null })).toBe(true);
+    expect(await websiteOf()).toBeNull();
+  });
+
+  it("ne réécrit rien une fois l'étape validée", async () => {
+    await completeOwnerStep(ana, step);
+    expect(await completeOwnerStep(ana, { website: 'https://autre.fr' })).toBe(false);
+    expect(await websiteOf()).toBe('https://exemple.fr');
+  });
+
+  it("refuse l'étape du propriétaire à un membre", async () => {
+    expect(await completeOwnerStep(bob, step)).toBe(false);
+    expect(await readOnboardingMember(bob)).toEqual(expect.objectContaining({ onboardedAt: null }));
+    expect(await websiteOf()).toBeNull();
   });
 
   it('accepte un propriétaire qui a plusieurs rôles (« owner,admin »)', async () => {
     await setRole(ana, 'owner,admin');
     expect(await completeOwnerStep(ana, step)).toBe(true);
-    expect(await sizeOf()).toBe('11-50');
   });
 
   it("refuse l'étape à un administrateur qui n'est pas propriétaire", async () => {
     await setRole(bob, 'admin');
     expect(await completeOwnerStep(bob, step)).toBe(false);
-    expect(await sizeOf()).toBeNull();
-  });
-});
-
-describe('le point du matin après l’étape 1', () => {
-  it('le propriétaire qui valide son poste voit ses points périmés et remis en file, pas ceux des autres', async () => {
-    const mine = await seedPoint(ana);
-    const theirs = await seedPoint(bob);
-
-    expect(await completeOwnerStep(ana, step)).toBe(true);
-
-    expect(await pointIsStale(ana, mine)).toBe(true);
-    expect(await pointIsStale(bob, theirs)).toBe(false);
-    const [queued] = await queuedRefreshes(ana, mine);
-    expect((queued?.startAfter.getTime() ?? 0) - Date.now()).toBeGreaterThan(20 * 60_000);
-    expect(await queuedRefreshes(bob, theirs)).toEqual([]);
-  });
-
-  it('un refus, ou les seules attentes d’un membre, ne touchent à aucun point', async () => {
-    const hers = await seedPoint(ana);
-    const his = await seedPoint(bob);
-
-    expect(await completeOwnerStep(bob, step)).toBe(false);
-    expect(await completeMemberStep(bob, ['find'])).toBe(true);
-
-    expect(await pointIsStale(ana, hers)).toBe(false);
-    expect(await pointIsStale(bob, his)).toBe(false);
-    expect(await queuedRefreshes(bob, his)).toEqual([]);
+    expect(await websiteOf()).toBeNull();
   });
 });
 
@@ -202,5 +146,32 @@ describe('isSoleMember', () => {
 
     await adminDb.update(users).set({ deletedAt: new Date() }).where(eq(users.id, second.userId));
     expect(await isSoleMember(solo)).toBe(true);
+  });
+});
+
+describe('websitePages', () => {
+  // Ce que range website/worker.ts : une source par page, dans un dossier au nom du site, à celui qui l'a donné.
+  const page = (ctx: TenantContext, title: string, second: number, site = 'exemple.fr') =>
+    adminDb.insert(sources).values({
+      tenantId: ctx.tenantId,
+      kind: 'document',
+      externalId: crypto.randomUUID(),
+      ownerUserId: ctx.userId,
+      title,
+      acl: [ctx.tenantId],
+      metadata: { nature: 'fichier', folder: { id: crypto.randomUUID(), name: site } },
+      createdAt: new Date(Date.UTC(2026, 11, 2, 9, 0, second)),
+    });
+
+  it("les pages du site, dans l'ordre de lecture, l'accueil en « / » ; ni un autre site ni le dossier d'un autre", async () => {
+    expect(await websitePages(ana)).toEqual([]);
+
+    await completeOwnerStep(ana, step);
+    await page(ana, 'exemple.fr/a-propos.txt', 2);
+    await page(ana, 'exemple.fr/index.txt', 1);
+    await page(ana, 'ailleurs.fr/index.txt', 3, 'ailleurs.fr');
+    await page(bob, 'exemple.fr/tarifs.txt', 4);
+
+    expect(await websitePages(ana)).toEqual(['/', '/a-propos']);
   });
 });

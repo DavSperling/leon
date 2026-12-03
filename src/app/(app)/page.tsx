@@ -12,17 +12,18 @@ import {
   toResultViews,
   unknownPeopleMessage,
 } from '@/components/search/view-model';
-import { Section } from '@/components/verre';
-import { AboutSuggestionCard } from '@/components/verre/discussions/about-suggestion-card';
-import { AskTiles } from '@/components/verre/discussions/ask-tiles';
-import { BriefingSheet, Greeting, HomeAsk } from '@/components/verre/recherche/home';
+import { AboutWidget } from '@/components/verre/recherche/about-widget';
+import { AskChips, Greeting, HomeAsk, PointWidget } from '@/components/verre/recherche/home';
+import { AgentsWidget, DocsWidget, ToolsWidget } from '@/components/verre/recherche/more-widgets';
 import { ReplyDrafts } from '@/components/verre/recherche/reply-drafts';
 import { SearchBar } from '@/components/verre/recherche/search-bar';
 import { SearchResults } from '@/components/verre/recherche/search-results';
 import { WeekCalendar } from '@/components/verre/recherche/week-calendar';
+import { HomeGrid } from '@/components/verre/recherche/widgets';
 import { parisTime } from '@/lib/agenda';
-import { dayPart } from '@/lib/day-part';
-import { formatDateTime } from '@/lib/verre/format';
+import { dayLabel, dayPart } from '@/lib/day-part';
+import { linesOf } from '@/lib/fiche-view';
+import { toolStates } from '@/lib/home-tools';
 import { agendaIsStale, readWeek } from '@/server/agenda/agenda';
 import { readOnboardingMember } from '@/server/auth/onboarding';
 import { requireUserContext } from '@/server/auth/session';
@@ -32,11 +33,14 @@ import { ABOUT_MAX_CHARS } from '@/server/briefing/about';
 import { readAboutSuggestion } from '@/server/briefing/about-suggestion';
 import { refreshShownBriefing } from '@/server/briefing/briefings';
 import { enqueueAgendaRefresh } from '@/server/briefing/queue';
+import { listConnections } from '@/server/connectors/connections';
 import { type HomeBriefing, homeBriefings } from '@/server/discussion/citation-sources';
+import { listDocuments } from '@/server/documents/documents';
 import { env } from '@/server/env';
 import { getLlm } from '@/server/llm/get-llm';
 import { logError } from '@/server/log';
 import { REPONSE_MAX_CHARS } from '@/server/portrait/brouillon-prompt';
+import { readFiche } from '@/server/portrait/fiche';
 import { readHomeBrouillons, readHomeSansReponse } from '@/server/portrait/screen';
 import { parseQuery } from '@/server/search/parse-query';
 
@@ -112,15 +116,26 @@ const optional = <T,>(what: string, read: Promise<T>) =>
   });
 
 /**
- * L'Accueil : le bonjour, la ligne des agents « Brouillons de réponse » et « Relances » quand ils ont
- * quelque chose pour elle, le champ où l'on demande et ses questions à essayer, puis le point du matin (s'il y en a un) et, à côté, le
- * calendrier de la semaine et la proposition « About you ».
+ * L'Accueil (la maquette du 02/12) : le bonjour et sa date, « Personnaliser », le champ où l'on demande et ses questions
+ * à essayer, puis la grille des widgets : ses mails (les agents « Brouillons de réponse » et « Relances »), sa semaine,
+ * le point du matin (un dossier par carte) et la proposition « À propos de vous » quand Leon en a une ; et, à ajouter,
+ * ses documents récents, ce que ses agents ont préparé et ses outils.
  */
 async function Home({ ctx }: { ctx: TenantContext }) {
-  const t = await getTranslations('welcome');
   const locale = await getLocale();
   const modelAvailable = getLlm(env) !== null;
-  const [profile, member, suggestion, points, week, brouillons, sansReponse] = await Promise.all([
+  const [
+    profile,
+    member,
+    suggestion,
+    points,
+    week,
+    brouillons,
+    sansReponse,
+    documents,
+    connections,
+    fiche,
+  ] = await Promise.all([
     optional('accueil.profil', getViewerProfile(ctx)),
     readOnboardingMember(ctx),
     optional('apropos.lecture', readAboutSuggestion(ctx)),
@@ -129,8 +144,17 @@ async function Home({ ctx }: { ctx: TenantContext }) {
     optional('accueil.brouillons', readHomeBrouillons(ctx)),
     // ses mails jugés sans réponse à donner, à part : leur lecture en panne n'emporte pas la pile
     optional('accueil.sans-reponse', readHomeSansReponse(ctx)),
+    // les widgets à ajouter : ce que lisent déjà Documents et Connexions, et sa fiche (ce que Leon sait d'elle)
+    // shortcut: tous ses documents sont lus pour en montrer quatre ; une borne dans listDocuments s'il y en a des milliers
+    optional('accueil.documents', listDocuments(ctx)),
+    optional('accueil.outils', listConnections(ctx)),
+    optional('accueil.fiche', readFiche(ctx)),
   ]);
   const { demandes, prets } = brouillons ?? { demandes: [], prets: [] };
+  // « Ce que Leon sait déjà » : ses préférences d'écriture acceptées, celles dont ses brouillons tiennent compte
+  const known = linesOf(fiche ?? [], 'preference')
+    .filter((line) => line.valeur.etat === 'acceptee')
+    .map((line) => line.valeur.texte);
   const [questions] = await Promise.all([
     modelAvailable ? askSuggestions(member) : [],
     // un point montré a vieilli : il sera à jour à la prochaine visite (le plafond du jour borne la dépense)
@@ -148,85 +172,70 @@ async function Home({ ctx }: { ctx: TenantContext }) {
   const name = profile?.userName?.trim().split(/\s+/)[0] || null;
   const now = new Date();
   // toutes ses lignes retirées (ou « Supprimer ») : le point n'est pas montré, mais son recalcul suit son projet
-  const shown = (points ?? []).filter((point) => point.sections.length > 0);
-  const first = shown[0] ?? null;
-  const viewOf = (point: HomeBriefing) =>
-    point.sources.map(({ sourceId: _id, ...source }) => source);
-  const aside = Boolean(week) || Boolean(suggestion);
+  const shown = (points ?? [])
+    .filter((point) => point.sections.length > 0)
+    .map((point) => ({
+      project: point.project,
+      label: pointLabel(point),
+      preparedAt: point.preparedAt,
+      sections: point.sections,
+      sources: point.sources.map(({ sourceId: _id, ...source }) => source),
+    }));
 
   return (
-    <div className="@container w-full shell:pt-5">
-      {/* La pile de l'agent : le bonjour et le champ au-dessus ; à droite, la semaine, le point du matin et « About
-          you », ou le texte d'un mail quand elle clique « Voir le mail ». Toujours montée : quand le dernier mail s'en
-          va, son panneau reste ouvert pour le dire. */}
-      <ReplyDrafts
-        name={name}
-        demandes={demandes}
-        prets={prets}
-        sansReponse={sansReponse ?? []}
-        max={REPONSE_MAX_CHARS}
-        lead={
-          <>
-            <Greeting name={name} serverPart={dayPart(now.getHours())} />
-            <HomeAsk canAsk={modelAvailable} />
-            {questions.length > 0 && (
-              <div className="mt-3">
-                <AskTiles questions={questions} />
-              </div>
-            )}
-          </>
-        }
-        side={
-          (first || aside) && (
-            <>
-              {week && (
-                <WeekCalendar days={week.days} rendezVous={week.rendezVous} now={parisTime(now)} />
-              )}
-              {first && (
-                <Section id="point" title={t('briefing.title')} className="mt-0">
-                  {/* minmax(0,1fr) : le nom long d'un dossier se coupe, il n'élargit pas les feuilles hors de la colonne */}
-                  <div className="grid grid-cols-[minmax(0,1fr)] gap-6">
-                    {shown.map((point) => (
-                      <BriefingSheet
-                        // un autre point (refait, autre projet) : les lignes retirées sur la page repartent de zéro
-                        key={`${point.project}\u0000${point.preparedAt.toISOString()}`}
-                        project={point.project}
-                        heading={
-                          <>
-                            {/* un seul point : pas besoin de dire de quel dossier il parle */}
-                            {shown.length > 1 && (
-                              // un nom long est coupé : l'infobulle le dit en entier
-                              <span
-                                title={pointLabel(point) ?? undefined}
-                                className="truncate font-semibold text-fg"
-                              >
-                                {pointLabel(point) ?? t('briefing.folder')}
-                              </span>
-                            )}
-                            <time dateTime={point.preparedAt.toISOString()} className="shrink-0">
-                              {formatDateTime(point.preparedAt, locale)}
-                            </time>
-                          </>
-                        }
-                        sections={point.sections}
-                        sources={viewOf(point)}
-                        canRedo={modelAvailable}
-                      />
-                    ))}
-                  </div>
-                </Section>
-              )}
-              {suggestion && (
-                <AboutSuggestionCard
-                  text={suggestion.text}
-                  kinds={suggestion.kinds}
-                  max={ABOUT_MAX_CHARS}
-                />
-              )}
-            </>
-          )
-        }
-      />
-    </div>
+    <HomeGrid
+      title={
+        <Greeting
+          name={name}
+          serverPart={dayPart(now.getHours())}
+          today={dayLabel(now, locale, 'Europe/Paris')}
+        />
+      }
+      head={
+        <>
+          <HomeAsk canAsk={modelAvailable} />
+          <AskChips questions={questions} />
+        </>
+      }
+      widgets={{
+        mails: (
+          <ReplyDrafts
+            demandes={demandes}
+            prets={prets}
+            sansReponse={sansReponse ?? []}
+            max={REPONSE_MAX_CHARS}
+            known={known}
+          />
+        ),
+        agenda: (
+          <WeekCalendar
+            days={week?.days ?? []}
+            rendezVous={week?.rendezVous ?? []}
+            now={parisTime(now)}
+          />
+        ),
+        point: <PointWidget points={shown} canRedo={modelAvailable} />,
+        apropos: suggestion && (
+          <AboutWidget text={suggestion.text} kinds={suggestion.kinds} max={ABOUT_MAX_CHARS} />
+        ),
+        docs: (
+          <DocsWidget
+            docs={(documents ?? []).slice(0, 4).map(({ id, title }) => ({ id, title }))}
+          />
+        ),
+        // ce que ses agents ont préparé : les brouillons et relances prêts du widget « Vos mails »
+        agents: (
+          <AgentsWidget
+            done={prets.slice(0, 3).map((pret) => ({
+              id: pret.id,
+              from: pret.from,
+              relance: pret.relance,
+              kind: pret.source.kind,
+            }))}
+          />
+        ),
+        outils: <ToolsWidget tools={toolStates(connections ?? [])} />,
+      }}
+    />
   );
 }

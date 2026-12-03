@@ -104,21 +104,21 @@ describe('BriefingSheet', () => {
     for (const cross of crosses) expect(cross).toContain('z-[2]');
   });
 
-  it('a son bouton « Delete » pour le point entier, et le titre que lui donne l’Accueil', () => {
-    expect(sheet.match(/<button[^>]*>.*?Delete<\/button>/g)).toHaveLength(1);
-    const titled = html(
+  it('a son bouton « Delete this briefing » pour le point entier, quand l’Accueil sait le supprimer', () => {
+    expect(sheet).not.toContain('Delete this briefing');
+    const deletable = html(
       h(BriefingSheet, {
         project: 'github.com/acme/leon',
-        heading: h('span', null, 'leon'),
         sections: SECTIONS,
         sources: SOURCES,
+        onDelete: () => {},
       }),
     );
-    expect(titled).toContain('<span>leon</span>');
+    expect(deletable.match(/<button[^>]*>(?:<[^>]+>)*Delete this briefing</g)).toHaveLength(1);
   });
 
   it('propose « Redo » seulement quand un modèle est branché', () => {
-    expect(sheet).not.toContain('Redo');
+    expect(sheet).not.toContain('Redo this briefing');
     const redo = html(
       h(BriefingSheet, {
         project: 'github.com/acme/leon',
@@ -127,7 +127,7 @@ describe('BriefingSheet', () => {
         canRedo: true,
       }),
     );
-    expect(redo.match(/<button[^>]*>.*?Redo<\/button>/g)).toHaveLength(1);
+    expect(redo.match(/<button[^>]*>(?:<[^>]+>)*Redo this briefing</g)).toHaveLength(1);
   });
 });
 
@@ -141,6 +141,15 @@ describe('Greeting', () => {
       '>Good evening.</h1>',
     );
   });
+
+  it('sur l’Accueil, la date du jour au-dessus, et le titre que la page nomme', () => {
+    const home = html(
+      h(Greeting, { name: 'Julie', serverPart: 'morning', today: 'Wednesday, December 2' }),
+    );
+    expect(home).toContain('Wednesday, December 2');
+    expect(home).toMatch(/<h1 id="[^"]+"/);
+    expect(home.replace(/<[^>]+>/g, '')).toContain('Good morning, Julie.');
+  });
 });
 
 describe('HomeAsk', () => {
@@ -150,13 +159,13 @@ describe('HomeAsk', () => {
     // le champ se mesure dans le navigateur : rendu ici, il a son indicatif court, et son nom en entier
     expect(ask).toContain('placeholder="Ask or search…"');
     expect(ask).toContain('>Ask or search everything Leon has saved</label>');
-    expect(ask).toMatch(/<button type="submit"[^>]*>Ask</);
+    expect(ask).toMatch(/<button type="submit"[^>]*aria-label="Ask"/);
     // ⌘K met le curseur dans ce champ (app-shell.tsx)
     expect(ask).toContain('data-ask=""');
 
     const search = html(h(HomeAsk, { canAsk: false }));
     expect(search).toMatch(/<form [^>]*action="\/"/);
     expect(search).toContain('name="q"');
-    expect(search).toMatch(/<button type="submit"[^>]*>Search</);
+    expect(search).toMatch(/<button type="submit"[^>]*aria-label="Search"/);
   });
 });

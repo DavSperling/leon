@@ -53,6 +53,13 @@ export function weekDays(now: Date): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 }
 
+// Les cinq jours que montre « Cette semaine » (la maquette) : du lundi au vendredi de `days` (weekDays). Un samedi ou un
+// dimanche, les cinq jours qui finissent aujourd'hui : le jour reste en vue.
+export function shownDays(days: string[], today: string): string[] {
+  const end = Math.max(5, days.indexOf(today) + 1);
+  return days.slice(end - 5, end);
+}
+
 // Du plus tôt au plus tard ; un jour entier passe avant les heures de son jour.
 export const byStart = (a: { debut: string }, b: { debut: string }): number =>
   a.debut < b.debut ? -1 : a.debut > b.debut ? 1 : 0;

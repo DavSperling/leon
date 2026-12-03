@@ -12,7 +12,6 @@
     "password": "Password",
     "name": "Name",
     "confirmPassword": "Confirm password",
-    "companyName": "Company name",
     "passwordHint": "At least 8 characters.",
     "inviteEmailHint": "An address that doesn’t have a Leon account yet.",
     "showPassword": "Show password",
@@ -47,7 +46,6 @@
     "passwordRequired": "Enter your password.",
     "nameRequired": "Enter your name.",
     "passwordLength": "Your password must be 8 to 128 characters long.",
-    "companyInvalid": "Enter your company name (2 to 100 characters).",
     "emailTaken": "This email address is already in use.",
     "signUpFailed": "Couldn’t create your account. Try again.",
     "signedUpNotIn": "Your account was created, but signing in failed. Please sign in.",
@@ -179,7 +177,43 @@
     "deleteFailed": "Couldn’t delete it. Try again.",
     "search": "Search documents",
     "noMatch": "No document matches “{q}”",
-    "saved": "Saved"
+    "saved": "Saved",
+    "savedDot": "Saved.",
+    "folderOf": "Folder {name}",
+    "document": "Document",
+    "formerOwner": "{name} (former member)",
+    "noFolder": "None",
+    "deleteAsk": "Delete “{title}”? This is permanent: Leon will no longer use it to answer.",
+    "deleteFolderAsk": "Delete “{name}” and everything in it? This is permanent: Leon will no longer use it to answer.",
+    "addTitle": "Add documents",
+    "addedTitle": "It’s in Leon",
+    "modeFiles": "Files",
+    "modeFolder": "A folder",
+    "dropFiles": "Drop files here",
+    "dropFolder": "Drop a folder here",
+    "pickedFiles": "Chosen files",
+    "change": "Change",
+    "send": "Send",
+    "partialNote": "Too long to read in full: only part of it is kept",
+    "skipNote": {
+      "ignored": "{name} left out: may contain secrets",
+      "empty": "{name} left out: it is empty",
+      "unreadable": "{name} left out: unreadable format or over 10 MB"
+    },
+    "sectionAdded": "Added",
+    "sectionPartial": "Partly",
+    "sectionSkipped": "Ignored",
+    "sectionFailed": "Not added",
+    "close": "Close",
+    "fresh": "Brand new",
+    "fold": "Collapse {name}",
+    "unfold": "Expand {name}",
+    "noMatchDot": "No document matches “{q}”.",
+    "clear": "Clear",
+    "addedOne": "Document added.",
+    "addedMany": "{count, plural, one {# document added.} other {# documents added.}}",
+    "emptyLibrary": "No documents yet",
+    "emptyLead": "Add your contracts, quotes and plans: Leon reads them and uses them to answer your team."
   },
   "team": {
     "title": "Team",
@@ -265,12 +299,63 @@
       "intro": "{inviter} invites you to join {organization} on Leon, your team’s shared memory.",
       "action": "Join {organization}",
       "note": "The link works once and expires on {date}. If you weren’t expecting this email, you can ignore it."
-    }
+    },
+    "invitedPending": "Invited · pending",
+    "jobYou": "{job} · you",
+    "movedUnder": "{who} now reports to {boss}.",
+    "movedNobody": "{who} no longer reports to anyone.",
+    "servicesTitle": "Departments",
+    "clear": "Clear",
+    "noHit": "Nobody matches “{q}”.",
+    "nobodyLinked": "Reporting to nobody",
+    "dragHint": "Drag a person under their manager.",
+    "dragHelp": "To move this person, press Space, then use the arrow keys. Space or Enter places them under the person you reach, Escape cancels.",
+    "dragStart": "{name} picked up.",
+    "dragOver": "Under {boss}?",
+    "dragOverNobody": "Reporting to nobody?",
+    "dragEnd": "{name} dropped.",
+    "dragCancel": "Moving {name} cancelled.",
+    "addUnderShort": "Add under {name}",
+    "savedDot": "Saved.",
+    "ownManager": "{name} cannot be their own manager.",
+    "oneOwner": "There is only one owner: {name}.",
+    "service": "Department",
+    "noService": "None",
+    "removeAsk": "Remove {name} from the workspace? They will no longer be able to sign in. What they already brought into Leon stays.",
+    "removeShort": "Remove",
+    "loadingActivity": "Loading…",
+    "newLinkFor": "New link for {name}.",
+    "invitationCancelled": "Invitation for {name} cancelled.",
+    "invitation": "Invitation",
+    "linkValid": "Valid for 7 days, once. The old link no longer works.",
+    "expiresOn": "The link expires on {date}.",
+    "cancelInvitationAsk": "Cancel the invitation for {name}? Their link will stop working.",
+    "underTeamOf": "In the team of",
+    "inviteLead": "A personal link to create an account in the workspace. Valid for 7 days, once.",
+    "validFor": "7 days, once",
+    "directoryLead": "Leon reads who manages whom in your directory, then shows you the changes before making them.",
+    "directoryReading": "Reading the {name} directory…",
+    "directoryUpToDate": "The org chart already matches {name}.",
+    "close": "Close",
+    "changes": "Changes",
+    "changeUnder": "under {name}",
+    "changeNone": "reporting to nobody",
+    "directoryKeptAlways": "Links you made by hand are kept.",
+    "groupKind": "Group",
+    "groupCreated": "Group {name} created.",
+    "groupPlaceholder": "E.g. Leadership team",
+    "removeFromGroup": "Remove {name}",
+    "nobodyYet": "Nobody yet",
+    "addToGroup": "Add",
+    "deleteGroup": "Delete the group",
+    "deleteGroupAsk": "Delete “{name}”? People stay in the workspace.",
+    "createGroup": "Create the group"
   },
   "shell": {
     "skipToContent": "Skip to content",
+    "askLeonButton": "Ask Leon",
     "askOrSearch": "Ask or search…",
-    "searchPlaceholder": "Ask Leon, or find a tool, a person, a document",
+    "searchPlaceholder": "Ask, search or go somewhere",
     "openMenu": "Open menu",
     "menu": "Menu",
     "primaryNavigation": "Primary navigation",
@@ -291,6 +376,8 @@
     "askLeon": "Ask Leon: {query}",
     "askingLeon": "Asking Leon…",
     "searchQuery": "Search: {query}",
+    "leonGroup": "Leon",
+    "escapeKey": "Esc",
     "paletteTitle": "Ask Leon or search",
     "suggestions": "Suggestions",
     "needsAttention": "Needs attention",
@@ -313,6 +400,7 @@
     "recent": "Recent",
     "discussionMenu": "Options for “{title}”",
     "delete": "Delete",
+    "deleteDiscussionNamed": "Delete “{title}”",
     "deleteDiscussionTitle": "Delete “{title}”?",
     "deleteDiscussionText": "The discussion and all its messages are deleted for good.",
     "deleteDiscussionFailed": "Couldn’t delete this discussion. Please try again.",
@@ -349,27 +437,10 @@
     "tooLong": "{max} characters at most.",
     "basedOn": "Based on",
     "basedOnNote": "Only from your own sources: nothing you couldn’t open yourself.",
-    "whereNext": "You can change it anytime in <link>Settings › Profile</link>."
+    "whereNext": "You can change it anytime in <link>Settings › Profile</link>.",
+    "edit": "Edit in my profile"
   },
   "draftQuestions": {
-    "line": {
-      "questions": "{name}, I have a few questions for you.",
-      "ready": "{name}, {count, plural, one {your draft is ready} other {your # drafts are ready}}.",
-      "writing": "{name}, {count, plural, one {I’m writing your draft} other {I’m writing your # drafts}}."
-    },
-    "lineAnon": {
-      "questions": "I have a few questions for you.",
-      "ready": "{count, plural, one {Your draft is ready} other {Your # drafts are ready}}.",
-      "writing": "{count, plural, one {I’m writing your draft} other {I’m writing your # drafts}}."
-    },
-    "count": {
-      "toComplete": "{count, plural, one {# email to complete} other {# emails to complete}}",
-      "toConfirm": "{count, plural, one {# preference to confirm} other {# preferences to confirm}}",
-      "toFollowUp": "{count, plural, one {# follow-up to decide} other {# follow-ups to decide}}",
-      "ready": "{count, plural, one {# draft ready} other {# drafts ready}}",
-      "writing": "{count, plural, one {# draft in progress} other {# drafts in progress}}"
-    },
-    "titleBoth": "Drafts and follow-ups",
     "mail": "Email {n} of {total}",
     "previousMail": "Previous email",
     "nextMail": "Next email",
@@ -381,8 +452,6 @@
     "noticed": "I noticed you edited my reply to {name}.",
     "noticedAnon": "I noticed you edited one of my replies.",
     "keepInMind": "Should I keep this in mind for your next drafts?",
-    "instructions": "Your instructions",
-    "relanceInstructionsHelp": "What you want to add, in a few words. You can leave it empty.",
     "relancePrepare": "Prepare the follow-up",
     "yes": "Yes",
     "no": "No",
@@ -399,9 +468,6 @@
     "gone": "This request is no longer open.",
     "received": "Received on {date}",
     "sent": "Sent on {date}",
-    "ready": "Draft ready",
-    "relanceReady": "Follow-up ready",
-    "deposited": "Saved to your Gmail drafts.",
     "confirmDiscard": "Dismiss this draft?",
     "confirmDiscardText": "It will also be deleted from your Gmail drafts.",
     "keep": "Keep",
@@ -410,7 +476,7 @@
     "draftGone": "This draft no longer exists.",
     "list": "What is waiting for you",
     "kind": {
-      "questions": "To complete",
+      "questions": "A question for you",
       "relance": "Follow-up to decide",
       "preference": "Preference to confirm",
       "pret": "Draft ready",
@@ -438,23 +504,34 @@
       "moved": "Nothing was sent: someone has written in this thread since. Check it in Gmail, where this draft is waiting."
     },
     "pile": {
-      "title": "For you",
       "all": "Go through them all",
-      "empty": "Nothing is waiting for you right now.",
-      "emptyText": "When an email needs a reply, Leon will ask its questions here, then show you its draft."
+      "empty": "Nothing is waiting for you right now."
     },
     "quiet": {
-      "line": "{count, plural, one {# email needs no reply from you.} other {# emails need no reply from you.}}",
+      "line": "{count, plural, one {One email needs no reply from you} other {# emails need no reply from you}}",
       "see": "{count, plural, one {See it} other {See them}}",
-      "list": "Emails that need no reply from you",
       "prepare": "Prepare a reply",
       "remove": "Remove from Home",
-      "instructionsHelp": "What you want to reply, in a few words. You can leave it empty.",
-      "gone": "This email is no longer in this list."
+      "gone": "This email is no longer in this list.",
+      "says": "This email doesn’t need a reply from you.",
+      "instructions": "Notes for a reply (optional)"
     },
     "read": "Show the email",
     "readHide": "Hide the email",
-    "openIn": "Open in {tool}"
+    "openIn": "Open in {tool}",
+    "title": "Your emails",
+    "allBoxes": "All inboxes",
+    "boxEmpty": "Nothing is waiting for you in this inbox.",
+    "ok": "OK",
+    "relanceInstructions": "Notes for Leon (optional)",
+    "relanceNo": "No thanks",
+    "preferenceYes": "Yes, keep it in mind",
+    "draftLabel": "Your draft",
+    "relanceLabel": "Your follow-up",
+    "editable": "editable",
+    "editLabel": "Your draft, editable",
+    "editedHere": "Changed here only: copy it, or edit it in {tool} before sending.",
+    "known": "What Leon already knows"
   },
   "search": {
     "memoryLabel": "Search the team’s memory",
@@ -488,14 +565,16 @@
       "undo": "Undo",
       "dismissFailed": "Couldn’t remove the line. Try again.",
       "undoFailed": "Couldn’t put the line back.",
-      "redo": "Redo",
+      "redo": "Redo this briefing",
       "redoNothing": "Nothing new on this folder.",
       "redoCapped": "Already 4 briefings refreshed today. Try again tomorrow.",
       "redoFailed": "Couldn’t redo the briefing.",
-      "delete": "Delete",
+      "delete": "Delete this briefing",
       "folder": "Folder",
       "deleted": "Briefing deleted.",
-      "deleteFailed": "Couldn’t delete the briefing. Try again."
+      "deleteFailed": "Couldn’t delete the briefing. Try again.",
+      "redoing": "Leon is rereading…",
+      "empty": "All settled for this morning."
     },
     "ask": "Ask or search everything Leon has saved",
     "askRecent": "What changed this week that concerns me?",
@@ -514,7 +593,85 @@
       "emptyWeek": "No meetings found this week",
       "restOfWeek": "Nothing planned until Sunday",
       "with": "With {names}",
-      "newTab": "(opens in a new tab)"
+      "newTab": "(opens in a new tab)",
+      "todayShort": "Today"
+    },
+    "widgets": {
+      "customize": "Customize",
+      "done": "Done",
+      "reset": "Default",
+      "add": "Add a widget",
+      "addOne": "Add",
+      "allAdded": "All widgets are already on your Home.",
+      "size": "Size of “{title}”",
+      "spans": {
+        "1": "Small",
+        "2": "Medium",
+        "3": "Large"
+      },
+      "letters": {
+        "1": "S",
+        "2": "M",
+        "3": "L"
+      },
+      "move": "Move “{title}”",
+      "moveShort": "Move",
+      "remove": "Remove “{title}” from Home",
+      "removeShort": "Remove from Home",
+      "removed": "“{title}” removed.",
+      "undo": "Undo",
+      "drag": {
+        "help": "To move this widget, press Space or Enter, then use the arrow keys. Space or Enter drops it, Escape cancels.",
+        "start": "“{title}” picked up.",
+        "over": "“{title}” moved to the place of “{place}”.",
+        "end": "“{title}” dropped.",
+        "cancel": "Moving “{title}” cancelled."
+      },
+      "list": {
+        "mails": {
+          "title": "Your emails",
+          "desc": "The emails waiting on you, with their drafts."
+        },
+        "agenda": {
+          "title": "This week",
+          "desc": "Your meetings today and this week."
+        },
+        "point": {
+          "title": "Morning briefing",
+          "desc": "What moved since yesterday, folder by folder."
+        },
+        "apropos": {
+          "title": "About you",
+          "desc": "What Leon understood about your role."
+        },
+        "docs": {
+          "title": "Recent documents",
+          "desc": "The latest documents added."
+        },
+        "agents": {
+          "title": "Your agents",
+          "desc": "What your agents did for you."
+        },
+        "outils": {
+          "title": "Your tools",
+          "desc": "Connected tools, and those to reconnect."
+        }
+      }
+    },
+    "more": {
+      "docsEmpty": "No documents yet.",
+      "untitled": "Untitled",
+      "agentsEmpty": "Nothing ready yet.",
+      "draftReady": "{named, select, yes {Draft ready for {name}} other {Draft ready}}",
+      "relanceReady": "{named, select, yes {Follow-up ready for {name}} other {Follow-up ready}}",
+      "seeAgents": "See agents",
+      "toolsEmpty": "No tools connected.",
+      "toolState": {
+        "ok": "{tool}, connected",
+        "paused": "{tool}, paused",
+        "error": "{tool}, broken"
+      },
+      "reconnect": "{tool} needs reconnecting"
     }
   },
   "filters": {
@@ -528,7 +685,13 @@
     "personNameEmail": "Person’s name or email address",
     "nameOrEmail": "Name or email",
     "add": "Add",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "allTools": "All tools",
+    "allTypes": "All types",
+    "anyTime": "Any time",
+    "everyone": "Everyone",
+    "clearAll": "Clear",
+    "clearAllLabel": "Remove all filters"
   },
   "common": {
     "copy": "Copy",
@@ -545,12 +708,11 @@
     "loading": "Loading…",
     "copiedShort": "Copied",
     "done": "Done",
-    "noSource": "no source"
+    "noSource": "no source",
+    "clear": "Clear"
   },
   "discussions": {
     "modelUnavailable": "No AI model is connected to this server, so Leon can’t answer. Search still works.",
-    "yourDiscussions": "Your discussions",
-    "newQuestion": "How can Leon help?",
     "newQuestionLabel": "New discussion: your question for Leon",
     "busy": "Leon is replying…",
     "questionTooLong": "Enter a question of no more than 4,000 characters.",
@@ -558,7 +720,7 @@
     "deleteSuccess": "Discussion deleted.",
     "deleteFailed": "Couldn’t delete this discussion. Please try again.",
     "deleteDescription": "The discussion and all its messages will be deleted. This can’t be undone.",
-    "newQuestionPlaceholder": "Ask another question…",
+    "newQuestionPlaceholder": "Ask another question",
     "disabledPlaceholder": "Leon can’t answer on this server",
     "delete": "Delete",
     "continueUnavailable": "This search can’t be continued as a discussion.",
@@ -567,15 +729,19 @@
     "examplesLabel": "Try asking",
     "newTitle": "New discussion",
     "ask": "Ask",
-    "reads": "Leon reads {tools}. Open Connections.",
-    "keep": "Keep it",
+    "keep": "Keep",
     "deleteTitle": "Delete this discussion?",
     "deleting": "Deleting…",
-    "visibleTo": "Visible to",
-    "onlyYou": "Only you",
-    "started": "Started",
-    "questions": "Questions",
-    "sourcesCited": "Sources cited"
+    "visibleOnlyYou": "Visible to you only",
+    "history": "History",
+    "historySearch": "Search discussions",
+    "historyEmpty": "No discussions yet.",
+    "historyNone": "No discussion has that title.",
+    "sources": "Sources",
+    "showSources": "Show sources",
+    "hideSources": "Hide sources",
+    "whatToKnow": "What would you like to know?",
+    "askPlaceholder": "Ask Leon a question"
   },
   "thread": {
     "title": "Discussion",
@@ -598,6 +764,7 @@
   },
   "discussionView": {
     "sourceLabel": "Source {number}: {title}",
+    "noSources": "This answer cites no sources.",
     "you": "You:",
     "searchSeeds": "Search results",
     "untitled": "Untitled",
@@ -621,6 +788,7 @@
     },
     "action": {
       "label": "Action proposed by Leon",
+      "awaiting": "Leon suggests · waiting for your approval",
       "kinds": {
         "creer_branche": "Create the branch {branch} in {repo}, from {from} (commit {sha}).",
         "supprimer_branche": "Delete the branch {branch} from {repo} (last commit {sha}).",
@@ -759,22 +927,20 @@
     "shortPageDescription": "This page is empty because the results end earlier.",
     "firstPage": "Back to the first page",
     "sources": "Sources",
+    "results": "Results",
     "untitled": "Untitled"
   },
   "agents": {
     "title": "Agents",
-    "ready": "Ready to use",
     "soon": "Coming soon",
-    "active": "Active",
-    "activate": "Turn on",
     "asked": "Requested",
     "own": "Your own agents",
     "ownCaption": "You’ll build them yourself.",
-    "example": "Fictional example",
     "state": {
       "on": "Active",
       "off": "Off",
-      "soon": "Not running yet"
+      "soon": "Not running yet",
+      "missing": "Something is missing"
     },
     "switchOn": "Turn on {name}",
     "switchSoon": "Get it as soon as it’s out",
@@ -786,11 +952,6 @@
     },
     "whereHome": "On the home page, under “For you”.",
     "whoYou": "Only you.",
-    "needs": {
-      "boite": "Gmail or Outlook, connected by you, and your work profile.",
-      "reunions": "A meeting recorder connected by you (tl;dv, Fireflies, Fathom…), and your work profile.",
-      "outlook": "Outlook, connected by you, and your work profile."
-    },
     "missing": {
       "boite": "It needs your mailbox.",
       "reunions": "It needs a meeting recorder.",
@@ -814,10 +975,10 @@
     "failed": "Your answer couldn’t be saved. Try again.",
     "loadFailed": "Your agents couldn’t be loaded. Reload the page.",
     "notice": {
-      "building": "Leon is building your work profile. Your agents will be offered next.",
+      "building": "Leon is building your profile from the emails you sent",
       "noMailbox": "Your agents start from your mailbox. Connect Gmail or Outlook to turn them on.",
       "noFiche": "Your agents start from your work profile. Build it to turn them on.",
-      "refresh": "Reload"
+      "seeFiche": "See my profile"
     },
     "list": {
       "suite-reunion": {
@@ -829,7 +990,8 @@
           "a": "<hl>Approve the plans by Friday</hl>",
           "b": "Send Paul the revised quote",
           "foot": "Follow-up draft"
-        }
+        },
+        "card": "After a recorded meeting, a summary and a draft follow-up email."
       },
       "brouillon-reponse": {
         "name": "Reply drafts",
@@ -839,7 +1001,8 @@
           "meta": "Reply to Sophie",
           "a": "Hi Sophie, <hl>Thursday at 10 works for me</hl> for the site visit.",
           "foot": "Send"
-        }
+        },
+        "card": "When an email awaits your reply, a draft written like you, on the home page."
       },
       "brief-rendez-vous": {
         "name": "Pre-meeting brief",
@@ -849,7 +1012,8 @@
           "meta": "2:30 pm · Meeting with Julie",
           "a": "Status: quote signed, work starts in March.",
           "b": "Promised: <hl>the schedule this week</hl>."
-        }
+        },
+        "card": "Before a meeting, who you are meeting, where the file stands, what was promised."
       },
       "relance": {
         "name": "Follow-ups",
@@ -859,7 +1023,8 @@
           "meta": "No reply for five days",
           "a": "Hi Marc, <hl>just following up</hl> on the quote I sent on Monday.",
           "foot": "Send"
-        }
+        },
+        "card": "When an email you sent gets no reply for five days, Leon suggests a follow-up."
       },
       "point-du-jour": {
         "name": "Daily brief",
@@ -869,8 +1034,19 @@
           "meta": "This morning",
           "a": "9:00 · Team check-in",
           "b": "<hl>Two emails are waiting for your reply</hl>"
-        }
+        },
+        "card": "Every morning, your calendar, the emails waiting, your tasks."
       }
+    },
+    "sub": "They work for you, from what Leon knows.",
+    "exampleTag": "fictional example",
+    "needOk": "Ready:",
+    "needMissing": "Missing:",
+    "need": {
+      "boite": "Gmail or Outlook, connected by you",
+      "reunions": "A meeting recorder connected by you (tl;dv, Fireflies, Fathom…)",
+      "outlook": "Outlook, connected by you",
+      "fiche": "Your profile (the way you write)"
     }
   },
   "answer": {
@@ -949,7 +1125,6 @@
     "statusPaused": "Paused",
     "statusError": "Error",
     "statusStopped": "Stopped",
-    "lastCapture": "Last capture {time}",
     "connectorsUnavailable": "Connectors are not configured on this server. Add LEON_CONNECTORS_KEY and restart Leon.",
     "periodLabel": "Read items from",
     "periodHelp": "Sets the starting point for the first sync and its cost.",
@@ -996,12 +1171,7 @@
     "privateTool": "Not shared with the team by default.",
     "sharedTool": "Visible to the team by default.",
     "syncUnavailable": "Could not reach the server. Try again.",
-    "captureNone": "No captures yet",
     "captureSince": "No captures for {days, plural, one {# day} other {# days}}",
-    "dragLeon": "Drag me",
-    "summary": "{count, plural, one {# connected tool} other {# connected tools}}",
-    "summaryLastSync": "last sync {time}",
-    "graphLabel": "Connections diagram",
     "family": {
       "dev": "Dev",
       "reunions": "Meetings",
@@ -1010,19 +1180,22 @@
       "support": "Support",
       "mails": "Mail, chat, and calendar"
     },
-    "play": "Play",
-    "playHint": "Quick Recall: a little arcade game on the diagram.",
-    "gameName": "Quick Recall",
-    "gameHowTo": "Leon follows your pointer: catch the fragments, dodge the bugs. Keyboard: arrow keys.",
-    "gameScore": "Score",
-    "gameLevel": "Level {level}",
-    "gameLives": "{count, plural, =0 {No lives left} one {# life left} other {# lives left}}",
-    "gameBest": "Best",
-    "gameMagnet": "Magnet!",
-    "gameOver": "Game over: {score, number} points",
-    "gameNewBest": "New best!",
-    "gameReplay": "Play again",
-    "gameQuit": "Quit"
+    "fresh": "Brand new",
+    "hubReads": "{count, plural, =0 {Leon does not read any tool for {organization} yet.} one {Leon reads # tool for {organization}.} other {Leon reads # tools for {organization}.}}",
+    "hubBroken": "{count, plural, one {One needs reconnecting.} other {# need reconnecting.}}",
+    "sinceShort": {
+      "7": "7 days",
+      "30": "30 days",
+      "90": "90 days",
+      "365": "1 year"
+    },
+    "whereKeyAsk": "Where do I find the key?",
+    "stateRow": "Status",
+    "syncedRow": "Synced",
+    "access": "Access",
+    "connectIntro": "Leon picks up what is written and decided there, so you can find it again with one question.",
+    "changeLater": "You can change this once the tool is connected.",
+    "adminConsentTitle": "Administrator approval"
   },
   "settings": {
     "title": "Settings",
@@ -1514,7 +1687,8 @@
     "title": "Delete the organization",
     "description": "Only its owner can delete it. Everything it contains is erased, for everyone.",
     "effectAll": "Everything in “{organization}” is erased, for everyone: collected sources, documents, discussions and morning briefings.",
-    "effectMembers": "Access removed for {count, plural, one {# active member} other {# active members}}; accounts that don’t belong to any other organization are deleted with it."
+    "effectMembers": "Access removed for {count, plural, one {# active member} other {# active members}}; accounts that don’t belong to any other organization are deleted with it.",
+    "button": "Delete {organization}"
   },
   "site": {
     "meta": {
@@ -2252,10 +2426,11 @@
     "memberTitle": "Welcome to {organization}",
     "language": "Language",
     "company": "Company name",
+    "website": "Company website",
+    "websiteHelp": "Optional. Leon reads a few of its pages so it can answer questions about your company.",
     "department": "Department",
     "job": "Position",
     "seniorityLabel": "Seniority",
-    "size": "Company size",
     "goalsLabel": "What should Leon help you with?",
     "goalsHint": "Pick all that apply",
     "choose": "Choose…",
@@ -2263,16 +2438,6 @@
     "signOut": "Sign out",
     "locked": "Set by an admin of {organization}. Something wrong? Ask them to change it.",
     "notSet": "Not set yet. An admin will set it.",
-    "preview": {
-      "profile": "Your profile",
-      "profileIn": "Your profile in {organization}",
-      "owner": "Owner",
-      "admin": "Admin",
-      "member": "Member",
-      "connect": "Leon will suggest connecting",
-      "ask": "Things you can ask in Chat",
-      "settingUp": "Setting up your workspace"
-    },
     "other": "Other",
     "departments": {
       "engineering": "Engineering",
@@ -2421,11 +2586,8 @@
       }
     },
     "errors": {
-      "department": "Choose your department.",
-      "job": "Choose your position.",
-      "seniority": "Choose your seniority.",
-      "size": "Choose your company size.",
       "company": "Enter a company name (2 to 100 characters).",
+      "website": "Enter a public website address, such as example.com.",
       "form": "Something went wrong. Try again."
     },
     "inviteErrors": {
@@ -2491,20 +2653,17 @@
         "whatLeaves": "What gets sent"
       }
     },
-    "steps": {
-      "label": "Onboarding progress",
-      "about": "About you",
-      "tools": "Your tools",
-      "teammates": "Teammates",
-      "completed": "Completed"
-    },
     "done": {
       "title": "You’re in",
       "lead": "Leon is reading your first sources. Ask your first question in Chat.",
       "leadEmpty": "Nothing is connected yet. Connect a tool from Connections whenever you’re ready.",
+      "website": "Leon is reading {site}. Ask in Chat what your website says about your company.",
       "connect": "Connect a tool",
       "openChat": "Open Chat",
-      "sources": "The sources Leon is reading"
+      "sources": "The sources Leon is reading",
+      "pagesLabel": "The pages of {site} Leon has read",
+      "pagesRead": "{count, plural, one {# page read} other {# pages read}}",
+      "readingSite": "Leon is reading {site}…"
     },
     "pending": {
       "title": "We’ve got your request",
@@ -2512,6 +2671,229 @@
       "emailSubject": "Your access to Leon is open",
       "emailIntro": "Good news: you can now create your company’s workspace on Leon.",
       "emailAction": "Create my workspace"
+    },
+    "arrival": {
+      "welcomeTitle": "Welcome to Leon",
+      "welcomeLead": "Leon remembers what is said and decided in your tools, and gives it back to you the moment you need it.",
+      "start": "Get started",
+      "or": "or",
+      "enterKey": "Enter",
+      "toolsStrip": "Leon connects to the tools you already use",
+      "steps": {
+        "label": "Arrival steps",
+        "company": "Company",
+        "you": "You",
+        "tools": "Tools",
+        "team": "Team",
+        "done": "done"
+      },
+      "back": "Back",
+      "next": "Continue",
+      "skip": "Skip",
+      "later": "Later",
+      "sendAndContinue": "Send and continue",
+      "optional": "Optional",
+      "companyTitle": "What is your company called?",
+      "companySub": "Leon keeps everything it learns in a space under its name, shared with your team.",
+      "companyPlaceholder": "Your company",
+      "sitePlaceholder": "your-site.com",
+      "roleTitle": "And you, what is your role?",
+      "roleSub": "Every morning, Leon prepares a briefing made for what you do. Watch it change.",
+      "yourName": "Your name",
+      "roleLabel": "Your role",
+      "roles": {
+        "direction": "Leadership",
+        "commercial": "Sales",
+        "operations": "Operations",
+        "finance": "Finance",
+        "support": "Customer service",
+        "tech": "Product and tech"
+      },
+      "memberSub": "Your role was set by an admin. Tell Leon what to help you with.",
+      "memberRole": "Your role: {role}",
+      "toolsTitle": "Where does your team work?",
+      "toolsSub": "Tick your tools. You will connect them one by one right after, in two clicks each.",
+      "teamTitle": "Who do you work with?",
+      "teamSub": "Invite two or three colleagues. Leon becomes truly useful when the whole team puts in what it knows.",
+      "emailLabel": "Colleague’s email address",
+      "emailPlaceholder": "name@your-company.com",
+      "add": "Add",
+      "toInvite": "To invite",
+      "sent": "Sent",
+      "remove": "Remove {email}",
+      "emailInvalid": "Enter a valid email address.",
+      "placementMissing": "Choose their department, job and level: they appear on their invitation.",
+      "lines": {
+        "direction": {
+          "0": {
+            "text": "A quote has been waiting for your approval since Tuesday.",
+            "act": "Approve"
+          },
+          "1": {
+            "text": "Two client invoices are over 30 days.",
+            "act": "Follow up"
+          },
+          "2": {
+            "text": "Two slots proposed for a hiring interview.",
+            "act": "Pick"
+          }
+        },
+        "commercial": {
+          "0": {
+            "text": "A client followed up on their quote yesterday.",
+            "act": "Reply"
+          },
+          "1": {
+            "text": "A new request came in through the website.",
+            "act": "Call back"
+          },
+          "2": {
+            "text": "Meeting tomorrow, notes ready.",
+            "act": "Review"
+          }
+        },
+        "operations": {
+          "0": {
+            "text": "A delivery slips by one day.",
+            "act": "Notify"
+          },
+          "1": {
+            "text": "Two supplier orders are unconfirmed.",
+            "act": "Check"
+          },
+          "2": {
+            "text": "The team is fully booked next week.",
+            "act": "Plan"
+          }
+        },
+        "finance": {
+          "0": {
+            "text": "Two client invoices are over 30 days.",
+            "act": "Follow up"
+          },
+          "1": {
+            "text": "A supplier is changing its payment terms.",
+            "act": "Read"
+          },
+          "2": {
+            "text": "Three expense reports await your approval.",
+            "act": "Approve"
+          }
+        },
+        "support": {
+          "0": {
+            "text": "A client is waiting for an answer on their warranty.",
+            "act": "Reply"
+          },
+          "1": {
+            "text": "Three clients ask about the same lead times.",
+            "act": "Write"
+          },
+          "2": {
+            "text": "An open ticket was solved by the team.",
+            "act": "Close"
+          }
+        },
+        "tech": {
+          "0": {
+            "text": "A page is waiting for a review.",
+            "act": "Review"
+          },
+          "1": {
+            "text": "A bug reported twice.",
+            "act": "Triage"
+          },
+          "2": {
+            "text": "Monday, a decision about payments.",
+            "act": "Note"
+          }
+        }
+      },
+      "preview": {
+        "live": "Live preview · sample only",
+        "company": "Your company",
+        "name": "Name",
+        "tabs": {
+          "home": "Home",
+          "sources": "Sources",
+          "team": "Team"
+        },
+        "yourSpace": "Your space",
+        "reading": "Leon will read {site}",
+        "siteHint": "Add your website: Leon reads its pages to answer questions about the company.",
+        "pages": {
+          "home": {
+            "page": "Home",
+            "path": "/",
+            "quote": "What the company does"
+          },
+          "about": {
+            "page": "About",
+            "path": "/about",
+            "quote": "Who it is, where it comes from"
+          },
+          "work": {
+            "page": "Work",
+            "path": "/work",
+            "quote": "Its clients and projects"
+          },
+          "offer": {
+            "page": "Offer",
+            "path": "/pricing",
+            "quote": "What it offers, at what price"
+          },
+          "contact": {
+            "page": "Contact",
+            "path": "/contact",
+            "quote": "Where and when to reach it"
+          }
+        },
+        "hello": "Hello",
+        "morning": "Your morning briefing",
+        "chooseRole": "Choose a role",
+        "keeps": "What Leon keeps",
+        "keepsEmpty": "Tick a tool: you will see here what Leon keeps from it.",
+        "sample": "{tool} · {what}",
+        "samples": {
+          "msg": "conversations and decisions",
+          "ticket": "tickets and where they stand",
+          "doc": "documents and meeting notes",
+          "client": "clients and deals"
+        },
+        "team": "The team",
+        "you": "You · {role}",
+        "admin": "Admin",
+        "invited": "Invitation ready",
+        "teamEmpty": "Your colleagues will appear here.",
+        "teamRule": "Everyone only finds in Leon what they can already see in their tools."
+      },
+      "prep": {
+        "title": "Leon is preparing your space",
+        "space": "Creating the {name} space",
+        "site": "Reading {site}",
+        "sheet": "Preparing the company profile",
+        "tools": "Preparing {tools}",
+        "toolsNone": "Preparing connections",
+        "more": "{first} and {n} more",
+        "invites": "{count, plural, one {One invitation sent} other {# invitations sent}}",
+        "team": "Team space open",
+        "morning": "Your first morning briefing"
+      },
+      "ready": {
+        "title": "All set, {name}.",
+        "titleNoName": "All set.",
+        "lead": "Ask your first question. Leon answers with its sources, and you find each sentence where it was written.",
+        "open": "Open Leon",
+        "connect": "Connect a tool",
+        "panel": "Your first question",
+        "answerSite": "I am reading {site}: its pages help me answer questions about your company.",
+        "answerTools": "I am already reading {tools}. Ask away: I answer with my sources.",
+        "answerNone": "Nothing is connected yet. {connect}, and I answer with my sources.",
+        "more": "{first} and {n} more",
+        "reading": "Leon is reading {site}…",
+        "sources": "What Leon already reads",
+        "tryAlso": "Also try"
+      }
     }
   },
   "computer": {
@@ -2587,5 +2969,89 @@
     "withClaudeLead": "Copy the instructions and paste them into Claude Code. It does the setup with you and tells you when to click “Authorize”. The boxes on that page are yours: it never ticks them or clicks for you.",
     "inTerminal": "Install in a terminal",
     "instructions": "Install Leon on this computer and connect it to my coding tools.\n1. Run this command in the terminal: {command}\nIf your sandbox blocks writing to ~/.leon or downloading from nodejs.org, ask me for permission to run it outside the sandbox.\n2. If the script ends with “No terminal is available to ask you questions” and prints a last command that ends with “setup --url” followed by Leon's address: before you run it with the --yes option, copy to me, as is and without summarizing it, the text of what Leon will send (it is the “What is sent” section of {docs}) and wait for my explicit agreement. Never run --yes without my explicit agreement. If the script asks you questions instead of saying “No terminal is available…”, answer them with me.\n3. Before you run that command, warn me that it opens my browser and waits for my click on “Authorize”, up to 5 minutes. Run it with a timeout of at least 5 minutes (your tool stops at 2 minutes by default) or in the background. The authorization page asks me to cancel if I did not run the command: remind me that you ran it for me. The page may also show boxes for usages (such as reading Leon), checked by default: they are mine. Never tick, untick or click anything on that page, and never open its address in a browser you control: only give it to me. If this computer is already connected, the command may open that page again for these boxes, and then waits about 100 seconds. If your sandbox stops it from opening the browser or listening on 127.0.0.1, ask me for permission to run it outside the sandbox. If the browser does not open, it prints the address to open: give it to me.\n4. At the end, tell me which coding tools are connected and which Leon account this computer is connected to.\nNever ask me for a token, read one or show one: the connection is made through the browser."
+  },
+  "reglages": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Saved.",
+    "email": "Email",
+    "aboutHint": "Your role, the topics you follow",
+    "language": "Language",
+    "changePhoto": "Change photo",
+    "removePhoto": "Remove",
+    "orChoose": "Or pick one",
+    "passwordChanged": "Password changed. Your other sessions are signed out.",
+    "passwordHint": "At least 8 characters",
+    "confirm": "Confirm",
+    "mismatch": "The two don't match",
+    "twoFactor": "Two-factor authentication",
+    "keepIt": "Keep it",
+    "twoFactorOff": "Two-factor authentication turned off.",
+    "twoFactorOn": "Two-factor authentication turned on.",
+    "codesRenewed": "New codes created. The old ones no longer work.",
+    "scan": "Scan this code with your authenticator app: Google Authenticator, 1Password, Authy…",
+    "qrLabel": "QR code to scan with your authenticator app",
+    "orTypeKey": "Or type this key",
+    "codeLabel": "The 6-digit code shown by the app",
+    "verify": "Verify",
+    "backupHelp": "If you lose your phone, each of these codes lets you in once. Keep them somewhere safe.",
+    "copiedCodes": "Copied",
+    "keptCodes": "I've saved them",
+    "personalToken": "Personal token",
+    "nothingLinked": "Nothing connected",
+    "addArrow": "Add →",
+    "usedAgo": "Used {when}",
+    "usedAgoF": "Used {when}",
+    "usedOn": "Used on {when}",
+    "usedOnF": "Used on {when}",
+    "neverUsed": "Never used",
+    "neverUsedF": "Never used",
+    "leonAddress": "Leon's address",
+    "yourAssistant": "Your assistant",
+    "assistantNote": "Leon then asks you to authorize it. The assistant reads with your permissions, nothing more.",
+    "computerLead": "Run this command in a terminal. It installs Leon for Claude Code, Codex, Cursor and Antigravity.",
+    "computerFound": "{name} is connected.",
+    "computerWaiting": "Waiting for your computer…",
+    "tokenLead": "For a script or a tool that can't sign in on its own. It reads with your permissions.",
+    "tokenName": "Device or script name",
+    "tokenPlaceholder": "E.g. invoice export",
+    "extensionLead": "The extension keeps your claude.ai and ChatGPT conversations. Copy the request and paste it into Claude Code, opened in the Leon repository: it builds and installs the extension.",
+    "extensionToken": "It signs in with",
+    "ssoActive": "Active",
+    "ssoProve": "Domain to verify",
+    "ssoNone": "Not set up",
+    "ssoDomain": "Domain",
+    "ssoIssuer": "Issuer",
+    "ssoEntryPoint": "Sign-in URL (SSO)",
+    "ssoMetadata": "XML metadata",
+    "ssoCallback": "Callback URL, to paste at your provider",
+    "ssoTxt": "TXT record to add at your domain host",
+    "ssoTxtName": "Name",
+    "ssoMiss": "Not visible yet. A domain change can take a few minutes.",
+    "ssoRemove": "Remove single sign-on",
+    "ssoVerifiedToast": "Domain verified. Single sign-on is active.",
+    "ssoRemoved": "Single sign-on removed.",
+    "depotAdded": "Repository added.",
+    "depotsTitle": "GitHub team repositories",
+    "depotPlaceholder": "owner/name",
+    "depotFormat": "Write it as owner/name",
+    "owners": "Owners",
+    "you": "You",
+    "teamLinkLead": "Members and org chart:",
+    "teamLink": "Team page",
+    "allRepos": "All my repositories",
+    "lessonPlaceholder": "What an assistant should know about this repository",
+    "add": "Add",
+    "noLessonsHere": "No lessons for this repository",
+    "proofs": "Evidence",
+    "accept": "Accept",
+    "nothingToReview": "Nothing to review",
+    "noThreads": "No threads yet",
+    "notesSub": "Assistants can write notes",
+    "noNotes": "No notes yet",
+    "ficheLead": "What Leon understood about you from reading your sent emails.",
+    "ficheReading": "Leon is reading your sent emails…",
+    "fichePrivate": "Only you can see this profile: not your manager, not an administrator, not a team agent.",
+    "nothingYet": "Nothing yet"
   }
 }

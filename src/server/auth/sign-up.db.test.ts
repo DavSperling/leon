@@ -8,8 +8,8 @@ import { auth } from './auth';
 import { createInvitationLink, findInvitation } from './members';
 import {
   createOrganizationForUser,
+  createUser,
   createUserWithInvitation,
-  createUserWithOrganization,
   type JoinInput,
   ORGANIZATION_LOCK_NAMESPACE,
   type SignUpInput,
@@ -22,52 +22,26 @@ const input = (overrides: Partial<SignUpInput> = {}): SignUpInput => ({
   name: 'Paul Martin',
   email: `paul-${randomUUID()}@example.com`,
   password: 'motdepasse-solide',
-  organizationName: 'Dupont Rénovation',
   ...overrides,
 });
 
-describe('createUserWithOrganization', () => {
-  it("crée l'utilisateur, son organisation et son appartenance de propriétaire", async () => {
-    const result = await createUserWithOrganization(input());
-    if (!result.ok) throw new Error(`inscription refusée : ${result.error}`);
-
-    const [org] = await adminDb
-      .select()
-      .from(organizations)
-      .where(eq(organizations.id, result.tenantId));
-    expect(org?.name).toBe('Dupont Rénovation');
-    expect(org?.slug).toMatch(/^dupont-renovation-[a-z0-9]{6}$/);
-    const rows = await adminDb.select().from(members).where(eq(members.userId, result.userId));
-    expect(rows).toEqual([
-      expect.objectContaining({ organizationId: result.tenantId, role: 'owner' }),
-    ]);
-
-    expect(await resolveTenantContext(result.userId, null)).toEqual({
-      tenantId: result.tenantId,
-      userId: result.userId,
-      principals: [result.userId, result.tenantId],
-    });
-  });
-
-  it("ouvre une session qui porte l'organisation de l'utilisateur", async () => {
+describe('createUser', () => {
+  it("crée le compte seul, sans espace : l'accueil le lui fera nommer", async () => {
     const data = input();
-    const result = await createUserWithOrganization(data);
+    const result = await createUser(data);
     if (!result.ok) throw new Error(`inscription refusée : ${result.error}`);
 
-    const signedIn = await auth.api.signInEmail({
-      body: { email: data.email, password: data.password },
-    });
-    const { rows } = await adminPool.query(
-      'select "activeOrganizationId" from session where token = $1',
-      [signedIn.token],
+    expect(await userByEmail(data.email)).toHaveLength(1);
+    expect(await adminDb.select().from(members).where(eq(members.userId, result.userId))).toEqual(
+      [],
     );
-    expect(rows).toEqual([{ activeOrganizationId: result.tenantId }]);
+    expect(await resolveTenantContext(result.userId, null)).toBeNull();
   });
 
   it('refuse un e-mail déjà pris, quelle que soit la casse', async () => {
     const first = input();
-    expect((await createUserWithOrganization(first)).ok).toBe(true);
-    const again = await createUserWithOrganization({ ...first, email: first.email.toUpperCase() });
+    expect((await createUser(first)).ok).toBe(true);
+    const again = await createUser({ ...first, email: first.email.toUpperCase() });
     expect(again).toEqual({ ok: false, error: 'email_pris' });
   });
 
@@ -76,28 +50,38 @@ describe('createUserWithOrganization', () => {
     'refuse une adresse en @%s, sans créer de compte',
     async (domain) => {
       const email = `ancien-${randomUUID()}@${domain}`;
-      expect(await createUserWithOrganization(input({ email }))).toEqual({
-        ok: false,
-        error: 'invalide',
-      });
+      expect(await createUser(input({ email }))).toEqual({ ok: false, error: 'invalide' });
       expect(await userByEmail(email.toLowerCase())).toEqual([]);
     },
   );
 
   it('refuse un mot de passe de 7 caractères', async () => {
-    expect(await createUserWithOrganization(input({ password: '1234567' }))).toEqual({
+    expect(await createUser(input({ password: '1234567' }))).toEqual({
       ok: false,
       error: 'invalide',
     });
   });
 
-  it("supprime l'utilisateur si l'organisation ne peut pas être créée", async () => {
+  it("l'espace créé ensuite, la session porte l'organisation", async () => {
     const data = input();
-    vi.spyOn(auth.api, 'createOrganization').mockRejectedValueOnce(new Error('panne'));
+    const result = await createUser(data);
+    if (!result.ok) throw new Error(`inscription refusée : ${result.error}`);
+    const org = await createOrganizationForUser(result.userId, 'Dupont Rénovation');
+    if (!org.ok) throw new Error(`espace refusé : ${org.error}`);
 
-    expect(await createUserWithOrganization(data)).toEqual({ ok: false, error: 'invalide' });
-    expect(await adminDb.select().from(users).where(eq(users.email, data.email))).toEqual([]);
-    expect((await createUserWithOrganization(data)).ok).toBe(true);
+    const signedIn = await auth.api.signInEmail({
+      body: { email: data.email, password: data.password },
+    });
+    const { rows } = await adminPool.query(
+      'select "activeOrganizationId" from session where token = $1',
+      [signedIn.token],
+    );
+    expect(rows).toEqual([{ activeOrganizationId: org.tenantId }]);
+    const [row] = await adminDb
+      .select()
+      .from(organizations)
+      .where(eq(organizations.id, org.tenantId));
+    expect(row?.slug).toMatch(/^dupont-renovation-[a-z0-9]{6}$/);
   });
 });
 
@@ -281,7 +265,7 @@ describe('createUserWithInvitation', () => {
   it('refuse un e-mail déjà pris et laisse le lien utilisable', async () => {
     const { token } = await invitation();
     const taken = input();
-    expect((await createUserWithOrganization(taken)).ok).toBe(true);
+    expect((await createUser(taken)).ok).toBe(true);
 
     expect(await createUserWithInvitation(joinInput(token, { email: taken.email }))).toEqual({
       ok: false,

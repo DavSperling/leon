@@ -1,8 +1,9 @@
 'use client';
 
+import { AnimatePresence, motion } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { useOptimistic, useRef, useState, useTransition } from 'react';
+import { type ReactNode, useEffect, useOptimistic, useState, useTransition } from 'react';
 import {
   acceptProposalAction,
   correctLessonAction,
@@ -15,23 +16,10 @@ import {
   writeLessonAction,
 } from '@/app/(app)/settings/actions';
 import { repoOf } from '@/capture/turn';
-import {
-  AlertDialog,
-  Badge,
-  Button,
-  EmptyState,
-  Field,
-  GlassCard,
-  Notice,
-  Section,
-  Select,
-  Switch,
-  Textarea,
-  toast,
-} from '@/components/verre';
+import { toast } from '@/components/verre';
 import { SOURCE_KIND_LABELS } from '@/lib/labels';
 import { unfinishedLesson } from '@/lib/lesson-draft';
-import { formatDate, formatDateTime } from '@/lib/verre';
+import { cn, formatDate } from '@/lib/verre';
 import { nb } from '@/lib/verre/nb';
 import type {
   MemoryLesson,
@@ -41,16 +29,19 @@ import type {
   MemoryVersion,
 } from '@/server/memory/memory-section';
 import type { Proposal } from '@/server/memory/proposals';
+import { BigSwitch, Btn, Card, H, inputCls, Line, LineEditor, Segmented } from './bits';
 
-// La section Mémoire des réglages (T55, T57, T61 ; D33, D37, D38, D39) : les leçons de l'auteur, ses fils, les notes de
-// ses agents, avec leurs versions lisibles, et les suggestions que le rêve lui fait chaque nuit.
-// Écrire, corriger et remettre exigent une connexion de moins d'une heure : `recent` vient de la page, et une action
-// qui rend « reconnexion » (l'heure a passé page ouverte) fait de même. Retirer reste possible.
+// L'onglet Mémoire des réglages (T55, T57, T61 ; D33, D37, D38, D39), dessin de la maquette du 02/12 : à gauche les
+// leçons par dépôt et les suggestions de la nuit, à droite les fils de travail et les notes de l'agent. Chaque leçon,
+// fil ou note garde ses versions, à remettre. Écrire, corriger et remettre exigent une connexion de moins d'une heure :
+// `recent` vient de la page, et une action qui rend « reconnexion » (l'heure a passé page ouverte) fait de même.
+// Retirer, rejeter et clore restent possibles.
 
-// Le choix « tous mes dépôts » du menu : aucune clé de projet n'est une étoile.
+// Le choix « tous mes dépôts » : aucune clé de projet n'est une étoile.
 export const ALL_REPOS = '*';
 export const projectOf = (choice: string): string | null => (choice === ALL_REPOS ? null : choice);
 const repoLabel = (project: string) => repoOf(project) ?? project;
+const short = (project: string) => repoLabel(project).split('/').at(-1) ?? project;
 
 type Result = { ok: true } | { error: string };
 type ErrorKey = 'errorModified' | 'errorNotFound' | 'errorInvalid' | 'errorFailed';
@@ -59,7 +50,7 @@ export type Outcome =
   | { kind: 'reconnect' }
   | { kind: 'error'; message: ErrorKey; reload: boolean };
 
-// Ce que la section fait d'une réponse des actions : « reconnexion » demande la connexion, « modifiée entre-temps » et
+// Ce que l'onglet fait d'une réponse des actions : « reconnexion » demande la connexion, « modifiée entre-temps » et
 // « introuvable » sont une erreur claire et rechargent la liste, tout autre code est une erreur sans recopie.
 export function outcomeOf(result: Result): Outcome {
   if ('ok' in result) return { kind: 'ok' };
@@ -88,7 +79,7 @@ const attempt = async (call: () => Promise<Result>): Promise<Result> => {
 
 type Control = { stale: boolean; settle: (result: Result) => boolean; error: ErrorKey | null };
 
-// Chaque partie a sa propre erreur, affichée à sa tête ; la reconnexion, elle, vaut pour toute la section.
+// Chaque carte a sa propre erreur, affichée sous son titre ; la reconnexion, elle, vaut pour tout l'onglet.
 function useControl(stale: boolean, expire: () => void): Control {
   const router = useRouter();
   const [error, setError] = useState<ErrorKey | null>(null);
@@ -116,13 +107,13 @@ const MOTIF = {
   restauration: 'motifRestored',
 } as const;
 
-function ErrorNotice({ error, max }: { error: ErrorKey | null; max: number }) {
+function ErrorLine({ error, max }: { error: ErrorKey | null; max: number }) {
   const t = useTranslations('memory');
   if (!error) return null;
   return (
-    <Notice tone="error" live="alert" className="mb-4">
+    <p role="alert" className="px-5 pt-2 text-[13px] leading-[1.5] text-destructive">
       {nb(t(error, { max }))}
-    </Notice>
+    </p>
   );
 }
 
@@ -134,17 +125,18 @@ function Reconnect({
 }) {
   const t = useTranslations('memory');
   return (
-    <Notice
-      tone="warning"
-      live="status"
-      action={
-        <Button asChild size="sm" variant="secondary">
-          <a href="/sign-in?retour=memoire">{t('reconnectLink')}</a>
-        </Button>
-      }
+    <div
+      role="status"
+      className="mx-5 mt-3 rounded-xl bg-mark-bg/40 p-3 text-[13px] leading-[1.5] text-warning"
     >
-      {nb(t(message))}
-    </Notice>
+      {nb(t(message))}{' '}
+      <a
+        href="/sign-in?retour=memoire"
+        className="font-medium text-fg underline decoration-line-strong underline-offset-4"
+      >
+        {t('reconnectLink')}
+      </a>
+    </div>
   );
 }
 
@@ -152,290 +144,221 @@ function Reconnect({
 const hasOlderVersion = (items: { n: number; versions: MemoryVersion[] }[]) =>
   items.some((item) => item.versions.some((version) => version.n !== item.n));
 
-// Une version de l'historique : son numéro, sa date, qui l'a écrite et pourquoi ; son texte à ouvrir si elle est
-// lisible ; « Remettre cette version » pour l'auteur, sauf pour la dernière.
-function VersionRow({
-  cible,
-  id,
-  version,
-  latest,
-  ctl,
-}: {
-  cible: MemoryTarget['cible'];
-  id: string;
-  version: MemoryVersion;
-  latest: number;
-  ctl: Control;
-}) {
-  const t = useTranslations('memory');
-  const locale = useLocale();
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState<string | null>(null);
-  const [gone, setGone] = useState(false);
-  const [reading, startReading] = useTransition();
-  const [restoring, startRestoring] = useTransition();
-  const panel = `version-${id}-${version.n}`;
-
-  const toggle = () => {
-    if (open || text !== null || gone) return setOpen(!open);
-    setOpen(true);
-    startReading(async () => {
-      try {
-        const result = await readMemoryVersionAction({ cible, id, n: version.n });
-        if ('ok' in result) setText(result.version.texte);
-        else setGone(true);
-      } catch {
-        setGone(true);
-      }
-    });
-  };
-  const restore = () =>
-    startRestoring(async () => {
-      const result = await attempt(() =>
-        restoreMemoryVersionAction({ cible, id, n: version.n, depuis: latest }),
-      );
-      if (ctl.settle(result)) toast.success(t('restored'));
-    });
-
-  return (
-    <li className="grid gap-2 py-2.5">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <p className="min-w-0 flex-1 text-label text-muted">
-          <span className="font-semibold text-fg-2">{t('version', { n: version.n })}</span>
-          {version.n === latest && <> ({t('latest')})</>} ·{' '}
-          <time dateTime={version.creeLe.toISOString()}>
-            {formatDateTime(version.creeLe, locale)}
-          </time>{' '}
-          · {t(WHO[version.ecritPar])} · {t(MOTIF[version.motif])}
-        </p>
-        <Button
-          size="sm"
-          variant="quiet"
-          aria-expanded={open}
-          aria-controls={panel}
-          loading={reading}
-          onClick={toggle}
-        >
-          {open ? t('hideText') : t('showText')}
-        </Button>
-        {!ctl.stale && version.n !== latest && (
-          <Button size="sm" variant="secondary" loading={restoring} onClick={restore}>
-            {t('putBack')}
-          </Button>
-        )}
-      </div>
-      <div id={panel} hidden={!open}>
-        {gone ? (
-          <p className="text-label text-muted">{t('versionGone')}</p>
-        ) : (
-          text !== null && (
-            <pre className="whitespace-pre-wrap rounded-field border border-line bg-glass-3 p-3 font-sans text-label leading-[1.6] [overflow-wrap:anywhere] text-fg">
-              {text}
-            </pre>
-          )
-        )}
-      </div>
-    </li>
-  );
-}
-
-// L'historique d'une leçon ou d'un fil, de la plus récente à la plus ancienne, sous un bouton qui l'ouvre.
-function History({
+/**
+ * L'historique d'une leçon, d'un fil ou d'une note, de la plus récente à la plus ancienne : le texte de chaque version
+ * (lu à l'ouverture), sa date, qui l'a écrite et pourquoi, et « Remettre » pour une version plus ancienne. `skipLatest` :
+ * la leçon montre déjà son texte du moment.
+ */
+function Versions({
   cible,
   id,
   versions,
   latest,
   ctl,
-  describedBy,
+  skipLatest,
+  timeline,
 }: {
   cible: MemoryTarget['cible'];
   id: string;
   versions: MemoryVersion[];
   latest: number;
   ctl: Control;
-  // L'élément qui nomme la leçon ou le fil : « Historique » se lit avec lui, pas seul, dans une liste.
-  describedBy: string;
+  skipLatest?: boolean;
+  /** Le dessin des fils : une frise à points, le plus récent en vert. */
+  timeline?: boolean;
 }) {
   const t = useTranslations('memory');
-  const [open, setOpen] = useState(false);
-  const panel = `histoire-${id}`;
+  const locale = useLocale();
+  const shown = [...versions].reverse().filter((v) => !(skipLatest && v.n === latest));
+  const [texts, setTexts] = useState<Record<number, string | null>>({});
+  const [restoring, startRestoring] = useTransition();
+
+  // les versions se lisent une fois, à l'ouverture de l'historique
+  // biome-ignore lint/correctness/useExhaustiveDependencies: une lecture par ouverture
+  useEffect(() => {
+    let live = true;
+    for (const version of shown) {
+      readMemoryVersionAction({ cible, id, n: version.n }).then(
+        (result) =>
+          live &&
+          setTexts((all) => ({
+            ...all,
+            [version.n]: 'ok' in result ? result.version.texte : null,
+          })),
+        () => live && setTexts((all) => ({ ...all, [version.n]: null })),
+      );
+    }
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const restore = (n: number) =>
+    startRestoring(async () => {
+      const result = await attempt(() =>
+        restoreMemoryVersionAction({ cible, id, n, depuis: latest }),
+      );
+      if (ctl.settle(result)) toast.success(t('restored'));
+    });
+
+  if (shown.length === 0) return <p className="mt-3 text-[13px] text-muted">{t('noVersions')}</p>;
+
   return (
-    <div className="mt-2">
-      <Button
-        size="sm"
-        variant="ghost"
-        aria-expanded={open}
-        aria-controls={panel}
-        aria-describedby={describedBy}
-        onClick={() => setOpen(!open)}
+    <motion.div
+      initial={{ opacity: 0, height: 0 }}
+      animate={{ opacity: 1, height: 'auto' }}
+      exit={{ opacity: 0, height: 0 }}
+      className="overflow-hidden"
+    >
+      <ol
+        aria-label={t('history')}
+        className={cn('mt-3 border-l-2 border-line pl-4', timeline ? 'space-y-2.5' : 'space-y-1')}
       >
-        {t('history')}
-      </Button>
-      <div id={panel} hidden={!open}>
-        {versions.length === 0 ? (
-          <p className="py-2 text-label text-muted">{t('noVersions')}</p>
-        ) : (
-          <ul aria-label={t('history')} className="divide-y divide-line">
-            {[...versions].reverse().map((version) => (
-              <VersionRow
-                key={version.n}
-                cible={cible}
-                id={id}
-                version={version}
-                latest={latest}
-                ctl={ctl}
-              />
-            ))}
-          </ul>
-        )}
-      </div>
-    </div>
+        {shown.map((v, k) => {
+          const text = texts[v.n];
+          return (
+            <motion.li
+              key={v.n}
+              id={`version-${id}-${v.n}`}
+              initial={{ opacity: 0, x: -6 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: k * 0.05 }}
+              className={cn('relative flex items-center gap-3', !timeline && 'py-1')}
+            >
+              {timeline && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'absolute top-1.5 -left-[21px] size-2 rounded-full',
+                    k === 0 ? 'bg-f2' : 'bg-line-strong',
+                  )}
+                />
+              )}
+              <div className="min-w-0 flex-1">
+                <div
+                  className={cn(
+                    'line-clamp-3 text-[13px] whitespace-pre-wrap [overflow-wrap:anywhere]',
+                    timeline ? 'text-fg' : 'text-muted line-through decoration-line-strong',
+                  )}
+                >
+                  {text === undefined ? '…' : text === null ? t('versionGone') : text}
+                </div>
+                <div className="text-[12px] text-muted">
+                  {formatDate(v.creeLe, locale)} · {t(WHO[v.ecritPar])} · {t(MOTIF[v.motif])}
+                </div>
+              </div>
+              {!ctl.stale && v.n !== latest && (
+                <Btn kind="quiet" busy={restoring} onClick={() => restore(v.n)}>
+                  {t('putBack')}
+                </Btn>
+              )}
+            </motion.li>
+          );
+        })}
+      </ol>
+    </motion.div>
   );
 }
 
-const Count = ({ value, max }: { value: string; max: number }) => (
-  <span className="text-muted tabular-nums">
-    {value.length} / {max}
-  </span>
-);
-
-function LessonRow({
+function LessonLine({
   lesson,
   ctl,
   max,
-  onGone,
+  history,
+  onHistory,
 }: {
   lesson: MemoryLesson;
   ctl: Control;
   max: number;
-  onGone: () => void;
+  history: boolean;
+  onHistory: () => void;
 }) {
   const t = useTranslations('memory');
-  const locale = useLocale();
   const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(lesson.texte);
+  const [draft, setDraft] = useState(lesson.texte);
   const [saving, startSaving] = useTransition();
   const [removing, startRemoving] = useTransition();
-  const editButton = `corriger-${lesson.id}`;
+  const textId = `texte-${lesson.id}`;
 
-  const stopEditing = () => {
-    setEditing(false);
-    requestAnimationFrame(() =>
-      document.getElementById(editButton)?.focus({ preventScroll: true }),
-    );
-  };
-  const save = () =>
+  const save = () => {
+    if (draft.trim() === lesson.texte) return setEditing(false);
     startSaving(async () => {
       const result = await attempt(() =>
-        correctLessonAction({ id: lesson.id, texte: text, depuis: lesson.n }),
+        correctLessonAction({ id: lesson.id, texte: draft.trim(), depuis: lesson.n }),
       );
       if (ctl.settle(result)) {
         toast.success(t('saved'));
-        stopEditing();
+        setEditing(false);
       }
     });
+  };
   const remove = () =>
     startRemoving(async () => {
       const result = await attempt(() => retireLessonAction(lesson.id));
-      if (ctl.settle(result)) {
-        toast.success(t('removed'));
-        onGone();
-      }
+      if (ctl.settle(result)) toast.success(t('removed'));
     });
 
   return (
-    <li className="px-3 py-3.5">
-      {editing && !ctl.stale ? (
-        <form action={save} className="grid gap-3">
-          <Field label={t('lessonText')} aside={<Count value={text} max={max} />}>
-            <Textarea
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              maxLength={max}
-              rows={3}
-              autoGrow
-            />
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="submit"
-              size="sm"
-              variant="primary"
-              loading={saving}
-              disabled={text.trim() === ''}
-            >
-              {t('save')}
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={stopEditing}>
-              {t('cancel')}
-            </Button>
-          </div>
-        </form>
-      ) : (
+    <Line
+      textId={textId}
+      editor={
+        editing && !ctl.stale ? (
+          <LineEditor
+            label={t('lessonText')}
+            value={draft}
+            onChange={setDraft}
+            onSave={save}
+            onCancel={() => setEditing(false)}
+            busy={saving}
+            maxLength={max}
+          />
+        ) : undefined
+      }
+      actions={
         <>
-          <p
-            id={`texte-${lesson.id}`}
-            className="text-body [overflow-wrap:anywhere] whitespace-pre-wrap text-fg"
-          >
-            {lesson.texte}
-          </p>
-          <p className="mt-1 flex flex-wrap gap-x-1.5 text-label text-muted">
-            <span>{lesson.projet ? repoLabel(lesson.projet) : t('allRepos')}</span>
-            <span aria-hidden="true">·</span>
-            <span>
-              <time dateTime={lesson.accepteeLe.toISOString()}>
-                {t('acceptedOn', { date: formatDate(lesson.accepteeLe, locale) })}
-              </time>
-            </span>
-          </p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            {!ctl.stale && (
-              <Button
-                id={editButton}
-                aria-describedby={`texte-${lesson.id}`}
-                size="sm"
-                variant="quiet"
-                onClick={() => {
-                  setText(lesson.texte);
-                  setEditing(true);
-                }}
-              >
-                {t('edit')}
-              </Button>
-            )}
-            <AlertDialog
-              trigger={
-                <Button
-                  size="sm"
-                  variant="quiet"
-                  loading={removing}
-                  aria-describedby={`texte-${lesson.id}`}
-                >
-                  {t('remove')}
-                </Button>
-              }
-              title={t('removeTitle')}
-              description={t('removeDescription')}
-              confirmLabel={t('remove')}
-              cancelLabel={t('cancel')}
-              onConfirm={remove}
-            />
-          </div>
+          {lesson.versions.length > 1 && (
+            <Btn kind="quiet" aria-expanded={history} aria-describedby={textId} onClick={onHistory}>
+              {t('history')}
+            </Btn>
+          )}
+          {!ctl.stale && (
+            <Btn
+              kind="quiet"
+              aria-describedby={textId}
+              onClick={() => {
+                setDraft(lesson.texte);
+                setEditing(true);
+              }}
+            >
+              {t('edit')}
+            </Btn>
+          )}
+          <Btn kind="quiet" busy={removing} aria-describedby={textId} onClick={remove}>
+            {t('remove')}
+          </Btn>
         </>
-      )}
-      <History
-        cible="lecon"
-        id={lesson.id}
-        versions={lesson.versions}
-        latest={lesson.n}
-        ctl={ctl}
-        describedBy={`texte-${lesson.id}`}
-      />
-    </li>
+      }
+      below={
+        <AnimatePresence initial={false}>
+          {history && (
+            <Versions
+              cible="lecon"
+              id={lesson.id}
+              versions={lesson.versions}
+              latest={lesson.n}
+              ctl={ctl}
+              skipLatest
+            />
+          )}
+        </AnimatePresence>
+      }
+    >
+      <span className="whitespace-pre-wrap">{lesson.texte}</span>
+    </Line>
   );
 }
 
-function LessonsSection({
+function LessonsCard({
   lessons,
   repos,
   max,
@@ -447,161 +370,126 @@ function LessonsSection({
   ctl: Control;
 }) {
   const t = useTranslations('memory');
-  const [text, setText] = useState('');
-  const [choice, setChoice] = useState(ALL_REPOS);
-  const [adding, startAdding] = useTransition();
-  const field = useRef<HTMLDivElement>(null);
+  const r = useTranslations('reglages');
+  const choices = [
+    ...new Set([...repos, ...lessons.flatMap((l) => (l.projet ? [l.projet] : []))]),
+  ].sort();
+  const [repo, setRepo] = useState(ALL_REPOS);
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [hist, setHist] = useState<string | null>(null);
+  const [pending, startAdding] = useTransition();
+  const list = lessons.filter((l) => (l.projet ?? ALL_REPOS) === repo);
 
-  const add = () =>
+  const add = () => {
+    if (!draft.trim()) return;
     startAdding(async () => {
       const result = await attempt(() =>
-        writeLessonAction({ texte: text, projet: projectOf(choice) }),
+        writeLessonAction({ texte: draft.trim(), projet: projectOf(repo) }),
       );
       if (ctl.settle(result)) {
         toast.success(t('added'));
-        setText('');
+        setDraft('');
+        setAdding(false);
       }
     });
-  // la ligne retirée emporte le bouton qui avait le focus : il passe au champ d'écriture, s'il y en a un
-  const focusField = () =>
-    requestAnimationFrame(() =>
-      field.current?.querySelector('textarea')?.focus({ preventScroll: true }),
-    );
+  };
 
   return (
-    <Section title={t('lessonsTitle')} description={t('lessonsDescription')} className="mt-0">
-      <ErrorNotice error={ctl.error} max={max} />
-      {ctl.stale ? (
-        <Reconnect />
-      ) : (
-        <form action={add} className="mb-6 grid max-w-xl gap-4">
-          <div ref={field}>
-            <Field label={t('newLesson')} aside={<Count value={text} max={max} />}>
-              <Textarea
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                maxLength={max}
-                rows={3}
-                autoGrow
-                placeholder={t('lessonPlaceholder')}
-              />
-            </Field>
-          </div>
-          <Field label={t('repository')}>
-            <Select
-              className="w-full"
-              value={choice}
-              onValueChange={setChoice}
-              options={[
-                { value: ALL_REPOS, label: t('allRepos') },
-                ...repos.map((repo) => ({ value: repo, label: repoLabel(repo) })),
-              ]}
-            />
-          </Field>
-          <Button
-            type="submit"
-            variant="primary"
-            loading={adding}
-            disabled={text.trim() === ''}
-            className="w-fit"
-          >
-            {t('addLesson')}
-          </Button>
-        </form>
-      )}
-      {lessons.length > 0 ? (
-        <GlassCard className="p-1.5">
-          <ul aria-label={t('lessonsTitle')} className="divide-y divide-line">
-            {lessons.map((lesson) => (
-              <LessonRow key={lesson.id} lesson={lesson} ctl={ctl} max={max} onGone={focusField} />
-            ))}
-          </ul>
-        </GlassCard>
-      ) : (
-        <EmptyState
-          title={t('noLessons')}
-          description={ctl.stale ? undefined : t('noLessonsHint')}
-          className="py-8"
+    <Card i={0} className="p-0">
+      <div className="flex items-center justify-between gap-4 px-5 pt-4">
+        <H id="lecons-titre">{t('lessonsTitle')}</H>
+        {!ctl.stale && <Btn onClick={() => setAdding(true)}>{t('newLesson')}</Btn>}
+      </div>
+      <ErrorLine error={ctl.error} max={max} />
+      {ctl.stale && <Reconnect />}
+      <div className="px-5 pt-3">
+        <Segmented
+          id="lesson-repo"
+          label={t('repository')}
+          value={repo}
+          onChange={(v) => {
+            setRepo(v);
+            setHist(null);
+          }}
+          options={[
+            { v: ALL_REPOS, label: r('allRepos') },
+            ...choices.map((v) => ({ v, label: short(v) })),
+          ]}
         />
-      )}
-    </Section>
-  );
-}
-
-function ThreadsSection({
-  threads,
-  max,
-  ctl,
-}: {
-  threads: MemoryThread[];
-  max: number;
-  ctl: Control;
-}) {
-  const t = useTranslations('memory');
-  return (
-    <Section title={t('threadsTitle')} description={t('threadsDescription')} className="mt-0">
-      <ErrorNotice error={ctl.error} max={max} />
-      {/* « Remettre » est le seul geste de cette partie : sans lui, rien à dire */}
-      {ctl.stale && hasOlderVersion(threads) && (
-        <div className="mb-4">
-          <Reconnect message="reconnectThreads" />
-        </div>
-      )}
-      {threads.length > 0 ? (
-        <GlassCard className="p-1.5">
-          <ul aria-label={t('threadsTitle')} className="divide-y divide-line">
-            {threads.map((thread) => (
-              <li key={thread.id} className="px-3 py-3.5">
-                <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                  <span
-                    id={`titre-${thread.id}`}
-                    className="min-w-0 text-body font-medium [overflow-wrap:anywhere] text-fg"
-                  >
-                    {thread.titre}
-                  </span>
-                  {thread.absorbe && <Badge>{t('merged')}</Badge>}
-                  {thread.clos && <Badge>{t('closedMark')}</Badge>}
-                </p>
-                {thread.projet && (
-                  <p className="mt-0.5 text-label text-muted">{repoLabel(thread.projet)}</p>
-                )}
-                <History
-                  cible="fil"
-                  id={thread.id}
-                  versions={thread.versions}
-                  latest={thread.n}
-                  ctl={ctl}
-                  describedBy={`titre-${thread.id}`}
-                />
-              </li>
+      </div>
+      <AnimatePresence initial={false}>
+        {adding && !ctl.stale && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden"
+          >
+            <div className="flex gap-2 px-5 pt-4">
+              <input
+                // biome-ignore lint/a11y/noAutofocus: le champ s'ouvre sur un clic, le curseur y va
+                autoFocus
+                aria-label={t('newLesson')}
+                value={draft}
+                maxLength={max}
+                onChange={(e) => setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') add();
+                  if (e.key === 'Escape') setAdding(false);
+                }}
+                placeholder={r('lessonPlaceholder')}
+                className={inputCls}
+              />
+              <Btn kind="primary" disabled={!draft.trim()} busy={pending} onClick={add}>
+                {r('add')}
+              </Btn>
+              <Btn kind="quiet" className="h-10" onClick={() => setAdding(false)}>
+                {t('cancel')}
+              </Btn>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.ul
+          key={repo}
+          aria-labelledby="lecons-titre"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }}
+          className="mt-2"
+        >
+          <AnimatePresence initial={false}>
+            {list.map((l) => (
+              <LessonLine
+                key={l.id}
+                lesson={l}
+                ctl={ctl}
+                max={max}
+                history={hist === l.id}
+                onHistory={() => setHist(hist === l.id ? null : l.id)}
+              />
             ))}
-          </ul>
-        </GlassCard>
-      ) : (
-        <EmptyState title={t('noThreads')} description={t('noThreadsHint')} className="py-8" />
-      )}
-    </Section>
+          </AnimatePresence>
+          {list.length === 0 && (
+            <li className="px-5 py-6 text-center text-[14px] text-muted">{r('noLessonsHere')}</li>
+          )}
+        </motion.ul>
+      </AnimatePresence>
+    </Card>
   );
 }
 
-// Un réglage du compte de cette section, comme l'interrupteur des managers : le réglage `noter` (T65, C16) et celui du
-// rêve (T61). Il suit le clic tout de suite, et un refus le remet comme la page le relit. Ni texte poussé ni connexion
-// récente (D37).
-function MemorySwitch({
-  on,
-  action,
-  id,
-  label,
-  hint,
-  failed,
-}: {
-  on: boolean;
-  action: (on: boolean) => Promise<{ ok: boolean }>;
-  id: string;
-  label: string;
-  hint: string;
-  failed: string;
-}) {
+// Un réglage du compte, comme l'interrupteur des managers : le réglage `noter` (T65, C16) et celui du rêve (T61). Il
+// suit le clic tout de suite, et un refus le remet comme la page le relit. Ni texte poussé ni connexion récente (D37).
+function useSetting(
+  on: boolean,
+  action: (on: boolean) => Promise<{ ok: boolean }>,
+  failed: string,
+  saved?: string,
+) {
   const [shown, setShown] = useOptimistic(on);
   const [, startTransition] = useTransition();
   const toggle = (next: boolean) =>
@@ -610,104 +498,18 @@ function MemorySwitch({
       try {
         const { ok } = await action(next);
         if (!ok) toast.error(failed);
+        else if (saved) toast.success(saved);
       } catch {
         toast.error(failed);
       }
     });
-  return (
-    <GlassCard className="mb-4 grid gap-2 p-4">
-      <Switch label={label} checked={shown} onCheckedChange={toggle} aria-describedby={id} />
-      <p id={id} className="text-label text-muted">
-        {nb(hint)}
-      </p>
-    </GlassCard>
-  );
-}
-
-// Les notes de l'agent (D38) : le texte se lit dans l'historique, la liste n'en montre que le début. Aucune écriture
-// depuis le site, hors « Remettre cette version ».
-function NotesSection({
-  notes,
-  open,
-  max,
-  ctl,
-}: {
-  notes: MemoryNote[];
-  open: boolean;
-  max: number;
-  ctl: Control;
-}) {
-  const t = useTranslations('memory');
-  const locale = useLocale();
-  return (
-    <Section title={t('notesTitle')} description={t('notesDescription')} className="mt-0">
-      <MemorySwitch
-        on={open}
-        action={setNotesOpenAction}
-        id="notes-remember"
-        label={t('notesToggle')}
-        hint={t('notesToggleHint')}
-        failed={t('notesToggleFailed')}
-      />
-      <ErrorNotice error={ctl.error} max={max} />
-      {ctl.stale && hasOlderVersion(notes) && (
-        <div className="mb-4">
-          <Reconnect message="reconnectThreads" />
-        </div>
-      )}
-      {notes.length > 0 ? (
-        <GlassCard className="p-1.5">
-          <ul aria-label={t('notesTitle')} className="divide-y divide-line">
-            {notes.map((note) => (
-              <li key={note.id} className="px-3 py-3.5">
-                <p
-                  id={`note-${note.id}`}
-                  className="text-body [overflow-wrap:anywhere] whitespace-pre-wrap text-fg"
-                >
-                  {note.titre}
-                </p>
-                <p className="mt-1 flex flex-wrap gap-x-1.5 text-label text-muted">
-                  {note.outil && (
-                    <>
-                      <span>{note.outil}</span>
-                      <span aria-hidden="true">·</span>
-                    </>
-                  )}
-                  {note.projet && (
-                    <>
-                      <span>{repoLabel(note.projet)}</span>
-                      <span aria-hidden="true">·</span>
-                    </>
-                  )}
-                  <span>
-                    <time dateTime={note.creeLe.toISOString()}>
-                      {t('writtenOn', { date: formatDate(note.creeLe, locale) })}
-                    </time>
-                  </span>
-                </p>
-                <History
-                  cible="note"
-                  id={note.id}
-                  versions={note.versions}
-                  latest={note.n}
-                  ctl={ctl}
-                  describedBy={`note-${note.id}`}
-                />
-              </li>
-            ))}
-          </ul>
-        </GlassCard>
-      ) : (
-        <EmptyState title={t('noNotes')} description={t('noNotesHint')} className="py-8" />
-      )}
-    </Section>
-  );
+  return [shown, toggle] as const;
 }
 
 const ACTION = {
-  ajouter: { title: 'actionAdd', accept: 'acceptAdd', done: 'added' },
-  retirer: { title: 'actionRemove', accept: 'acceptRemove', done: 'removed' },
-  clore: { title: 'actionClose', accept: 'acceptClose', done: 'closedDone' },
+  ajouter: { title: 'actionAdd', done: 'added' },
+  retirer: { title: 'actionRemove', done: 'removed' },
+  clore: { title: 'actionClose', done: 'closedDone' },
 } as const;
 
 // Une preuve : une session (son outil, sa date, sa branche, la clé réduite, « session externe ») ou une note de l'agent,
@@ -715,178 +517,165 @@ const ACTION = {
 function ProofItem({ proof, cle }: { proof: Proposal['preuves'][number]; cle: string | null }) {
   const t = useTranslations('memory');
   const locale = useLocale();
-  const date = <time dateTime={proof.date.toISOString()}>{formatDate(proof.date, locale)}</time>;
-  if (proof.outil === 'mcp_remember') {
-    return (
-      <li className="py-2 text-label text-muted">
-        <p>
-          {t('byAgent')} · {date}
-        </p>
-        {proof.extrait && (
-          <p className="mt-1 whitespace-pre-wrap text-fg-2 [overflow-wrap:anywhere]">
-            {proof.extrait}
-          </p>
-        )}
-      </li>
-    );
-  }
+  const parts: ReactNode[] =
+    proof.outil === 'mcp_remember'
+      ? [t('byAgent'), formatDate(proof.date, locale)]
+      : [
+          (SOURCE_KIND_LABELS as Record<string, string>)[proof.outil] ?? proof.outil,
+          formatDate(proof.date, locale),
+          ...(proof.branche ? [t('onBranch', { branche: proof.branche })] : []),
+          ...(cle ? [cle] : []),
+          ...(proof.externe ? [t('externalSession')] : []),
+        ];
   return (
-    <li className="flex flex-wrap items-center gap-x-1.5 gap-y-1 py-2 text-label text-muted">
-      <span>{(SOURCE_KIND_LABELS as Record<string, string>)[proof.outil] ?? proof.outil}</span>
-      <span aria-hidden="true">·</span>
-      {date}
-      {proof.branche && (
-        <>
-          <span aria-hidden="true">·</span>
-          <span className="[overflow-wrap:anywhere]">
-            {t('onBranch', { branche: proof.branche })}
-          </span>
-        </>
-      )}
-      {cle && (
-        <>
-          <span aria-hidden="true">·</span>
-          <code className="[overflow-wrap:anywhere] text-fg-2">{cle}</code>
-        </>
-      )}
-      {proof.externe && <Badge>{t('externalSession')}</Badge>}
+    <li className="flex items-start gap-2 text-[13px] text-muted">
+      <span className="mt-[7px] size-1.5 shrink-0 rounded-full bg-f3" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        {parts.join(' · ')}
+        {proof.outil === 'mcp_remember' && proof.extrait && (
+          <span className="mt-0.5 block whitespace-pre-wrap text-fg-2">{proof.extrait}</span>
+        )}
+      </span>
     </li>
   );
 }
 
-// Une suggestion du rêve : ce qu'elle ferait, à quelle fréquence, ses preuves à ouvrir, et deux gestes. Pour un ajout, le
-// texte se relit et se modifie (vide pour les notes : il s'écrit avant d'accepter). Retirer et clore sont décidés sans
-// connexion récente ; un ajout l'exige, et la section le dit.
-function ProposalRow({
-  proposal,
-  ctl,
-  max,
-  onGone,
-}: {
-  proposal: Proposal;
-  ctl: Control;
-  max: number;
-  onGone: () => void;
-}) {
+// Une suggestion du rêve : ce qu'elle ferait, ses preuves à ouvrir, Rejeter et Accepter. Pour un ajout, le texte se
+// corrige avant d'accepter (vide pour les notes : il s'écrit d'abord). Retirer et clore sont décidés sans connexion
+// récente ; un ajout l'exige.
+function ProposalItem({ proposal, ctl, max }: { proposal: Proposal; ctl: Control; max: number }) {
   const t = useTranslations('memory');
+  const r = useTranslations('reglages');
   const adds = proposal.action === 'ajouter';
   const kind = ACTION[proposal.action];
   const [text, setText] = useState(proposal.texte);
-  const [open, setOpen] = useState(false);
+  const unfinished = adds && unfinishedLesson(text);
+  const [editing, setEditing] = useState(adds && (proposal.texte.trim() === '' || unfinished));
+  const [proofs, setProofs] = useState(false);
   const [accepting, startAccepting] = useTransition();
   const [rejecting, startRejecting] = useTransition();
   const title = `proposition-${proposal.id}`;
-  const panel = `preuves-${proposal.id}`;
-  // Un texte qui finit par « … » attend encore son remède : la ligne d'aide (celle de Field, `<id>-note`) le dit.
   const field = `proposition-texte-${proposal.id}`;
-  const unfinished = adds && unfinishedLesson(text);
 
   const accept = () =>
     startAccepting(async () => {
       const result = await attempt(() =>
         acceptProposalAction({ id: proposal.id, ...(adds ? { texte: text } : {}) }),
       );
-      if (ctl.settle(result)) {
-        toast.success(t(kind.done));
-        onGone();
-      }
+      if (ctl.settle(result)) toast.success(t(kind.done));
     });
   const reject = () =>
     startRejecting(async () => {
       const result = await attempt(() => rejectProposalAction(proposal.id));
-      if (ctl.settle(result)) {
-        toast.success(t('rejectedDone'));
-        onGone();
-      }
+      if (ctl.settle(result)) toast.success(t('rejectedDone'));
     });
 
   return (
-    <li className="px-3 py-3.5">
-      <p id={title} className="flex flex-wrap gap-x-1.5 text-label text-muted">
-        <span className="font-semibold text-fg-2">{t(kind.title)}</span>
-        <span aria-hidden="true">·</span>
-        <span>{proposal.projet ? repoLabel(proposal.projet) : t('allRepos')}</span>
-        {proposal.sessionsTouchees !== null && proposal.sessionsPeriode !== null && (
-          <>
-            <span aria-hidden="true">·</span>
-            <span>
-              {t('frequency', { n: proposal.sessionsTouchees, m: proposal.sessionsPeriode })}
-            </span>
-          </>
-        )}
-      </p>
-      <form action={accept} className="mt-2 grid gap-3">
-        {adds ? (
-          <Field
+    <motion.li
+      layout
+      exit={{ opacity: 0, x: 24, transition: { duration: 0.2 } }}
+      className="border-b border-line px-5 py-3.5 last:border-b-0"
+    >
+      {editing && !ctl.stale ? (
+        <div>
+          <textarea
             id={field}
-            label={t('proposalText')}
-            aside={<Count value={text} max={max} />}
-            help={unfinished ? t('proposalUnfinished') : undefined}
-          >
-            <Textarea
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              maxLength={max}
-              rows={3}
-              autoGrow
-              placeholder={t('proposalPlaceholder')}
-            />
-          </Field>
-        ) : (
-          <p className="text-body whitespace-pre-wrap text-fg [overflow-wrap:anywhere]">
-            {proposal.texte}
-          </p>
-        )}
-        <div className="flex flex-wrap gap-2">
-          {!(adds && ctl.stale) && (
-            <Button
-              type="submit"
-              size="sm"
-              variant="primary"
-              loading={accepting}
-              disabled={adds && (text.trim() === '' || unfinished)}
-              aria-describedby={unfinished ? `${title} ${field}-note` : title}
-            >
-              {t(kind.accept)}
-            </Button>
+            aria-label={t('proposalText')}
+            aria-describedby={unfinished ? `${field}-note` : undefined}
+            value={text}
+            maxLength={max}
+            rows={2}
+            onChange={(e) => setText(e.target.value)}
+            placeholder={t('proposalPlaceholder')}
+            className={cn(inputCls, 'h-auto resize-none py-2.5 leading-[1.5]')}
+          />
+          {unfinished && (
+            <p id={`${field}-note`} className="mt-1.5 text-[12px] text-warning">
+              {t('proposalUnfinished')}
+            </p>
           )}
-          <Button
-            type="button"
-            size="sm"
-            variant="quiet"
-            loading={rejecting}
-            aria-describedby={title}
-            onClick={reject}
-          >
-            {t('reject')}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            aria-expanded={open}
-            aria-controls={panel}
-            aria-describedby={title}
-            onClick={() => setOpen(!open)}
-          >
-            {open ? t('hideEvidence') : t('showEvidence')}
-          </Button>
         </div>
-      </form>
-      <div id={panel} hidden={!open}>
-        <ul aria-label={t('evidenceList')} className="divide-y divide-line">
-          {proposal.preuves.map((proof) => (
-            <ProofItem key={proof.id} proof={proof} cle={proposal.cle} />
-          ))}
-        </ul>
+      ) : (
+        <div className="text-[14px] leading-[1.5] whitespace-pre-wrap [overflow-wrap:anywhere]">
+          {text}
+        </div>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <span id={title} className="mr-auto text-[12px] text-muted">
+          {t(kind.title)} ·{' '}
+          <span className="font-mono">
+            {proposal.projet ? short(proposal.projet) : r('allRepos')}
+          </span>
+          {proposal.sessionsTouchees !== null && proposal.sessionsPeriode !== null && (
+            <> · {t('frequency', { n: proposal.sessionsTouchees, m: proposal.sessionsPeriode })}</>
+          )}
+        </span>
+        <Btn
+          kind="quiet"
+          aria-expanded={proofs}
+          aria-describedby={title}
+          onClick={() => setProofs(!proofs)}
+        >
+          {r('proofs')}
+          <motion.svg
+            aria-hidden="true"
+            animate={{ rotate: proofs ? 180 : 0 }}
+            viewBox="0 0 16 16"
+            className="size-3"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+          >
+            <path d="m4 6 4 4 4-4" />
+          </motion.svg>
+        </Btn>
+        {adds && !editing && !ctl.stale && (
+          <Btn kind="quiet" aria-describedby={title} onClick={() => setEditing(true)}>
+            {t('edit')}
+          </Btn>
+        )}
+        <Btn kind="quiet" busy={rejecting} aria-describedby={title} onClick={reject}>
+          {t('reject')}
+        </Btn>
+        {!(adds && ctl.stale) && (
+          <Btn
+            className="h-8"
+            busy={accepting}
+            disabled={adds && (text.trim() === '' || unfinished)}
+            aria-describedby={unfinished ? `${title} ${field}-note` : title}
+            onClick={accept}
+          >
+            {r('accept')}
+          </Btn>
+        )}
       </div>
-    </li>
+      <AnimatePresence initial={false}>
+        {proofs && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            className="overflow-hidden"
+          >
+            <ul
+              aria-label={t('evidenceList')}
+              className="mt-2 space-y-1.5 rounded-xl bg-selected p-3"
+            >
+              {proposal.preuves.map((proof) => (
+                <ProofItem key={proof.id} proof={proof} cle={proposal.cle} />
+              ))}
+            </ul>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </motion.li>
   );
 }
 
 // Les suggestions du rêve (T61 ; D39) et son interrupteur : coupé, rien de nouveau n'est écrit, mais les suggestions
-// ouvertes restent visibles et se décident encore.
-function ProposalsSection({
+// ouvertes restent et se décident encore.
+function ProposalsCard({
   proposals,
   on,
   max,
@@ -898,50 +687,210 @@ function ProposalsSection({
   ctl: Control;
 }) {
   const t = useTranslations('memory');
-  const region = useRef<HTMLDivElement>(null);
-  // la ligne décidée emporte le bouton qui avait le focus : il passe à la liste
-  const focusRegion = () =>
-    requestAnimationFrame(() => region.current?.focus({ preventScroll: true }));
+  const r = useTranslations('reglages');
+  const [shown, toggle] = useSetting(on, setDreamOnAction, t('dreamToggleFailed'), r('saved'));
   return (
-    <Section title={t('dreamTitle')} description={t('dreamDescription')} className="mt-0">
-      <MemorySwitch
-        on={on}
-        action={setDreamOnAction}
-        id="dream-hint"
-        label={t('dreamToggle')}
-        hint={t('dreamToggleHint')}
-        failed={t('dreamToggleFailed')}
-      />
-      <ErrorNotice error={ctl.error} max={max} />
-      {ctl.stale && proposals.some((proposal) => proposal.action === 'ajouter') && (
-        <div className="mb-4">
-          <Reconnect message="reconnectProposals" />
-        </div>
-      )}
-      <div ref={region} tabIndex={-1} className="outline-none">
-        {proposals.length > 0 ? (
-          <GlassCard className="p-1.5">
-            <ul aria-label={t('proposalsList')} className="divide-y divide-line">
-              {proposals.map((proposal) => (
-                <ProposalRow
-                  key={proposal.id}
-                  proposal={proposal}
-                  ctl={ctl}
-                  max={max}
-                  onGone={focusRegion}
-                />
-              ))}
-            </ul>
-          </GlassCard>
-        ) : (
-          <EmptyState
-            title={t('noProposals')}
-            description={on ? t('noProposalsHint') : t('noProposalsOff')}
-            className="py-8"
-          />
-        )}
+    <Card i={2} className="p-0">
+      <div className="flex items-center justify-between gap-4 px-5 pt-4">
+        <H>{t('dreamTitle')}</H>
+        <BigSwitch
+          checked={shown}
+          onCheckedChange={toggle}
+          aria-label={t('dreamToggle')}
+          aria-describedby="dream-hint"
+        />
       </div>
-    </Section>
+      <p id="dream-hint" className="sr-only">
+        {nb(t('dreamToggleHint'))}
+      </p>
+      <ErrorLine error={ctl.error} max={max} />
+      {ctl.stale && proposals.some((p) => p.action === 'ajouter') && (
+        <Reconnect message="reconnectProposals" />
+      )}
+      <ul aria-label={t('proposalsList')} className="mt-2">
+        <AnimatePresence initial={false}>
+          {proposals.map((p) => (
+            <ProposalItem key={p.id} proposal={p} ctl={ctl} max={max} />
+          ))}
+        </AnimatePresence>
+        {proposals.length === 0 && (
+          <li className="px-5 py-6 text-center text-[14px] text-muted">
+            {shown ? r('nothingToReview') : t('noProposalsOff')}
+          </li>
+        )}
+      </ul>
+    </Card>
+  );
+}
+
+function ThreadsCard({
+  threads,
+  max,
+  ctl,
+}: {
+  threads: MemoryThread[];
+  max: number;
+  ctl: Control;
+}) {
+  const t = useTranslations('memory');
+  const r = useTranslations('reglages');
+  const locale = useLocale();
+  const [open, setOpen] = useState<string | null>(null);
+  return (
+    <Card i={1} className="p-0">
+      <div className="px-5 pt-4">
+        <H id="fils-titre">{t('threadsTitle')}</H>
+      </div>
+      <ErrorLine error={ctl.error} max={max} />
+      {/* « Remettre » est le seul geste de cette carte : sans lui, rien à dire */}
+      {ctl.stale && hasOlderVersion(threads) && <Reconnect message="reconnectThreads" />}
+      <ul aria-labelledby="fils-titre" className="mt-1">
+        {threads.map((th) => {
+          const last = th.versions.at(-1)?.creeLe;
+          return (
+            <li key={th.id} className="border-b border-line px-5 py-3 last:border-b-0">
+              <div className="flex items-center gap-3">
+                <div className="min-w-0 flex-1">
+                  <div id={`titre-${th.id}`} className="truncate text-[14px] font-medium">
+                    {th.titre}
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2 text-[12px] text-muted">
+                    {th.projet && (
+                      <span className="rounded-md bg-selected px-1.5 py-0.5 font-mono text-muted">
+                        {repoLabel(th.projet)}
+                      </span>
+                    )}
+                    {th.absorbe && (
+                      <span className="rounded-md bg-selected px-1.5 py-0.5">{t('merged')}</span>
+                    )}
+                    {th.clos && (
+                      <span className="rounded-md bg-selected px-1.5 py-0.5">
+                        {t('closedMark')}
+                      </span>
+                    )}
+                    {last && formatDate(last, locale)}
+                  </div>
+                </div>
+                <Btn
+                  kind="quiet"
+                  aria-expanded={open === th.id}
+                  aria-describedby={`titre-${th.id}`}
+                  onClick={() => setOpen(open === th.id ? null : th.id)}
+                >
+                  {t('history')}
+                </Btn>
+              </div>
+              <AnimatePresence initial={false}>
+                {open === th.id && (
+                  <Versions
+                    cible="fil"
+                    id={th.id}
+                    versions={th.versions}
+                    latest={th.n}
+                    ctl={ctl}
+                    timeline
+                  />
+                )}
+              </AnimatePresence>
+            </li>
+          );
+        })}
+        {threads.length === 0 && (
+          <li className="px-5 py-6 text-center text-[14px] text-muted">{r('noThreads')}</li>
+        )}
+      </ul>
+    </Card>
+  );
+}
+
+// Les notes de l'agent (D38) et l'interrupteur `noter` : le texte de chaque note, qui l'a écrite et quand. Aucune
+// écriture depuis le site, hors « Remettre » une version.
+function NotesCard({
+  notes,
+  open: on,
+  max,
+  ctl,
+}: {
+  notes: MemoryNote[];
+  open: boolean;
+  max: number;
+  ctl: Control;
+}) {
+  const t = useTranslations('memory');
+  const r = useTranslations('reglages');
+  const locale = useLocale();
+  const [shown, toggle] = useSetting(on, setNotesOpenAction, t('notesToggleFailed'), r('saved'));
+  const [hist, setHist] = useState<string | null>(null);
+  return (
+    <Card i={3} className="p-0">
+      <div className="px-5 pt-4">
+        <H
+          right={
+            <BigSwitch
+              checked={shown}
+              onCheckedChange={toggle}
+              aria-label={t('notesToggle')}
+              aria-describedby="notes-remember"
+            />
+          }
+        >
+          {t('notesTitle')}
+        </H>
+        <div id="notes-remember" className="text-[13px] text-muted">
+          {r('notesSub')}
+        </div>
+      </div>
+      <ErrorLine error={ctl.error} max={max} />
+      {ctl.stale && hasOlderVersion(notes) && <Reconnect message="reconnectThreads" />}
+      <ul
+        aria-label={t('notesTitle')}
+        className={cn('mt-2 transition-opacity duration-300', !shown && 'opacity-40')}
+      >
+        {notes.map((n) => (
+          <li key={n.id} className="border-b border-line px-5 py-3 last:border-b-0">
+            <div className="flex items-start gap-3">
+              <div
+                id={`note-${n.id}`}
+                className="min-w-0 flex-1 text-[14px] leading-[1.5] whitespace-pre-wrap [overflow-wrap:anywhere]"
+              >
+                {n.titre}
+              </div>
+              <div className="shrink-0 pt-0.5 text-right text-[12px] leading-[1.4] text-muted">
+                {n.outil ?? (n.projet ? short(n.projet) : '')}
+                <br />
+                {formatDate(n.creeLe, locale)}
+              </div>
+            </div>
+            {n.versions.length > 1 && (
+              <Btn
+                kind="quiet"
+                className="mt-1 -ml-2.5"
+                aria-expanded={hist === n.id}
+                aria-describedby={`note-${n.id}`}
+                onClick={() => setHist(hist === n.id ? null : n.id)}
+              >
+                {t('history')}
+              </Btn>
+            )}
+            <AnimatePresence initial={false}>
+              {hist === n.id && (
+                <Versions
+                  cible="note"
+                  id={n.id}
+                  versions={n.versions}
+                  latest={n.n}
+                  ctl={ctl}
+                  skipLatest
+                />
+              )}
+            </AnimatePresence>
+          </li>
+        ))}
+        {notes.length === 0 && (
+          <li className="px-5 py-6 text-center text-[14px] text-muted">{r('noNotes')}</li>
+        )}
+      </ul>
+    </Card>
   );
 }
 
@@ -974,17 +923,21 @@ export function MemorySection({
   const proposals = useControl(stale, () => setExpired(true));
   if (!data) {
     return (
-      <Notice tone="error" live="alert">
+      <p role="alert" className="text-[14px] text-destructive">
         {nb(t('loadFailed'))}
-      </Notice>
+      </p>
     );
   }
   return (
-    <div className="grid gap-12">
-      <ProposalsSection proposals={data.proposals} on={data.dreamOn} max={max} ctl={proposals} />
-      <LessonsSection lessons={data.lessons} repos={data.repos} max={max} ctl={lessons} />
-      <ThreadsSection threads={data.threads} max={max} ctl={threads} />
-      <NotesSection notes={data.notes} open={data.notesOpen} max={max} ctl={notes} />
+    <div className="grid grid-cols-2 items-start gap-4 max-lg:grid-cols-1">
+      <div className="space-y-4">
+        <LessonsCard lessons={data.lessons} repos={data.repos} max={max} ctl={lessons} />
+        <ProposalsCard proposals={data.proposals} on={data.dreamOn} max={max} ctl={proposals} />
+      </div>
+      <div className="space-y-4">
+        <ThreadsCard threads={data.threads} max={max} ctl={threads} />
+        <NotesCard notes={data.notes} open={data.notesOpen} max={max} ctl={notes} />
+      </div>
     </div>
   );
 }

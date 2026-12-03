@@ -1,8 +1,7 @@
-import { and, count, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
 import { cache } from 'react';
 import { z } from 'zod';
 import {
-  type CompanySize,
   DEPARTMENT_IDS,
   type Department,
   type Goal,
@@ -10,15 +9,15 @@ import {
   isJobOf,
   SENIORITY_LEVELS,
 } from '@/lib/onboarding';
-import { markBriefingsStale } from '@/server/briefing/about';
 import { db } from '@/server/db/client';
 import { members, organizations, users } from '@/server/db/schema/auth';
-import { logError } from '@/server/log';
+import { sources } from '@/server/db/schema/memory';
+import { withTenant } from '@/server/db/with-tenant';
 import type { TenantContext } from './tenant-context';
 
-// L'étape 1 de l'onboarding (docs/specs/2026-10-28-onboarding.md) : ce que la personne dit de son poste et de ses
-// attentes. Seul le propriétaire fixe service, poste, niveau et taille ; un membre ne fait que choisir ses attentes
-// (le reste vient d'un administrateur). Une étape validée ("onboardedAt" posé) ne se réécrit plus.
+// L'étape 1 de l'onboarding (docs/specs/2026-10-28-onboarding.md). Le propriétaire n'y donne que le site de
+// l'entreprise, facultatif (son poste se règle plus tard depuis Mon équipe) ; un membre choisit ses attentes (son poste
+// vient d'un administrateur). Une étape validée ("onboardedAt" posé) ne se réécrit plus.
 
 export type Placement = { department: string | null; job: string | null; seniority: number | null };
 export type OnboardingMember = Placement & {
@@ -42,13 +41,9 @@ export const PlacementSchema = z
   });
 export type ValidPlacement = z.infer<typeof PlacementSchema>;
 
-export type OwnerStep = {
-  department: Department;
-  job: string;
-  seniority: number;
-  size: CompanySize;
-  goals: Goal[];
-};
+// `website` : déjà normalisé (website/address.ts), ou null. `department` : le rôle choisi à l'arrivée, déjà vérifié
+// contre la liste ; absent ou null, le service reste tel quel (réglé plus tard depuis Mon équipe).
+export type OwnerStep = { website: string | null; department?: Department | null };
 
 // Better Auth peut ranger plusieurs rôles séparés par des virgules (comme isAdminRole, members.ts).
 export function spaceRole(role: string): 'owner' | 'admin' | 'member' {
@@ -85,36 +80,20 @@ const pending = (ctx: TenantContext) =>
   );
 
 export async function completeOwnerStep(ctx: TenantContext, step: OwnerStep): Promise<boolean> {
-  const written = await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const done = await tx
       .update(members)
-      .set({
-        department: step.department,
-        job: step.job,
-        seniority: step.seniority,
-        goals: step.goals,
-        onboardedAt: sql`now()`,
-      })
+      .set({ onboardedAt: sql`now()`, ...(step.department ? { department: step.department } : {}) })
       .where(and(pending(ctx), sql`string_to_array(${members.role}, ',') && array['owner']`))
       .returning({ id: members.id });
     if (done.length === 0) return false;
-    // La taille se pose une fois : un autre propriétaire qui passe l'étape ensuite ne réécrit pas celle de l'entreprise.
-    await tx
-      .update(organizations)
-      .set({ size: step.size })
-      .where(and(eq(organizations.id, ctx.tenantId), isNull(organizations.size)));
+    if (step.website !== null)
+      await tx
+        .update(organizations)
+        .set({ website: step.website })
+        .where(eq(organizations.id, ctx.tenantId));
     return true;
   });
-  if (written) {
-    // Le poste change ce que le point du matin retient : ses points se refont. Il est déjà enregistré : un échec
-    // ne remonte pas.
-    try {
-      await markBriefingsStale(ctx);
-    } catch (error) {
-      logError('briefing.mark_stale_failed', error, { tenantId: ctx.tenantId, userId: ctx.userId });
-    }
-  }
-  return written;
 }
 
 export async function completeMemberStep(ctx: TenantContext, goals: Goal[]): Promise<boolean> {
@@ -134,4 +113,43 @@ export async function isSoleMember(ctx: TenantContext): Promise<boolean> {
     .innerJoin(users, eq(users.id, members.userId))
     .where(and(eq(members.organizationId, ctx.tenantId), isNull(users.deletedAt)));
   return row?.n === 1;
+}
+
+// Le site donné à l'étape 1, pour l'écran de fin ; null s'il n'y en a pas.
+export async function organizationWebsite(ctx: TenantContext): Promise<string | null> {
+  const [row] = await db
+    .select({ website: organizations.website })
+    .from(organizations)
+    .where(eq(organizations.id, ctx.tenantId));
+  return row?.website ?? null;
+}
+
+/** Le chemin lisible d'une page rangée par la lecture du site (`exemple.fr/tarifs.txt` → `/tarifs`, l'accueil → `/`). */
+export const websitePagePath = (title: string, host: string): string => {
+  const slug = title.replace(`${host}/`, '').replace(/\.txt$/, '');
+  return slug === 'index' ? '/' : `/${slug}`;
+};
+
+// Les pages du site que Leon a déjà rangées pour cette personne (website/worker.ts : un dossier au nom du site, à son
+// nom), dans l'ordre de lecture. L'écran de fin les montre arriver pendant que la lecture se fait.
+export async function websitePages(ctx: TenantContext): Promise<string[]> {
+  const website = await organizationWebsite(ctx);
+  if (!website) return [];
+  const host = new URL(website).hostname;
+  const rows = await withTenant(ctx, (tx) =>
+    tx
+      .select({ title: sources.title })
+      .from(sources)
+      .where(
+        and(
+          eq(sources.tenantId, ctx.tenantId),
+          eq(sources.kind, 'document'),
+          eq(sources.ownerUserId, ctx.userId),
+          sql`${sources.metadata}->'folder'->>'name' = ${host}`,
+        ),
+      )
+      .orderBy(asc(sources.createdAt))
+      .limit(8),
+  );
+  return rows.map((row) => websitePagePath(row.title ?? '', host));
 }

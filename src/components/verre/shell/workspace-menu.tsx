@@ -71,7 +71,7 @@ export function AccountMenu({ organizationName, userName, userEmail, userImage, 
           aria-label={nb(t('accountMenu', { organization: organizationName, user: userName }))}
           // ouvert : aria-expanded (le data-state de l'élément est celui de l'infobulle, qui l'enveloppe)
           className={cn(
-            'flex w-full shrink-0 items-center gap-2.5 rounded-b-item border-t border-line p-2 text-left transition-[background-color,box-shadow] duration-150 hover:bg-hover aria-expanded:bg-hover',
+            'flex w-full shrink-0 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-[background-color,box-shadow] duration-150 hover:bg-hover aria-expanded:bg-hover',
             'group-data-[rail=replie]/rail:mt-2 group-data-[rail=replie]/rail:w-auto group-data-[rail=replie]/rail:self-center group-data-[rail=replie]/rail:rounded-full group-data-[rail=replie]/rail:border-0 group-data-[rail=replie]/rail:p-0 group-data-[rail=replie]/rail:hover:bg-transparent group-data-[rail=replie]/rail:hover:shadow-[0_0_0_2px_var(--glass),0_0_0_4px_var(--text)] group-data-[rail=replie]/rail:aria-expanded:bg-transparent group-data-[rail=replie]/rail:aria-expanded:shadow-[0_0_0_2px_var(--glass),0_0_0_4px_var(--text)]',
           )}
         >

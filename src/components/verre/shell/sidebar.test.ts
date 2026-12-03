@@ -93,14 +93,13 @@ describe('Sidebar', () => {
 
   it('nomme l’outil à reconnecter et ouvre son écran', () => {
     const out = html({ reconnect: ['gmail'] });
-    expect(out).toMatch(/class="tag c4[^"]*"><span aria-hidden="true">1<\/span>/);
+    expect(out).toContain('1 tool to reconnect');
     expect(out).toContain('href="/connections?outil=gmail"');
     expect(out).toContain('Gmail needs reconnecting');
   });
 
   it('plusieurs outils à reconnecter : les compte, sans en nommer un, et ouvre Connexions', () => {
     const out = html({ reconnect: ['gmail', 'linear'] });
-    expect(out).toMatch(/class="tag c4[^"]*"><span aria-hidden="true">2<\/span>/);
     expect(out).toContain('2 tools to reconnect');
     expect(out).toContain('2 tools need reconnecting');
     expect(out).toMatch(/<a href="\/connections" class="[^"]*text-destructive/);
@@ -118,7 +117,7 @@ describe('Sidebar', () => {
     expect(out).toMatch(/<a href="\/settings"[^>]*>(?:(?!<\/a>).)*Memory out of date/);
   });
 
-  it('liste les discussions récentes, marque celle qui est ouverte, et donne à chacune ses trois points', () => {
+  it('liste les discussions récentes, marque celle qui est ouverte, et donne à chacune sa croix', () => {
     path.current = '/discussions/d2';
     const out = html({
       recents: [
@@ -131,7 +130,7 @@ describe('Sidebar', () => {
     expect(out).toMatch(/<a href="\/discussions\/d2" aria-current="true"/);
     // la section Discussions reste marquée elle aussi
     expect(out).toMatch(/<a href="\/discussions" aria-current="page"/);
-    expect(out).toContain('aria-label="Options for “Contrat ACME”"');
-    expect(out).toContain('aria-label="Options for “Budget Nordia”"');
+    expect(out).toContain('aria-label="Delete “Contrat ACME”"');
+    expect(out).toContain('aria-label="Delete “Budget Nordia”"');
   });
 });

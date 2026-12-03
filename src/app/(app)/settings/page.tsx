@@ -16,13 +16,7 @@ import { WorkspaceSettings } from '@/components/verre/reglages/workspace';
 import { COMPUTER_TOKEN_PREFIX, listApiTokens } from '@/server/auth/api-tokens';
 import { deletionInfo } from '@/server/auth/delete-account';
 import { listGroups } from '@/server/auth/groupes';
-import {
-  canInvite,
-  dreamOffAt,
-  getMembership,
-  listMembers,
-  notesRefusedAt,
-} from '@/server/auth/members';
+import { canInvite, dreamOffAt, listMembers, notesRefusedAt } from '@/server/auth/members';
 import { managersSeeAll } from '@/server/auth/organisation';
 import {
   getSession,
@@ -77,7 +71,6 @@ export default async function SettingsPage({
     [members, groups],
     mayInvite,
     session,
-    membership,
     about,
     deletion,
     depotsEquipe,
@@ -92,7 +85,6 @@ export default async function SettingsPage({
     people,
     canInvite(ctx),
     getSession(),
-    getMembership(ctx),
     readAbout(ctx.userId),
     deletionInfo(ctx),
     listDepotsEquipe(ctx),
@@ -160,70 +152,64 @@ export default async function SettingsPage({
   const serverUrl = env.BETTER_AUTH_URL;
   const owners = members
     .filter((m) => !m.former && m.role.split(',').includes('owner'))
-    .map(({ name }) => ({ name }));
+    .map(({ name, self }) => ({ name, self }));
 
   return (
-    // Trois des quatre colonnes de l'application : une feuille de champs reste lisible, les cartes ont la taille de
-    // celles de Connexions ; jamais moins que la largeur de trois cartes.
-    <div className="max-w-[max(calc(75%-3px),876px)]">
-      <SettingsTabs
-        title={t('title')}
-        panels={{
-          profil: (
-            <>
-              <ProfileSettings
-                name={session?.user.name ?? ''}
-                email={session?.user.email ?? ''}
-                image={session?.user.image}
-                membership={membership}
-                about={about ?? ''}
-                aboutMax={ABOUT_MAX_CHARS}
-              />
-              <DeleteAccountSection info={deletion} twoFactor={twoFactor} hasPassword={password} />
-            </>
-          ),
-          securite: <SecuritySettings enabled={twoFactor} />,
-          integrations: (
-            <IntegrationsSettings
-              computers={computers}
-              assistants={assistants}
-              extensions={extensions}
-              tokens={tokens}
-              command={installCommand()}
-              instructions={claudeCodeInstructions(claude)}
-              address={RESOURCE}
-              serverUrl={serverUrl}
-              // La demande à coller dans Claude Code : il construit l'extension et la charge dans Chrome ; le jeton
-              // reste à l'utilisateur, qui le colle lui-même.
-              extensionPrompt={t('extensionPrompt', { serverUrl })}
+    <SettingsTabs
+      title={t('title')}
+      panels={{
+        profil: (
+          <>
+            <ProfileSettings
+              name={session?.user.name ?? ''}
+              email={session?.user.email ?? ''}
+              image={session?.user.image}
+              about={about ?? ''}
+              aboutMax={ABOUT_MAX_CHARS}
             />
-          ),
-          equipe: (
-            <WorkspaceSettings
-              organizationName={deletion.organizationName}
-              owners={owners}
-              admin={mayInvite}
-              sso={sso}
-              managersSeeAll={seeAll}
-              depots={depotsEquipe}
-            >
-              {deletion.isOwner && (
-                <DeleteOrganizationSection
-                  info={deletion}
-                  twoFactor={twoFactor}
-                  hasPassword={password}
-                />
-              )}
-            </WorkspaceSettings>
-          ),
-          // la section Mémoire du lot 13 (leçons, notes, fils, dépôts), cinquième groupe
-          memoire: <MemorySection recent={recent} max={LESSON_MAX} data={memory} />,
-          // ouvrir sa mémoire à un coéquipier (0109), sixième groupe
-          partage: <SharingSection data={sharing} members={members} groups={groups} />,
-          // la fiche de la personne (portrait/), visible d'elle seule, septième groupe
-          fiche: <FicheSection data={fiche} />,
-        }}
-      />
-    </div>
+            <DeleteAccountSection info={deletion} twoFactor={twoFactor} hasPassword={password} />
+          </>
+        ),
+        securite: <SecuritySettings enabled={twoFactor} />,
+        integrations: (
+          <IntegrationsSettings
+            computers={computers}
+            assistants={assistants}
+            extensions={extensions}
+            tokens={tokens}
+            command={installCommand()}
+            instructions={claudeCodeInstructions(claude)}
+            address={RESOURCE}
+            serverUrl={serverUrl}
+            // La demande à coller dans Claude Code : il construit l'extension et la charge dans Chrome ; le jeton
+            // reste à l'utilisateur, qui le colle lui-même.
+            extensionPrompt={t('extensionPrompt', { serverUrl })}
+          />
+        ),
+        equipe: (
+          <WorkspaceSettings
+            owners={owners}
+            admin={mayInvite}
+            sso={sso}
+            managersSeeAll={seeAll}
+            depots={depotsEquipe}
+          >
+            {deletion.isOwner && (
+              <DeleteOrganizationSection
+                info={deletion}
+                twoFactor={twoFactor}
+                hasPassword={password}
+              />
+            )}
+          </WorkspaceSettings>
+        ),
+        // la section Mémoire du lot 13 (leçons, notes, fils, dépôts), cinquième groupe
+        memoire: <MemorySection recent={recent} max={LESSON_MAX} data={memory} />,
+        // ouvrir sa mémoire à un coéquipier (0109), sixième groupe
+        partage: <SharingSection data={sharing} members={members} groups={groups} />,
+        // la fiche de la personne (portrait/), visible d'elle seule, septième groupe
+        fiche: <FicheSection data={fiche} />,
+      }}
+    />
   );
 }

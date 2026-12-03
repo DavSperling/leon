@@ -1,22 +1,16 @@
 'use client';
 
-import {
-  ArrowUpRight,
-  ChevronRight,
-  KeyRound,
-  ListChecks,
-  Pause,
-  Plus,
-  RotateCw,
-  Trash2,
-} from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import {
+  type ComponentProps,
   type FormEvent,
   type ReactNode,
   type RefObject,
   useEffect,
+  useId,
   useRef,
   useState,
   useTransition,
@@ -30,24 +24,20 @@ import {
   syncNowAction,
 } from '@/app/(app)/connections/actions';
 import {
-  Badge,
   Button,
   DoneMark,
-  Fact,
-  Facts,
   Field,
   Input,
   Notice,
   PanelClose,
-  PanelDone,
   PanelNote,
   Select,
   SidePanel,
-  StatusRow,
   Textarea,
   ToolLogo,
   toast,
 } from '@/components/verre';
+import { TextEffect } from '@/components/verre/motion';
 import {
   type ActionResult,
   ADMIN_CONSENT_MESSAGE,
@@ -68,11 +58,13 @@ import { cn, formatDate, formatNumber, formatSince, nb } from '@/lib/verre';
 import type { CatalogField, CatalogItem } from '@/server/connectors/catalog';
 import type { ConnectionView } from '@/server/connectors/connections';
 import { type GroupOption, usePartageLabel, usePartageOptions } from '../documents/partage';
-import { blockHeading, credentialText, scopeOf, toolState, troubleOf } from './model';
-import { stateDetail } from './parts';
+import { CopyField, Segmented, Spinner } from './bits';
+import { blockHeading, credentialText, scopeOf, troubleOf } from './model';
+import { connState, stateDetail } from './parts';
 
 /*
- * Le panneau d'un outil (la feuille de côté du kit) : brancher (bouton chez l'éditeur, ou clé), gérer chacune de ses
+ * Le panneau d'un outil (la feuille de côté du kit, au dessin de la maquette du 02/12 : 460 px, sans pied, tous les
+ * gestes dans le corps ; le pied ne sert plus qu'à confirmer une suppression) : brancher (bouton chez l'éditeur, ou clé), gérer chacune de ses
  * connexions (état, synchroniser, qui voit, pause, clé, reconnexion, suppression), réparer celle de la personne qui
  * est en panne, et dire « branché » sur place. Pause et suppression : créateur ou administrateur (`canManage`) ; clé et
  * reconnexion : créateur seul (`isCreator`) ; « Synchroniser maintenant » : tous. Les actions sont celles du serveur.
@@ -82,6 +74,14 @@ const LINK =
   'inline-flex items-center gap-0.5 font-medium text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg';
 const SMALL = 'text-label leading-[1.5] text-muted';
 const DONE_MS = 2400;
+// Les pièces de la maquette : le titre d'un bloc, le grand bouton d'encre, le bouton en contour, le champ.
+const LABEL = 'mb-2.5 text-[13px] font-semibold';
+const INK =
+  'flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-ink text-[14px] font-medium text-on-ink transition-colors hover:bg-accent-hover disabled:cursor-wait';
+const OUTLINE =
+  'flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-line bg-sheet text-[14px] font-medium transition-colors hover:border-line-strong disabled:cursor-wait';
+const FIELD =
+  'w-full rounded-xl border border-line bg-sheet px-3.5 text-[13px] outline-none placeholder:text-muted focus:border-ink disabled:opacity-60';
 
 const sinceOf = (value: FormDataEntryValue | null): SinceDays =>
   SINCE_VALUES.find((candidate) => candidate === value) ?? DEFAULT_SINCE;
@@ -97,8 +97,26 @@ function External({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-function PeriodField({ disabled }: { disabled?: boolean }) {
+function PeriodField({ disabled, panel }: { disabled?: boolean; panel?: boolean }) {
   const t = useTranslations('connections');
+  const id = useId();
+  const [since, setSince] = useState<SinceDays>(DEFAULT_SINCE);
+  if (panel)
+    return (
+      <div>
+        <h3 className={LABEL}>{t('periodLabel')}</h3>
+        <input type="hidden" name="since" value={since} />
+        <Segmented
+          id={`since-${id}`}
+          label={t('periodLabel')}
+          value={since}
+          onChange={setSince}
+          disabled={disabled}
+          options={SINCE_VALUES.map((v) => ({ v, label: t(`sinceShort.${v}`) }))}
+        />
+        <p className="mt-1.5 text-[12.5px] text-muted">{t('periodHelp')}</p>
+      </div>
+    );
   return (
     <Field label={t('periodLabel')} help={t('periodHelp')}>
       <Select
@@ -116,19 +134,56 @@ function FieldInput({
   field,
   disabled,
   first,
+  panel,
+  aside,
 }: {
   field: CatalogField;
   disabled?: boolean;
   /** Le champ que le panneau vise à l'ouverture (une clé à ressaisir). */
   first?: boolean;
+  /** Le dessin de la maquette : le nom en gras, `aside` à sa droite (« Où trouver la clé ? »). */
+  panel?: boolean;
+  aside?: ReactNode;
 }) {
   const type = inputTypeFor(field);
+  const id = useId();
   const common = {
     name: field.name,
     placeholder: field.placeholder,
     disabled,
     'data-autofocus': first ? '' : undefined,
   };
+  if (panel && type !== 'select')
+    return (
+      <div>
+        <div className="mb-2.5 flex items-center justify-between gap-3 text-[13px] font-semibold">
+          <label htmlFor={id}>{field.label}</label>
+          {aside}
+        </div>
+        {type === 'textarea' ? (
+          <textarea
+            {...common}
+            id={id}
+            rows={3}
+            spellCheck={false}
+            className={cn(FIELD, 'py-2.5 font-mono')}
+          />
+        ) : (
+          <input
+            {...common}
+            id={id}
+            type={type}
+            autoComplete="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            className={cn(FIELD, 'h-11', field.kind === 'secret' && 'font-mono')}
+          />
+        )}
+        {field.help && (
+          <p className="mt-1.5 text-[12.5px] leading-[1.45] text-muted">{nb(field.help)}</p>
+        )}
+      </div>
+    );
   return (
     <Field label={field.label} help={field.help}>
       {type === 'textarea' ? (
@@ -245,6 +300,7 @@ function KeyFields({
   shared,
   state,
   autofocus,
+  panel,
   children,
 }: {
   entry: CatalogItem;
@@ -253,9 +309,61 @@ function KeyFields({
   shared?: boolean;
   state: KeyState;
   autofocus?: boolean;
+  /** Le dessin de la maquette : la période en segments d'abord, l'aide de la clé repliée sous « Où trouver la clé ? ». */
+  panel?: boolean;
   children?: ReactNode;
 }) {
   const t = useTranslations('connections');
+  const [help, setHelp] = useState(false);
+  if (panel) {
+    const fields = keyFields(entry, replaceId, shared);
+    const helpAt = fields.findIndex((x) => x.kind === 'secret');
+    return (
+      <form id={id} onSubmit={state.submit} noValidate className="grid gap-6">
+        {!replaceId && !shared && <PeriodField panel disabled={state.pending} />}
+        {fields.map((x, i) => (
+          <div key={x.name}>
+            <FieldInput
+              field={x}
+              panel
+              disabled={state.pending}
+              first={autofocus && i === 0}
+              aside={
+                i === Math.max(helpAt, 0) && entry.keyHelp ? (
+                  <button
+                    type="button"
+                    aria-expanded={help}
+                    onClick={() => setHelp((h) => !h)}
+                    className="font-medium text-muted underline decoration-line-strong underline-offset-4 hover:text-fg"
+                  >
+                    {t('whereKeyAsk')}
+                  </button>
+                ) : undefined
+              }
+            />
+            {i === Math.max(helpAt, 0) && entry.keyHelp && (
+              <AnimatePresence initial={false}>
+                {help && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    className="overflow-hidden"
+                  >
+                    <p className="mt-3 rounded-xl bg-selected px-4 py-3 text-[13px] leading-[1.5] text-muted">
+                      {nb(entry.keyHelp)} <External href={entry.docsUrl}>{t('whereKey')}</External>
+                    </p>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            )}
+          </div>
+        ))}
+        {state.error && <Refusal>{state.error}</Refusal>}
+        {children}
+      </form>
+    );
+  }
   return (
     <form id={id} onSubmit={state.submit} noValidate className="grid gap-3.5">
       {keyFields(entry, replaceId, shared).map((x, i) => (
@@ -281,6 +389,7 @@ function OAuthFields({
   ref,
   returnTo,
   onLeave,
+  panel,
   children,
 }: {
   entry: CatalogItem;
@@ -288,6 +397,7 @@ function OAuthFields({
   ref: RefObject<HTMLFormElement | null>;
   returnTo?: OAuthReturnPath;
   onLeave: () => void;
+  panel?: boolean;
   children?: ReactNode;
 }) {
   return (
@@ -297,15 +407,15 @@ function OAuthFields({
       method="post"
       action={oauthStartPath(entry.id)}
       onSubmit={onLeave}
-      className="grid gap-3.5"
+      className={panel ? 'grid gap-6' : 'grid gap-3.5'}
     >
       {returnTo && <input type="hidden" name="retour" value={returnTo} />}
       {entry.fields
         .filter((x) => entry.oauthPreFields.includes(x.name))
         .map((x) => (
-          <FieldInput key={x.name} field={x} />
+          <FieldInput key={x.name} field={x} panel={panel} />
         ))}
-      <PeriodField />
+      <PeriodField panel={panel} />
       {entry.oauthHelp && <PanelNote>{nb(entry.oauthHelp)}</PanelNote>}
       {children}
     </form>
@@ -341,11 +451,13 @@ function PasteKey({
   shared,
   onAdded,
   onPending,
+  panel,
 }: {
   entry: CatalogItem;
   shared: RefObject<HTMLFormElement | null>;
   onAdded: (account: string) => void;
   onPending?: (pending: boolean) => void;
+  panel?: boolean;
 }) {
   const t = useTranslations('connections');
   const [open, setOpen] = useState(false);
@@ -355,7 +467,7 @@ function PasteKey({
     if (open) box.current?.querySelector<HTMLElement>('input, textarea')?.focus();
   }, [open]);
   return (
-    <div className="grid gap-3.5">
+    <div className={panel ? 'grid justify-items-center gap-4' : 'grid gap-3.5'}>
       <button
         type="button"
         aria-expanded={open}
@@ -365,22 +477,84 @@ function PasteKey({
         {t('pasteKey')}
       </button>
       {open && (
-        <div ref={box} className="rounded-card border border-line p-4">
+        <div
+          ref={box}
+          className={
+            panel
+              ? 'w-full rounded-2xl border border-line p-4'
+              : 'rounded-card border border-line p-4'
+          }
+        >
           {/* un seul bouton d'encre par vue : celui de l'éditeur ; le test de la clé est en contour */}
-          <KeyFields entry={entry} shared state={state}>
-            <Button
-              type="submit"
-              size="sm"
-              className="w-fit"
-              loading={state.pending}
-              loadingLabel={t('testPending')}
-            >
-              {t('testConnect')}
-            </Button>
+          <KeyFields entry={entry} shared state={state} panel={panel}>
+            {panel ? (
+              <button type="submit" disabled={state.pending} className={OUTLINE}>
+                {state.pending && <Spinner className="size-3.5" />}
+                {state.pending ? t('testPending') : t('testConnect')}
+              </button>
+            ) : (
+              <Button
+                type="submit"
+                size="sm"
+                className="w-fit"
+                loading={state.pending}
+                loadingLabel={t('testPending')}
+              >
+                {t('testConnect')}
+              </Button>
+            )}
           </KeyFields>
         </div>
       )}
     </div>
+  );
+}
+
+/** Le grand bouton d'encre du panneau : le logo de l'outil sur sa pastille, puis la roue et « Ouverture… » quand il part. */
+function BigButton({
+  children,
+  pending,
+  pendingLabel,
+  logo,
+  ref,
+  ...props
+}: Omit<ComponentProps<'button'>, 'children'> & {
+  children: string;
+  pending: boolean;
+  pendingLabel: string;
+  logo?: string;
+  ref?: RefObject<HTMLButtonElement | null>;
+}) {
+  return (
+    <button
+      ref={ref}
+      type="submit"
+      disabled={pending}
+      aria-busy={pending || undefined}
+      className="relative flex h-13 w-full items-center justify-center overflow-hidden rounded-2xl bg-ink text-[15px] font-medium text-on-ink transition-[background-color,scale] hover:bg-accent-hover active:scale-[0.98] disabled:cursor-wait"
+      {...props}
+    >
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={pending ? 'o' : 'i'}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -8 }}
+          className="flex items-center gap-3"
+        >
+          {pending ? (
+            <Spinner />
+          ) : (
+            logo && (
+              <span className="flex size-6 items-center justify-center rounded-md bg-white">
+                <ToolLogo kind={logo} size={16} />
+              </span>
+            )
+          )}
+          {pending ? pendingLabel : children}
+        </motion.span>
+      </AnimatePresence>
+    </button>
   );
 }
 
@@ -452,7 +626,8 @@ function useScopeWord(groups: GroupOption[]) {
           : label(scope);
 }
 
-/** Le créateur change qui voit ce que sa connexion relève : enregistré tout de suite, « Enregistré » dit sur place. */
+/** Le créateur change qui voit ce que sa connexion relève, en segments (vous et vos managers, toute l'équipe, un
+ *  groupe : lequel, dans une liste, s'il y en a plusieurs) : enregistré tout de suite, « Enregistré » dit sur place. */
 function ShareField({
   c,
   value,
@@ -464,7 +639,11 @@ function ShareField({
 }) {
   const t = useTranslations('connections');
   const d = useTranslations('documents');
-  const options = usePartageOptions(groups);
+  const options = usePartageOptions(groups).filter(
+    (o) => o.value !== 'equipe' && o.value !== 'moi',
+  );
+  const [current, setCurrent] = useState(value);
+  const [picking, setPicking] = useState(false);
   const [pending, startTransition] = useTransition();
   const [said, setSaid] = useState<'saved' | 'failed' | null>(null);
   useEffect(() => {
@@ -477,21 +656,47 @@ function ShareField({
       try {
         const { ok } = await shareConnectionAction(c.id, partage);
         setSaid(ok ? 'saved' : 'failed');
+        if (ok) {
+          setCurrent(partage);
+          setPicking(false);
+        }
       } catch {
         setSaid('failed');
       }
     });
+  const kind = current === 'moi' || current === 'equipe' ? current : 'groupe';
+  const group = kind === 'groupe' || picking;
   return (
-    <div className="grid gap-1.5">
-      <Select
-        aria-label={d('shareLabel', { title: c.label })}
-        value={options.some((o) => o.value === value) ? value : undefined}
-        placeholder={d('shareGroup')}
-        onValueChange={change}
+    <div className="grid gap-2">
+      <Segmented
+        id={`share-${c.id}`}
+        label={d('shareLabel', { title: c.label })}
+        value={picking ? 'groupe' : kind}
         disabled={pending}
-        options={options}
-        className="h-auto min-h-9 py-1.5 max-shell:h-auto max-shell:min-h-11"
+        onChange={(v) =>
+          v !== 'groupe'
+            ? change(v)
+            : options.length === 1
+              ? change(options[0]?.value ?? '')
+              : setPicking(true)
+        }
+        options={[
+          { v: 'moi', label: t('onlyYou') },
+          { v: 'equipe', label: d('shareTeam') },
+          ...(options.length > 0 ? [{ v: 'groupe' as const, label: d('shareGroup') }] : []),
+        ]}
       />
+      {group && options.length > 1 && (
+        <Select
+          aria-label={d('shareGroup')}
+          value={options.some((o) => o.value === current) ? current : undefined}
+          placeholder={d('shareGroup')}
+          onValueChange={change}
+          disabled={pending}
+          options={options}
+          className="h-auto min-h-9 py-1.5 max-shell:h-auto max-shell:min-h-11"
+        />
+      )}
       <span aria-live="polite" className="text-label">
         {said === 'saved' && <DoneMark>{t('saved')}</DoneMark>}
       </span>
@@ -500,100 +705,10 @@ function ShareField({
   );
 }
 
-/** L'état d'une connexion : la pastille, et l'action de la ligne (synchroniser, reprendre). */
-function StateRow({ c, now, focusMe }: { c: ConnectionView; now: Date; focusMe?: boolean }) {
-  const t = useTranslations('connections');
-  const locale = useLocale();
-  const trouble = troubleOf(c);
-  const [pending, startTransition] = useTransition();
-  const [said, setSaid] = useState<'synced' | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (!said) return;
-    const id = setTimeout(() => setSaid(null), DONE_MS);
-    return () => clearTimeout(id);
-  }, [said]);
-  const run = (action: () => Promise<{ ok: boolean }>, failed: string, done?: 'synced') =>
-    startTransition(async () => {
-      setError(null);
-      try {
-        const { ok } = await action();
-        if (!ok) setError(failed);
-        else if (done) setSaid(done);
-      } catch {
-        setError(t('syncUnavailable'));
-      }
-    });
-  const badge =
-    trouble === 'stopped' ? (
-      <Badge tone="destructive">{t('statusStopped')}</Badge>
-    ) : trouble ? (
-      <Badge tone="destructive">{t(trouble)}</Badge>
-    ) : c.status === 'paused' ? (
-      <Badge>{t('statusPaused')}</Badge>
-    ) : c.lastSyncAt ? (
-      <Badge tone="success">
-        {t('syncedAgo', { time: formatSince(c.lastSyncAt, now, locale) })}
-      </Badge>
-    ) : (
-      <Badge tone="warning">{t('firstSync')}</Badge>
-    );
-  const action =
-    c.status === 'paused' ? (
-      c.canManage && (
-        <Button
-          size="xs"
-          loading={pending}
-          onClick={() => run(() => setPausedAction(c.id, false), t('connectionMissing'))}
-        >
-          {t('resume')}
-        </Button>
-      )
-    ) : said ? (
-      <span role="status" className="px-1 text-label">
-        <DoneMark>{t('syncRequestedShort')}</DoneMark>
-      </span>
-    ) : (
-      canSyncNow(c) &&
-      trouble !== 'disconnected' && (
-        <Button
-          size="xs"
-          loading={pending}
-          loadingLabel={t('requesting')}
-          onClick={() => run(() => syncNowAction(c.id), t('syncFailed'), 'synced')}
-        >
-          {t('syncNow')}
-        </Button>
-      )
-    );
-  // la raison, écrite par Leon (« Intercom rejected the key ») ou « Ana n'est plus membre »
-  const reason = trouble
-    ? trouble === 'stopped'
-      ? stateDetail(c, now, locale)
-      : c.lastError
-    : null;
-  return (
-    <>
-      <StatusRow
-        tabIndex={focusMe ? -1 : undefined}
-        data-autofocus={focusMe ? '' : undefined}
-        className="outline-none"
-      >
-        {badge}
-        {action}
-      </StatusRow>
-      {reason && <p className="mt-3 text-ui leading-[1.5] text-fg">{nb(reason)}</p>}
-      {error && (
-        <div className="mt-2">
-          <Refusal>{error}</Refusal>
-        </div>
-      )}
-    </>
-  );
-}
-
-/** Une connexion dans le panneau : son état, ce qu'elle est, et ce qu'on peut y faire. `repair` : la connexion en panne
- *  de la personne, que le bouton d'encre du pied reconnecte (sa clé se saisit ici). */
+/** Une connexion dans le panneau, dessin de la maquette : la panne et sa réparation dans un encart rouge, le tableau de
+ *  ce qu'elle est, qui la voit (en segments, pour son créateur), puis ses gestes en boutons (synchroniser, pause,
+ *  clé ou reconnexion, dépôts de GitHub), et « Supprimer la connexion » en bas. `repair` : la connexion en panne de la
+ *  personne, réparée dans l'encart (sa clé s'y saisit). */
 function ConnectionBlock({
   c,
   entry,
@@ -605,9 +720,13 @@ function ConnectionBlock({
   heading,
   returnTo,
   mayChooseRepos,
+  leaving,
+  onLeave,
   onAskDelete,
   onPending,
   focusMe,
+  consent,
+  another,
 }: {
   focusMe?: boolean;
   c: ConnectionView;
@@ -621,8 +740,15 @@ function ConnectionBlock({
   heading?: string;
   returnTo?: OAuthReturnPath;
   mayChooseRepos?: boolean;
+  /** Le départ chez l'éditeur pour reconnecter : le bouton le dit. */
+  leaving: boolean;
+  onLeave: () => void;
   onAskDelete: () => void;
   onPending: (pending: boolean) => void;
+  /** L'accord de l'administrateur (Microsoft), avant les gestes. */
+  consent?: ReactNode;
+  /** « Brancher un autre compte », sur toute la largeur, après les gestes. */
+  another?: ReactNode;
 }) {
   const t = useTranslations('connections');
   const locale = useLocale();
@@ -631,10 +757,13 @@ function ConnectionBlock({
   const scope = scopeOf(c, entry.privateRaw, entry.memberAccess);
   const oauth = canReconnect(c);
   const trouble = troubleOf(c);
+  const paused = c.status === 'paused';
   const [replacing, setReplacing] = useState(false);
   const [replaced, setReplaced] = useState(false);
-  const [pausing, startPause] = useTransition();
-  const [pauseError, setPauseError] = useState<string | null>(null);
+  const [busy, startBusy] = useTransition();
+  const [doing, setDoing] = useState<'sync' | 'pause' | null>(null);
+  const [said, setSaid] = useState<'synced' | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const replaceState = useKeySubmit({
     entry,
     replaceId: c.id,
@@ -645,122 +774,223 @@ function ConnectionBlock({
     onPending,
   });
   useEffect(() => {
-    if (!replaced) return;
-    const id = setTimeout(() => setReplaced(false), DONE_MS);
+    if (!replaced && !said) return;
+    const id = setTimeout(() => {
+      setReplaced(false);
+      setSaid(null);
+    }, DONE_MS);
     return () => clearTimeout(id);
-  }, [replaced]);
-  const mayKey = c.isCreator && canConnect && !c.creatorLeft;
-  const pause = () =>
-    startPause(async () => {
-      setPauseError(null);
+  }, [replaced, said]);
+  const run = (
+    what: 'sync' | 'pause',
+    action: () => Promise<{ ok: boolean }>,
+    failed: string,
+    done?: 'synced',
+  ) => {
+    setDoing(what);
+    startBusy(async () => {
+      setError(null);
       try {
-        const { ok } = await setPausedAction(c.id, true);
-        if (!ok) setPauseError(t('connectionMissing'));
+        const { ok } = await action();
+        if (!ok) setError(failed);
+        else if (done) setSaid(done);
       } catch {
-        setPauseError(t('syncUnavailable'));
+        setError(t('syncUnavailable'));
       }
     });
-  const links = [
-    c.canManage && c.status !== 'paused' && (
-      <Button
-        key="pause"
-        variant="quiet"
-        icon={Pause}
-        className="cx-act"
-        loading={pausing}
-        onClick={pause}
+  };
+  const mayKey = c.isCreator && canConnect && !c.creatorLeft;
+  const state = connState(c);
+  // la raison, écrite par Leon (« Intercom rejected the key ») ou « Ana n'est plus membre »
+  const reason = trouble
+    ? ((trouble === 'stopped' ? stateDetail(c, now, locale) : c.lastError) ??
+      t(trouble === 'stopped' ? 'statusStopped' : trouble))
+    : null;
+  const rows: [string, ReactNode][] = [
+    [
+      t('stateRow'),
+      <span key="s" className="flex items-center justify-end gap-2">
+        <span
+          aria-hidden="true"
+          className={cn(
+            'size-2 rounded-full',
+            state.tone === 'success'
+              ? 'bg-f2'
+              : state.tone === 'muted'
+                ? 'bg-line-strong'
+                : 'bg-destructive',
+          )}
+        />
+        {t(state.word)}
+      </span>,
+    ],
+    [t('account'), nb(c.label)],
+    [t('visibleTo'), scopeWord(c, scope)],
+    [t('connectedBy'), `${c.createdBy.name} · ${formatDate(c.createdAt, locale)}`],
+    [t('syncedRow'), c.lastSyncAt ? formatSince(c.lastSyncAt, now, locale) : t('firstSync')],
+    [t('itemsSaved'), c.itemsSynced ? formatNumber(c.itemsSynced, locale) : t('noneYet')],
+    [t('access'), credentialText(c, locale)],
+  ];
+  const canSync = canSyncNow(c) && trouble !== 'disconnected' && !paused;
+  const acts = [
+    canSync && (
+      <button
+        key="sync"
+        type="button"
+        className={INK}
+        disabled={busy && doing === 'sync'}
+        onClick={() => run('sync', () => syncNowAction(c.id), t('syncFailed'), 'synced')}
       >
-        {t('pause')}
-      </Button>
+        {busy && doing === 'sync' && <Spinner className="size-3.5" />}
+        {said ? t('syncRequestedShort') : busy && doing === 'sync' ? t('requesting') : t('syncNow')}
+      </button>
+    ),
+    c.canManage && (
+      <button
+        key="pause"
+        type="button"
+        className={OUTLINE}
+        disabled={busy && doing === 'pause'}
+        onClick={() => run('pause', () => setPausedAction(c.id, !paused), t('connectionMissing'))}
+      >
+        {busy && doing === 'pause' && <Spinner className="size-3.5" />}
+        {paused ? t('resume') : t('pause')}
+      </button>
     ),
     mayKey &&
       !repair &&
       (oauth ? (
         entry.oauthReady && (
           // « Reconnecter » refait le déroulé chez l'éditeur et remplace les jetons de la même connexion
-          <form key="reconnect" method="post" action={oauthStartPath(c.provider)}>
+          <form
+            key="reconnect"
+            method="post"
+            action={oauthStartPath(c.provider)}
+            onSubmit={onLeave}
+          >
             <input type="hidden" name="reconnect" value={c.id} />
             {returnTo && <input type="hidden" name="retour" value={returnTo} />}
-            <Button type="submit" variant="quiet" icon={RotateCw} className="cx-act">
+            <button type="submit" className={OUTLINE} disabled={leaving}>
+              {leaving && <Spinner className="size-3.5" />}
               {t('reconnect')}
-            </Button>
+            </button>
           </form>
         )
       ) : (
-        <Button
+        <button
           key="key"
-          variant="quiet"
-          icon={KeyRound}
-          className="cx-act"
+          type="button"
+          className={OUTLINE}
           aria-expanded={replacing}
           onClick={() => setReplacing((o) => !o)}
         >
           {t('replaceKey')}
-        </Button>
+        </button>
       )),
     github && mayChooseRepos && (
-      <Link key="repos" href="/settings#equipe" className="cx-act">
-        <ListChecks aria-hidden="true" strokeWidth={1.8} />
+      <Link key="repos" href="/settings#equipe" className={OUTLINE}>
         {t('chooseRepos')}
-        <ChevronRight aria-hidden="true" strokeWidth={1.6} className="cx-act__go" />
       </Link>
-    ),
-    heading && c.canManage && (
-      <Button key="delete" variant="quiet" icon={Trash2} className="cx-act" onClick={onAskDelete}>
-        {t('deleteConnection')}
-      </Button>
     ),
   ].filter(Boolean);
   return (
-    <div className="grid">
+    <div>
       {/* plusieurs comptes portent souvent le même nom : chaque bloc dit d'abord qui l'a branché */}
       {heading && (
         <h3 className="mb-3 text-lead font-semibold [overflow-wrap:anywhere]">{nb(heading)}</h3>
       )}
-      <StateRow c={c} now={now} focusMe={focusMe} />
-      {trouble && trouble !== 'stopped' && !c.isCreator && (
-        <p className={cn(SMALL, 'mt-2')}>{nb(t('onlyCreator', { name: c.createdBy.name }))}</p>
-      )}
-      <Facts className="mt-1">
-        <Fact label={t('account')}>{nb(c.label)}</Fact>
-        <Fact label={t('visibleTo')}>
-          {c.isCreator && !github && !entry.memberAccess && groups ? (
-            <ShareField c={c} value={scope} groups={groups} />
-          ) : (
-            scopeWord(c, scope)
+      {trouble && reason && (
+        <div className="mb-6 rounded-2xl bg-destructive-soft p-4">
+          <p className="text-[14px] leading-[1.5] text-destructive">{nb(reason)}</p>
+          {trouble !== 'stopped' && !c.isCreator && (
+            <p className={cn(SMALL, 'mt-2')}>{nb(t('onlyCreator', { name: c.createdBy.name }))}</p>
           )}
-          {github && <small>{t('githubScope')}</small>}
-          {entry.memberAccess && <small>{t('membersScope')}</small>}
-        </Fact>
-        <Fact label={t('itemsSaved')}>
-          {c.itemsSynced ? formatNumber(c.itemsSynced, locale) : t('noneYet')}
-        </Fact>
-        <Fact label={t('connectedBy')}>
-          {nb(c.createdBy.name)}
-          <small>
-            {formatDate(c.createdAt, locale)} · {credentialText(c, locale)}
-          </small>
-        </Fact>
-      </Facts>
-      {repair &&
-        (oauth ? (
-          !entry.oauthReady && <PanelNote>{nb(t('appGone', { provider: entry.label }))}</PanelNote>
-        ) : (
-          <div className="mt-1 border-t border-line pt-4">
-            <KeyFields entry={entry} id="repair-key" replaceId={c.id} state={repairKey} autofocus />
+          {repair &&
+            (oauth ? (
+              entry.oauthReady ? (
+                <form
+                  method="post"
+                  action={oauthStartPath(c.provider)}
+                  onSubmit={onLeave}
+                  className="mt-3"
+                >
+                  <input type="hidden" name="reconnect" value={c.id} />
+                  {returnTo && <input type="hidden" name="retour" value={returnTo} />}
+                  <button
+                    type="submit"
+                    data-autofocus=""
+                    disabled={leaving}
+                    className="flex h-10 w-full items-center justify-center gap-2.5 rounded-xl bg-destructive text-[14px] font-medium text-on-ink disabled:cursor-wait"
+                  >
+                    {leaving && <Spinner className="size-3.5" />}
+                    {leaving
+                      ? t('opening', { provider: entry.label })
+                      : t('reconnectTool', { provider: entry.label })}
+                  </button>
+                </form>
+              ) : (
+                <p className={cn(SMALL, 'mt-2')}>{nb(t('appGone', { provider: entry.label }))}</p>
+              )
+            ) : (
+              <div className="mt-4">
+                <KeyFields
+                  entry={entry}
+                  id="repair-key"
+                  replaceId={c.id}
+                  state={repairKey}
+                  autofocus
+                  panel
+                >
+                  <button
+                    type="submit"
+                    disabled={repairKey.pending}
+                    className="flex h-10 w-full items-center justify-center gap-2.5 rounded-xl bg-destructive text-[14px] font-medium text-on-ink disabled:cursor-wait"
+                  >
+                    {repairKey.pending && <Spinner className="size-3.5" />}
+                    {repairKey.pending ? t('testPending') : t('testReplace')}
+                  </button>
+                  <p className={SMALL}>{t('keyNote')}</p>
+                </KeyFields>
+              </div>
+            ))}
+        </div>
+      )}
+      <dl
+        tabIndex={focusMe ? -1 : undefined}
+        data-autofocus={focusMe ? '' : undefined}
+        className="divide-y divide-line rounded-2xl border border-line bg-sheet outline-none"
+      >
+        {rows.map(([k, v]) => (
+          <div key={k} className="flex items-center justify-between gap-4 px-4 py-3 text-[14px]">
+            <dt className="shrink-0 text-muted">{k}</dt>
+            {/* la valeur passe à la ligne plutôt que d'être coupée (qui lit, une date) ; sans tabular-nums, qui écarte
+                les dates écrites */}
+            <dd className="min-w-0 text-right font-medium break-words">{v}</dd>
           </div>
         ))}
-      {repair && oauth && entry.oauthReady && (
-        // vide : le bouton « Reconnecter » du pied le soumet (form="reconnect")
-        <form id="reconnect" method="post" action={oauthStartPath(c.provider)} hidden>
-          <input type="hidden" name="reconnect" value={c.id} />
-          {returnTo && <input type="hidden" name="retour" value={returnTo} />}
-        </form>
+      </dl>
+      {(github || entry.memberAccess) && (
+        <p className={cn(SMALL, 'mt-2')}>{nb(t(github ? 'githubScope' : 'membersScope'))}</p>
       )}
-      {links.length > 0 && <div className="cx-acts">{links}</div>}
-      {pauseError && (
+      {c.isCreator && !github && !entry.memberAccess && groups && (
+        <div className="mt-6">
+          <h3 className={LABEL}>{t('visibleTo')}</h3>
+          <ShareField c={c} value={scope} groups={groups} />
+        </div>
+      )}
+      {consent}
+      {(acts.length > 0 || another) && (
+        <div className="mt-6 grid grid-cols-2 gap-2">
+          {acts}
+          {another}
+        </div>
+      )}
+      <span role="status" className="sr-only">
+        {said ? t('syncRequestedShort') : ''}
+      </span>
+      {error && (
         <div className="mt-2">
-          <Refusal>{pauseError}</Refusal>
+          <Refusal>{error}</Refusal>
         </div>
       )}
       {replaced && (
@@ -769,18 +999,24 @@ function ConnectionBlock({
         </p>
       )}
       {replacing && mayKey && (
-        <div className="mt-3 rounded-card border border-line p-4">
-          <KeyFields entry={entry} replaceId={c.id} state={replaceState}>
-            <Button
-              type="submit"
-              size="sm"
-              className="w-fit"
-              loading={replaceState.pending}
-              loadingLabel={t('testPending')}
-            >
-              {t('testReplace')}
-            </Button>
+        <div className="mt-3 rounded-2xl border border-line p-4">
+          <KeyFields entry={entry} replaceId={c.id} state={replaceState} panel>
+            <button type="submit" disabled={replaceState.pending} className={OUTLINE}>
+              {replaceState.pending && <Spinner className="size-3.5" />}
+              {replaceState.pending ? t('testPending') : t('testReplace')}
+            </button>
           </KeyFields>
+        </div>
+      )}
+      {c.canManage && (
+        <div className="mt-8 border-t border-line pt-5">
+          <button
+            type="button"
+            onClick={onAskDelete}
+            className="text-[14px] font-medium text-destructive hover:underline"
+          >
+            {t('deleteConnection')}
+          </button>
         </div>
       )}
     </div>
@@ -865,7 +1101,7 @@ function ToolPanel({
   // une clé en cours de test (coller une clé, remplacer une clé) : le panneau ne se ferme pas avant la réponse
   const [testing, setTesting] = useState(false);
   const connectKey = useKeySubmit({ entry, onSuccess: () => setView('done') });
-  // la connexion en panne de la personne : le bouton d'encre du pied la reconnecte
+  // la connexion en panne de la personne : l'encart rouge de son bloc la reconnecte
   const repairTarget = canConnect
     ? conns.find((c) => c.isCreator && !c.creatorLeft && c.status === 'error')
     : undefined;
@@ -926,147 +1162,205 @@ function ToolPanel({
       if (conns.length <= 1) onOpenChange(false);
     });
 
+  // Qui verra ce qu'un nouveau branchement relève : le choix de l'outil (il se change ensuite, dans « Visible par »).
+  const who = entry.memberAccess
+    ? t('members')
+    : github || !entry.privateRaw
+      ? t('team')
+      : t('onlyYou');
   const notNow =
     conns.length > 0 ? (
-      <Button variant="quiet" onClick={() => setView('manage')}>
+      <button
+        type="button"
+        onClick={() => setView('manage')}
+        className="mx-auto mt-6 block text-[14px] font-medium text-muted hover:text-fg"
+      >
         {t('notNow')}
-      </Button>
+      </button>
     ) : null;
 
   let body: ReactNode;
-  let foot: ReactNode;
-  let note: ReactNode;
 
   if (view === 'done' || view === 'redone') {
     body = (
       <>
-        <PanelDone
-          title={t(view === 'done' ? 'connectedDone' : 'reconnectedDone', {
-            provider: entry.label,
-          })}
-        >
-          {t(view === 'done' ? 'firstSyncSoon' : 'nextSyncSoon')}
-        </PanelDone>
-        <Facts>
-          <Fact label={t('visibleTo')}>
-            {entry.memberAccess
-              ? t('members')
-              : github || !entry.privateRaw
-                ? t('team')
-                : t('onlyYou')}
-            {github && <small>{t('githubScope')}</small>}
-            {entry.memberAccess && <small>{t('membersScope')}</small>}
-          </Fact>
-        </Facts>
-      </>
-    );
-    foot = (
-      <>
-        <PanelClose asChild>
-          <Button variant="primary">{common('done')}</Button>
-        </PanelClose>
-        {conns.length > 0 && <Button onClick={() => setView('manage')}>{t('manage')}</Button>}
+        <div role="status" className="flex flex-col items-center pt-6 text-center">
+          <motion.span
+            initial={{ scale: 0, rotate: -30 }}
+            animate={{ scale: 1, rotate: 0 }}
+            transition={{ type: 'spring', stiffness: 380, damping: 20 }}
+            className="flex size-16 items-center justify-center rounded-full bg-success-soft text-success"
+          >
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              className="size-7"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+            >
+              <path d="m3.5 8.5 3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </motion.span>
+          <TextEffect
+            as="h3"
+            per="word"
+            preset="fade-in-blur"
+            delay={0.15}
+            className="mt-5 text-[24px] font-semibold tracking-[-0.02em]"
+          >
+            {t(view === 'done' ? 'connectedDone' : 'reconnectedDone', { provider: entry.label })}
+          </TextEffect>
+          <motion.p
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ delay: 0.4 }}
+            className="mt-2 text-[15px] text-muted"
+          >
+            {t(view === 'done' ? 'firstSyncSoon' : 'nextSyncSoon')}
+          </motion.p>
+        </div>
+        <dl className="mt-8 rounded-2xl border border-line bg-sheet px-4 py-3 text-[14px]">
+          <div className="flex items-center justify-between gap-4">
+            <dt className="text-muted">{t('visibleTo')}</dt>
+            <dd className="font-medium">{who}</dd>
+          </div>
+          {(github || entry.memberAccess) && (
+            <dd className={cn(SMALL, 'mt-1.5')}>
+              {nb(t(github ? 'githubScope' : 'membersScope'))}
+            </dd>
+          )}
+        </dl>
+        <div className="mt-6 grid gap-2">
+          <PanelClose asChild>
+            <button type="button" className={INK}>
+              {common('done')}
+            </button>
+          </PanelClose>
+          {conns.length > 0 && (
+            <button type="button" className={OUTLINE} onClick={() => setView('manage')}>
+              {t('manage')}
+            </button>
+          )}
+        </div>
       </>
     );
   } else if (view === 'connect') {
     body = (
-      <div className="grid gap-5">
-        {shownNotice && <ReturnLine notice={shownNotice} consentUrl={consentUrl ?? null} />}
-        {entry.warning && <Notice tone="warning">{nb(entry.warning)}</Notice>}
-        <Facts>
-          <Fact label={t('whoWillSee')}>
-            {entry.memberAccess
-              ? t('members')
-              : github || !entry.privateRaw
-                ? t('team')
-                : t('onlyYou')}
-            <small>
-              {nb(
-                entry.memberAccess
-                  ? t('membersScope')
-                  : github
-                    ? t('githubScope')
-                    : entry.privateRaw
-                      ? t('privateTool')
-                      : t('sharedTool'),
-              )}
-            </small>
-          </Fact>
-        </Facts>
-        {!canConnect ? (
-          <PanelNote>{nb(t('connectorsUnavailable'))}</PanelNote>
-        ) : mode === 'none' ? (
-          <PanelNote>{nb(t('unconfiguredApp', { provider: entry.label }))}</PanelNote>
-        ) : mode === 'key' ? (
-          <KeyFields entry={entry} id="connect-key" state={connectKey} />
-        ) : (
-          <>
-            <OAuthFields
-              entry={entry}
-              id="oauth-form"
-              ref={oauthForm}
-              returnTo={returnTo}
-              onLeave={leave}
-            />
-            {mode === 'oauth+key' && (
-              <PasteKey
-                entry={entry}
-                shared={oauthForm}
-                onAdded={() => setView('done')}
-                onPending={setTesting}
-              />
+      <div>
+        {(shownNotice || entry.warning) && (
+          <div className="mb-6 grid gap-3">
+            {shownNotice && <ReturnLine notice={shownNotice} consentUrl={consentUrl ?? null} />}
+            {entry.warning && <Notice tone="warning">{nb(entry.warning)}</Notice>}
+          </div>
+        )}
+        <p className="text-[15px] leading-[1.55] text-muted">{t('connectIntro')}</p>
+        <div className="mt-7">
+          <h3 className={LABEL}>{t('whoWillSee')}</h3>
+          <p className="text-[15px] font-medium">{who}</p>
+          <p className="mt-1 text-[13px] leading-[1.5] text-muted">
+            {nb(
+              entry.memberAccess
+                ? t('membersScope')
+                : github
+                  ? t('githubScope')
+                  : `${entry.privateRaw ? t('privateTool') : t('sharedTool')} ${t('changeLater')}`,
             )}
-          </>
-        )}
-        {canConnect && others && (
-          <p className={SMALL}>{nb(`${others} ${t('duplicateWarning')}`)}</p>
-        )}
-        {canConnect && mode !== 'key' && entry.adminConsentUrl && !shownNotice?.adminConsent && (
-          <AdminConsentLine url={entry.adminConsentUrl} />
-        )}
-        {!entry.triedForReal && <p className={SMALL}>{nb(t('notTested'))}</p>}
+          </p>
+        </div>
+        <div className="mt-6">
+          {!canConnect ? (
+            <PanelNote>{nb(t('connectorsUnavailable'))}</PanelNote>
+          ) : mode === 'none' ? (
+            <PanelNote>{nb(t('unconfiguredApp', { provider: entry.label }))}</PanelNote>
+          ) : mode === 'key' ? (
+            <KeyFields entry={entry} id="connect-key" state={connectKey} panel>
+              <div className="mt-1">
+                <BigButton pending={connectKey.pending} pendingLabel={t('testPending')}>
+                  {t('testConnect')}
+                </BigButton>
+                <p className="mt-3 text-center text-[13px] text-muted">{t('keyNote')}</p>
+              </div>
+            </KeyFields>
+          ) : (
+            <div className="grid gap-6">
+              <OAuthFields
+                entry={entry}
+                id="oauth-form"
+                ref={oauthForm}
+                returnTo={returnTo}
+                onLeave={leave}
+                panel
+              >
+                <div className="mt-3">
+                  <BigButton
+                    ref={continueRef}
+                    logo={entry.id}
+                    pending={leaving}
+                    pendingLabel={t('opening', { provider: entry.label })}
+                  >
+                    {t('connectWith', { provider: entry.label })}
+                  </BigButton>
+                  <p className="mt-3 text-center text-[13px] text-muted">{t('passwordNote')}</p>
+                </div>
+              </OAuthFields>
+              {mode === 'oauth+key' && (
+                <PasteKey
+                  entry={entry}
+                  shared={oauthForm}
+                  onAdded={() => setView('done')}
+                  onPending={setTesting}
+                  panel
+                />
+              )}
+            </div>
+          )}
+        </div>
+        {(canConnect && others) ||
+        (canConnect && mode !== 'key' && entry.adminConsentUrl && !shownNotice?.adminConsent) ||
+        !entry.triedForReal ? (
+          <div className="mt-6 grid gap-2">
+            {canConnect && others && (
+              <p className={SMALL}>{nb(`${others} ${t('duplicateWarning')}`)}</p>
+            )}
+            {canConnect &&
+              mode !== 'key' &&
+              entry.adminConsentUrl &&
+              !shownNotice?.adminConsent && <AdminConsentLine url={entry.adminConsentUrl} />}
+            {!entry.triedForReal && <p className={SMALL}>{nb(t('notTested'))}</p>}
+          </div>
+        ) : null}
+        {notNow}
       </div>
     );
-    if (canConnect && mode === 'key') {
-      foot = (
-        <>
-          <Button
-            type="submit"
-            form="connect-key"
-            variant="primary"
-            loading={connectKey.pending}
-            loadingLabel={t('testPending')}
-          >
-            {t('testConnect')}
-          </Button>
-          {notNow}
-        </>
-      );
-      note = t('keyNote');
-    } else if (canConnect && mode !== 'none') {
-      foot = (
-        <>
-          <Button
-            ref={continueRef}
-            type="submit"
-            form="oauth-form"
-            variant="primary"
-            loading={leaving}
-            loadingLabel={t('opening', { provider: entry.label })}
-          >
-            {t('connectWith', { provider: entry.label })}
-          </Button>
-          {notNow}
-        </>
-      );
-      note = t('passwordNote');
-    } else foot = notNow ?? undefined;
   } else {
-    const single = conns.length === 1 ? conns[0] : undefined;
+    const consent = entry.adminConsentUrl && (
+      <div className="mt-6">
+        <h3 className="mb-1 text-[13px] font-semibold">{t('adminConsentTitle')}</h3>
+        <p className="mb-2.5 text-[13px] leading-[1.5] text-muted">
+          {nb(locale === 'en' ? ADMIN_CONSENT_MESSAGE_EN : ADMIN_CONSENT_MESSAGE)}
+        </p>
+        <CopyField value={entry.adminConsentUrl} />
+      </div>
+    );
+    const another = canConnect && (
+      <button
+        key="another"
+        type="button"
+        onClick={() => setView('connect')}
+        className="col-span-2 h-11 rounded-xl border border-dashed border-line-strong text-[14px] font-medium text-muted transition-colors hover:border-ink hover:text-fg"
+      >
+        {t('another', { provider: entry.label })}
+      </button>
+    );
     body = (
-      <div className="grid gap-5">
-        {shownNotice && <ReturnLine notice={shownNotice} consentUrl={consentUrl ?? null} />}
-        <div className="grid gap-8">
+      <div>
+        {shownNotice && (
+          <div className="mb-6">
+            <ReturnLine notice={shownNotice} consentUrl={consentUrl ?? null} />
+          </div>
+        )}
+        <div className="grid gap-10">
           {conns.map((c, i) => (
             <div key={c.id} className={cn(i > 0 && 'border-t border-line pt-8')}>
               <ConnectionBlock
@@ -1080,98 +1374,45 @@ function ToolPanel({
                 heading={conns.length > 1 ? blockHeading(c, conns) : undefined}
                 returnTo={returnTo}
                 mayChooseRepos={mayChooseRepos}
+                leaving={leaving}
+                onLeave={leave}
                 onAskDelete={() => setAsking(c)}
                 onPending={setTesting}
-                // la première ligne d'état prend le focus du panneau : pas « Synchroniser maintenant », qu'un Entrée
-                // distrait lancerait (une clé à ressaisir le prend, elle)
-                focusMe={i === 0 && !(repairTarget && !repairOauth)}
+                // le tableau de la première prend le focus du panneau : pas « Synchroniser maintenant », qu'un Entrée
+                // distrait lancerait (une connexion à réparer le prend, elle)
+                focusMe={i === 0 && !repairTarget}
+                consent={i === conns.length - 1 ? consent : undefined}
+                another={i === conns.length - 1 ? another : undefined}
               />
             </div>
           ))}
         </div>
-        {canConnect && (
-          <div className="cx-acts mt-0">
-            <Button
-              variant="quiet"
-              icon={Plus}
-              className="cx-act"
-              onClick={() => setView('connect')}
-            >
-              {t('another', { provider: entry.label })}
-            </Button>
+        {(entry.warning || !entry.triedForReal) && (
+          <div className="mt-6 grid gap-3">
+            {entry.warning && <Notice tone="warning">{nb(entry.warning)}</Notice>}
+            {!entry.triedForReal && <p className={SMALL}>{nb(t('notTested'))}</p>}
           </div>
         )}
-        {entry.warning && <Notice tone="warning">{nb(entry.warning)}</Notice>}
-        {!entry.triedForReal && <p className={SMALL}>{nb(t('notTested'))}</p>}
       </div>
     );
-    const del = single?.canManage && (
-      <Button variant="quiet" className="-ml-4" onClick={() => setAsking(single)}>
-        {t('deleteConnection')}
-      </Button>
-    );
-    if (repairTarget && (!repairOauth || entry.oauthReady)) {
-      foot = (
-        <>
-          <Button
-            type="submit"
-            form={repairOauth ? 'reconnect' : 'repair-key'}
-            variant="primary"
-            loading={repairOauth ? leaving : repairKey.pending}
-            loadingLabel={repairOauth ? t('opening', { provider: entry.label }) : t('testPending')}
-            onClick={repairOauth ? leave : undefined}
-          >
-            {t('reconnect')}
-          </Button>
-          <PanelClose asChild>
-            <Button variant="quiet">{t('notNow')}</Button>
-          </PanelClose>
-          {single?.canManage && (
-            <Button variant="quiet" className="ml-auto -mr-4" onClick={() => setAsking(single)}>
-              {t('deleteConnection')}
-            </Button>
-          )}
-        </>
-      );
-      note = repairOauth ? t('passwordNote') : t('keyNote');
-    } else
-      foot = (
-        <>
-          {del}
-          <PanelClose asChild>
-            <Button className="ml-auto">{common('done')}</Button>
-          </PanelClose>
-        </>
-      );
   }
 
   return (
     <SidePanel
       open={open}
       onOpenChange={onOpenChange}
-      picture={<ToolLogo kind={entry.id} size={44} />}
-      // Le trait du dessin de l'écran, dans la tête du panneau : le nom de l'outil, relié (ou pas encore) au point de Leon.
-      title={
-        <span className="cx-head">
-          {entry.label}
-          <span
-            aria-hidden="true"
-            className="cx-link"
-            data-state={
-              view === 'done' || view === 'redone'
-                ? 'fresh'
-                : conns.length === 0
-                  ? 'none'
-                  : toolState(conns)
-            }
-          >
-            <i />
-          </span>
+      picture={
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl border border-line bg-white">
+          <ToolLogo kind={entry.id} size={28} />
         </span>
       }
+      title={entry.label}
       sub={t(`family.${entry.family}`)}
-      foot={foot}
-      note={note}
+      // Sans pied : tous les gestes sont dans le corps ; le pied ne revient que pour confirmer une suppression.
+      className={cn(
+        'w-[min(460px,calc(100vw-2*var(--inset)))] rounded-[22px]',
+        !asking && '[&_.panel-foot]:hidden',
+      )}
       locked={connectKey.pending || repairKey.pending || testing}
       confirm={
         asking

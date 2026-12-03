@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { DEPARTMENT_IDS, DEPARTMENTS } from '@/lib/onboarding';
 import type { CatalogItem } from '@/server/connectors/catalog';
 import type { ConnectionView } from '@/server/connectors/connections';
 import {
   chosenTools,
-  codeToolsFirst,
   connectQueue,
   defaultChecked,
   nextAfterTools,
@@ -240,31 +238,5 @@ describe('le choix gardé dans un cookie', () => {
     expect(chosenTools(undefined, 'u1')).toBeNull();
     expect(chosenTools('', 'u1')).toBeNull();
     expect(chosenTools('gmail', 'u1')).toBeNull();
-  });
-});
-
-// A5 : « Vos outils de code » vient en tête pour un service dont les outils conseillés comprennent GitHub ou GitLab.
-describe('codeToolsFirst', () => {
-  const catalog = ['github', 'gitlab', 'linear', 'slack', 'drive'].map((id) => tool(id));
-  const firstFor = (recommended: readonly string[]) =>
-    codeToolsFirst(toolStates(catalog, [], recommended as never));
-
-  it('en tête quand GitHub ou GitLab est conseillé, à la fin sinon', () => {
-    expect(firstFor(['github', 'linear'])).toBe(true);
-    expect(firstFor(['linear', 'gitlab'])).toBe(true);
-    expect(firstFor(['linear', 'slack'])).toBe(false);
-    expect(firstFor([])).toBe(false);
-  });
-
-  it('suit les outils conseillés de chaque service : l’ingénierie et la data en tête, les autres à la fin', () => {
-    const first = DEPARTMENT_IDS.filter((department) => firstFor(DEPARTMENTS[department].tools));
-
-    expect(first).toEqual(['engineering', 'data']);
-  });
-
-  it('un GitHub branché ou coché ne change rien : seul le conseil compte', () => {
-    const states = toolStates(catalog, [conn('github', { isCreator: true })], ['linear'] as never);
-
-    expect(codeToolsFirst(states)).toBe(false);
   });
 });

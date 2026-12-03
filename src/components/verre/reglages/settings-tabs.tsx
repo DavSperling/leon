@@ -1,8 +1,9 @@
 'use client';
 
+import { AnimatePresence, motion } from 'motion/react';
 import { useTranslations } from 'next-intl';
-import { createContext, type ReactNode, useContext, useEffect, useState } from 'react';
-import { PageHeader, Pill } from '@/components/verre';
+import { type ReactNode, useEffect, useState } from 'react';
+import { EASE, PageTitle, Segmented } from './bits';
 
 // Les sept groupes : Profil, Sécurité, Assistants (l'ancien onglet « Intégrations », même id), Espace de travail
 // (l'ancien onglet « Équipe », même id : Connexions mène à /settings#equipe pour les dépôts d'équipe), Mémoire,
@@ -72,18 +73,14 @@ export function onAnchorChange(win: Anchored, open: (tab: Tab) => void) {
   followAnchor(win, open);
 }
 
-// L'emplacement de la pastille d'encre, à droite du titre : le groupe qui en a une (« Enregistrer ») l'y pose.
-const HeadSlot = createContext<HTMLElement | null>(null);
-export const useHeadSlot = () => useContext(HeadSlot);
-
 /**
- * Le titre, les sept puces et le groupe choisi. Le groupe suit l'ancre de l'URL (/settings#securite) : un lien ou un
- * rechargement ouvre le bon. Tous restent montés (un champ modifié survit à un changement de puce).
+ * Le titre, les sept segments et le groupe choisi, comme la maquette du 02/12 : le groupe arrive en glissant, ses cartes
+ * montent l'une après l'autre. Le groupe suit l'ancre de l'URL (/settings#securite) : un lien ou un rechargement ouvre
+ * le bon.
  */
 export function SettingsTabs({ title, panels }: { title: string; panels: Record<Tab, ReactNode> }) {
   const t = useTranslations('settings');
   const [active, setActive] = useState<Tab>('profil');
-  const [slot, setSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     const changed = () => onAnchorChange(window, setActive);
@@ -99,27 +96,32 @@ export function SettingsTabs({ title, panels }: { title: string; panels: Record<
 
   return (
     <>
-      <PageHeader title={title} actions={<span ref={setSlot} className="contents" />} />
-      {/* une seule rangée (écart et marges resserrés sur un téléphone) ; quand les sept puces ne tiennent pas, elle
-          défile de côté ; la marge de 4 px garde l'anneau du focus entier */}
-      {/* biome-ignore lint/a11y/useSemanticElements: un groupe de boutons bascule, pas un formulaire (fieldset) */}
-      <div
-        role="group"
-        aria-label={t('tabsLabel')}
-        className="-m-1 mb-3 flex gap-2 overflow-x-auto p-1 [scrollbar-width:none] max-[480px]:gap-1.5 max-[480px]:[&>button]:px-2.5"
-      >
-        {TABS.map((tab) => (
-          <Pill key={tab} aria-pressed={tab === active} onClick={() => choose(tab)}>
-            {t(LABELS[tab])}
-          </Pill>
-        ))}
-      </div>
-      {TABS.map((tab) => (
-        <section key={tab} aria-label={t(LABELS[tab])} hidden={tab !== active}>
-          {/* seul le groupe affiché pose sa pastille : « Enregistrer » ne reste pas sur Sécurité */}
-          <HeadSlot.Provider value={tab === active ? slot : null}>{panels[tab]}</HeadSlot.Provider>
-        </section>
-      ))}
+      <PageTitle title={title}>
+        {/* sept segments, chacun aussi large qu’à six dans 720 px : « Espace de travail » reste entier */}
+        <div className="w-[840px] max-w-full">
+          <Segmented
+            id="reglages-tab"
+            label={t('tabsLabel')}
+            value={active}
+            onChange={choose}
+            options={TABS.map((v) => ({ v, label: t(LABELS[v]) }))}
+          />
+        </div>
+      </PageTitle>
+
+      <AnimatePresence mode="wait">
+        <motion.section
+          key={active}
+          aria-label={t(LABELS[active])}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.28, ease: EASE }}
+          className="mt-9"
+        >
+          {panels[active]}
+        </motion.section>
+      </AnimatePresence>
     </>
   );
 }

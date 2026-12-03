@@ -68,9 +68,9 @@ describe('liens entre pages', () => {
     );
   });
 
-  // La documentation est publique (groupe `(site)`) : le pied du site, « Vos outils de code » de l'onboarding et
-  // « Ordinateurs connectés » de Réglages y mènent.
-  it('mène chaque lien vers /documentation à sa page, depuis le pied du site, l’onboarding et Réglages', () => {
+  // La documentation est publique (groupe `(site)`) : le pied du site et « Vos outils de code » de l'onboarding y
+  // mènent (le panneau « Connecter un ordinateur » de Réglages, dessiné d'après la maquette du 02/12, n'a plus le lien).
+  it('mène chaque lien vers /documentation à sa page, depuis le pied du site et l’onboarding', () => {
     expect(ROUTES).toContain('/documentation');
     const from = writtenPaths()
       .filter(({ path }) => path === '/documentation')
@@ -78,7 +78,6 @@ describe('liens entre pages', () => {
     expect(from.toSorted()).toEqual([
       'src/components/site/site-footer.tsx',
       'src/components/verre/onboarding/code-tools-card.tsx',
-      'src/components/verre/reglages/computers.tsx',
     ]);
   });
 
@@ -106,8 +105,10 @@ describe('liens entre pages', () => {
     for (const anchor of anchors) {
       const tab = tabOf(`#${anchor}`);
       expect(tab, anchor).toBeDefined();
-      // un onglet porte son propre nom ; toute autre ancre est l'id d'une section
-      if (tab !== anchor) expect(sections, anchor).toContain(`id="${anchor}"`);
+      // un onglet porte son propre nom ; toute autre ancre est l'id d'une section, écrit tel quel ou dans la table des
+      // tuiles de l'onglet Assistants (TILE_IDS)
+      if (tab !== anchor)
+        expect(sections, anchor).toMatch(new RegExp(`id="${anchor}"|: '${anchor}',`));
     }
   });
 

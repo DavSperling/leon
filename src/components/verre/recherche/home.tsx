@@ -1,10 +1,11 @@
 'use client';
 
-import { ArrowUp, RefreshCw, Trash2, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import {
-  type ReactNode,
+  startTransition,
   useActionState,
   useEffect,
   useRef,
@@ -17,28 +18,21 @@ import {
   restoreBriefingLinesAction,
 } from '@/app/(app)/actions';
 import { type NewDiscussionState, newDiscussionAction } from '@/app/(app)/discussions/actions';
-import {
-  Button,
-  CitationChip,
-  GlassCard,
-  IconButton,
-  Kbd,
-  Strokes,
-  toast,
-  toneOf,
-  useModKey,
-} from '@/components/verre';
+import { Button, CitationChip, IconButton, ToolLogo, toast, toneOf } from '@/components/verre';
 import { HOME_TITLE_ID } from '@/components/verre/discussions/about-suggestion-card';
 import { type PanelSource, useSourcePanel } from '@/components/verre/discussions/preview';
+import { TextEffect } from '@/components/verre/motion';
 import { Logo } from '@/components/verre/shell/brand';
 import type { BriefingLine, BriefingSection } from '@/lib/briefing-view';
-import { type DayPart, dayPart } from '@/lib/day-part';
+import { type DayPart, dayLabel, dayPart } from '@/lib/day-part';
 import { DISCUSSION_MESSAGE_MAX_CHARS, type SourceVisibility } from '@/lib/discussion-events';
 import { QUERY_MAX_CHARS } from '@/lib/search-limits';
 import { cn, nb, useMinWidth } from '@/lib/verre';
+import { Btn, rise, Sheet, Spinner } from './look';
+import { useSpan } from './widgets';
 
-// L'Accueil : le bonjour, le champ où l'on demande, puis le point du matin quand la personne en a un (page.tsx pose à
-// côté les questions à essayer et les discussions récentes).
+// L'Accueil (la maquette du 02/12) : le bonjour et sa date, le champ où l'on demande et ses questions à essayer, puis
+// le widget du point du matin. page.tsx pose la grille (widgets.tsx) et les autres widgets.
 
 const noSubscription = () => () => {};
 
@@ -86,7 +80,7 @@ function Line({
   return (
     <div
       className={cn(
-        'relative -mx-3 rounded-item px-3 py-1.5 text-lead leading-[1.55] max-shell:py-2.5',
+        'relative -mx-1 rounded-xl px-1 py-2 text-lead leading-[1.5]',
         first && `hl-pass hl-${toneOf(first.n)}`,
         className,
       )}
@@ -97,10 +91,10 @@ function Line({
           aria-label={label(first)}
           title={label(first)}
           onClick={() => show(first)}
-          className="absolute inset-0 rounded-item"
+          className="absolute inset-0 rounded-xl"
         />
       )}
-      <p className="max-w-[76ch] text-pretty">
+      <p className="text-pretty">
         <span className={stroke('hl--a')}>{line.text.slice(0, cut)}</span>
         <span className="whitespace-nowrap">
           <span className={stroke('hl--b')}>{line.text.slice(cut)}</span>
@@ -134,26 +128,64 @@ function Line({
 const byNumber = (sources: BriefingSourceView[]) =>
   new Map(sources.map((source) => [source.n, source]));
 
-/** « Bonjour, Claire. » à l'heure de la personne : le serveur ne la connaît pas, le navigateur corrige au montage. */
+/**
+ * « Bonjour, Claire. » à l'heure de la personne : le serveur ne la connaît pas, le navigateur corrige au montage. Avec
+ * `today` (l'Accueil), la date du jour au-dessus, et le bonjour en grand qui arrive mot à mot (la maquette).
+ */
 export function Greeting({
   name,
   serverPart,
+  today,
   centered = false,
   brand = false,
   titleId = HOME_TITLE_ID,
 }: {
   name: string | null;
   serverPart: DayPart;
+  /** La date du jour, écrite par le serveur (« mercredi 2 décembre ») ; le navigateur la récrit à son heure. */
+  today?: string;
   centered?: boolean;
   brand?: boolean;
   titleId?: string;
 }) {
   const t = useTranslations('welcome');
+  const locale = useLocale();
   const part = useSyncExternalStore(
     noSubscription,
     () => dayPart(new Date().getHours()),
     () => serverPart,
   );
+  const date = useSyncExternalStore(
+    noSubscription,
+    () => dayLabel(new Date(), locale),
+    () => today ?? '',
+  );
+  const hello = name ? t(`greeting.${part}`, { name }) : t(`greetingAnon.${part}`);
+  if (today !== undefined)
+    return (
+      <header>
+        <motion.p
+          {...rise(0)}
+          className="text-label font-medium text-muted first-letter:uppercase"
+          suppressHydrationWarning
+        >
+          {date}
+        </motion.p>
+        <h1 id={titleId} tabIndex={-1} className="mt-1.5 outline-none">
+          <TextEffect
+            // le bonjour change d'heure au montage : il rejoue alors son entrée
+            key={hello}
+            as="span"
+            per="word"
+            preset="fade-in-blur"
+            delay={0.05}
+            className="block text-[40px] leading-none font-semibold tracking-[-0.035em] text-balance text-fg max-sm:text-[30px]"
+          >
+            {hello}
+          </TextEffect>
+        </h1>
+      </header>
+    );
   return (
     <header className={centered ? 'text-center' : undefined}>
       <h1
@@ -165,23 +197,22 @@ export function Greeting({
         )}
       >
         {brand && <Logo className="size-8 max-sm:size-6" />}
-        {name ? t(`greeting.${part}`, { name }) : t(`greetingAnon.${part}`)}
+        {hello}
       </h1>
     </header>
   );
 }
 
 /**
- * Le champ où l'on demande, dans la page : la barre du haut n'est pas montrée sur l'Accueil, et ⌘K met le curseur
- * ici (app-shell.tsx). La question ouvre une discussion, où Leon répond tout de suite ; sans modèle branché, c'est
- * une recherche (`/?q=`), qui marche sans lui.
+ * Le champ où l'on demande, dans la page (la maquette : la marque de Leon, la question, ↵). ⌘K met le curseur ici
+ * (app-shell.tsx). La question ouvre une discussion, où Leon répond tout de suite ; sans modèle branché, c'est une
+ * recherche (`/?q=`), qui marche sans lui. ↵ est aussi un bouton, pour qui n'a pas de clavier.
  */
 export function HomeAsk({ canAsk }: { canAsk: boolean }) {
   const t = useTranslations('welcome');
   const shell = useTranslations('shell');
   const d = useTranslations('discussions');
   const s = useTranslations('search');
-  const modKey = useModKey();
   const [state, action, pending] = useActionState<NewDiscussionState, FormData>(
     newDiscussionAction,
     { error: null },
@@ -198,11 +229,12 @@ export function HomeAsk({ canAsk }: { canAsk: boolean }) {
   }, []);
 
   return (
-    <search aria-label={label} className="mt-6 block">
-      <form
+    <search aria-label={label} className="mt-7 block max-w-[760px]">
+      <motion.form
+        {...rise(1)}
         ref={form}
         action={canAsk ? action : '/'}
-        // rien d'écrit : « Demander » mène au champ, sans message du navigateur
+        // rien d'écrit : ↵ mène au champ, sans message du navigateur
         onSubmit={(event) => {
           if (input.current?.value.trim() !== '') return;
           event.preventDefault();
@@ -214,9 +246,9 @@ export function HomeAsk({ canAsk }: { canAsk: boolean }) {
           event.preventDefault();
           input.current?.focus();
         }}
-        className="group flex h-[60px] cursor-text items-center gap-3.5 rounded-card border border-line bg-sheet pr-3 pl-5 shadow-lift transition-[border-color] duration-150 hover:border-line-strong has-[input:focus-visible]:border-fg has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-1 has-[input:focus-visible]:outline-fg max-shell:h-14 max-shell:gap-3 max-shell:pr-1.5 max-shell:pl-4"
+        className="group relative flex h-14 w-full cursor-text items-center gap-3 rounded-2xl border border-line bg-sheet px-5 shadow-[0_8px_24px_-16px_rgba(15,15,13,0.25)] transition-[border-color,box-shadow] hover:border-line-strong has-[input:focus-visible]:border-fg"
       >
-        <Strokes className="strokes--draw" />
+        <Logo className="size-5" />
         <label htmlFor="demander-accueil" className="sr-only">
           {label}
         </label>
@@ -228,7 +260,7 @@ export function HomeAsk({ canAsk }: { canAsk: boolean }) {
           name={canAsk ? 'question' : 'q'}
           type="text"
           maxLength={canAsk ? DISCUSSION_MESSAGE_MAX_CHARS : QUERY_MAX_CHARS}
-          placeholder={roomy ? `${label}…` : canAsk ? shell('askOrSearch') : s('placeholder')}
+          placeholder={roomy ? label : canAsk ? shell('askOrSearch') : s('placeholder')}
           autoComplete="off"
           spellCheck={false}
           enterKeyHint="search"
@@ -238,20 +270,17 @@ export function HomeAsk({ canAsk }: { canAsk: boolean }) {
           aria-invalid={state.error ? true : undefined}
           aria-describedby={state.error ? 'demander-accueil-note' : undefined}
           aria-keyshortcuts="Meta+K Control+K"
-          className="h-full min-w-0 flex-1 bg-transparent text-base text-ellipsis text-fg outline-none placeholder:text-muted focus-visible:outline-none"
+          className="h-full min-w-0 flex-1 bg-transparent text-[16px] text-ellipsis text-fg outline-none placeholder:text-muted focus-visible:outline-none"
         />
-        <span
-          aria-hidden="true"
-          className="inline-flex gap-1 transition-opacity duration-150 group-focus-within:opacity-0 max-shell:hidden"
+        <button
+          type="submit"
+          aria-label={canAsk ? d('ask') : s('submit')}
+          aria-busy={pending || undefined}
+          className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md border border-line bg-glass-3 px-1.5 text-label text-muted transition-colors hover:border-line-strong hover:text-fg max-shell:size-11"
         >
-          <Kbd>{modKey.trim()}</Kbd>
-          <Kbd>K</Kbd>
-        </span>
-        <Button type="submit" variant="primary" loading={pending}>
-          {canAsk ? d('ask') : s('submit')}
-          <ArrowUp aria-hidden="true" strokeWidth={1.8} />
-        </Button>
-      </form>
+          {pending ? <Spinner className="size-3" /> : <span aria-hidden="true">↵</span>}
+        </button>
+      </motion.form>
       {state.error && (
         <p id="demander-accueil-note" role="alert" className="mt-2 ml-5 text-ui text-destructive">
           {nb(state.error)}
@@ -261,41 +290,89 @@ export function HomeAsk({ canAsk }: { canAsk: boolean }) {
   );
 }
 
+/**
+ * « Essayez de demander », en puces sous le champ de l'Accueil (la maquette). Un clic ouvre la discussion et Leon y
+ * répond tout de suite. Toutes se figent pendant l'envoi : un double clic ne crée pas deux discussions.
+ */
+export function AskChips({ questions }: { questions: string[] }) {
+  const t = useTranslations('discussions');
+  const [state, action, pending] = useActionState<NewDiscussionState, FormData>(
+    newDiscussionAction,
+    { error: null },
+  );
+  const ask = (question: string) => {
+    if (pending) return;
+    const data = new FormData();
+    data.set('question', question);
+    startTransition(() => action(data));
+  };
+  if (questions.length === 0) return null;
+  return (
+    <motion.div {...rise(2)} aria-busy={pending || undefined} className="mt-3">
+      <ul aria-label={t('examplesLabel')} className="flex flex-wrap gap-2">
+        {questions.map((question) => (
+          <li key={question}>
+            <button
+              type="button"
+              onClick={() => ask(question)}
+              disabled={pending}
+              className="rounded-full border border-line bg-glass-3 px-3.5 py-1.5 text-label text-muted transition-colors hover:border-line-strong hover:text-fg disabled:opacity-60 max-shell:min-h-11"
+            >
+              {nb(question)}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {state.error && (
+        <p role="alert" className="mt-2 text-ui text-destructive">
+          {nb(state.error)}
+        </p>
+      )}
+      {pending && (
+        <p role="status" className="sr-only">
+          {t('busy')}
+        </p>
+      )}
+    </motion.div>
+  );
+}
+
 // Les titres que le point écrit en anglais (BRIEFING_SECTIONS), dans la langue de l'écran ; un autre reste tel quel.
 const SECTION_KEYS: Record<string, 'did' | 'changed' | 'open'> = {
   'What you did': 'did',
   'What changed': 'changed',
   'What is still open': 'open',
 };
+// Le point de couleur de chaque partie (la maquette).
+const SECTION_DOTS = { did: 'bg-f2', changed: 'bg-f3', open: 'bg-f1' } as const;
+// Le trait de feutre sous « encore ouvert », sur la carte : la moitié basse des mots (la maquette).
+const FELT =
+  'bg-[linear-gradient(transparent_55%,var(--mark-bg)_55%,var(--mark-bg)_92%,transparent_92%)] px-[0.1em] [box-decoration-break:clone]';
 
 // Le temps d'« Annuler » après « C'est réglé » ou « Supprimer », avant que la ligne ou le point ne parte de la page.
 const UNDO_MS = 6000;
-// La minuterie de « Supprimer », à côté de celles des lignes (rangées par leur texte, qui n'a jamais de NUL).
-const DELETE_TIMER = '\u0000point';
 
 /**
- * Le point du matin : la feuille de l'écran. Ses trois parties l'une sous l'autre, leur titre dans la marge dès que
- * la feuille est assez large ; chaque ligne finit par ses numéros et ouvre sa source. En 15 px : de vraies phrases.
- * Une croix au bout de chaque ligne (au pointeur, toujours visible au doigt) la retire : « c'est réglé ». La base le
- * garde tout de suite (0074) ; la ligne laisse sur place « Ligne retirée · Annuler » quelques secondes, puis s'en va.
- * « Supprimer », au-dessus de la feuille, retire de même toutes ses lignes : le point s'en va jusqu'à ce qu'il y ait
- * du neuf sur son dossier, et le recalcul ne redit pas ce qui a été supprimé. « Refaire », à sa gauche quand un modèle
- * est branché, refait le point tout de suite ; la page le relit ensuite.
+ * Le point du matin d'un dossier, dans son panneau : ses trois parties l'une sous l'autre, chacune sous son titre et son
+ * point de couleur ; chaque ligne finit par ses numéros et ouvre sa source. Une croix au bout de chaque ligne (au
+ * pointeur, toujours visible au doigt) la retire : « c'est réglé ». La base le garde tout de suite (0074) ; la ligne
+ * laisse sur place « Ligne retirée · Annuler » quelques secondes, puis s'en va. Au pied, « Refaire ce point » (quand un
+ * modèle est branché) le refait tout de suite, la page le relit ensuite ; « Supprimer le point » (`onDelete`) reçoit
+ * toutes ses lignes encore là.
  */
 export function BriefingSheet({
   project,
-  heading,
   sections,
   sources,
   canRedo = false,
+  onDelete,
 }: {
   project: string;
-  /** Au-dessus de la feuille, à gauche de « Supprimer » : le dossier du point et son heure. */
-  heading?: ReactNode;
   sections: BriefingSection[];
   sources: BriefingSourceView[];
-  /** Un modèle est branché : « Refaire » est proposé. */
+  /** Un modèle est branché : « Refaire ce point » est proposé. */
   canRedo?: boolean;
+  onDelete?: (texts: string[]) => void;
 }) {
   const t = useTranslations('welcome');
   const router = useRouter();
@@ -304,8 +381,6 @@ export function BriefingSheet({
   // les lignes retirées sur cette page, par leur texte : « undo » le temps d'annuler, puis « gone »
   const [removed, setRemoved] = useState<ReadonlyMap<string, 'undo' | 'gone'>>(new Map());
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
-  // « Supprimer » : les lignes retirées d'un coup, le temps d'annuler (null : le point est là)
-  const [deleted, setDeleted] = useState<string[] | null>(null);
   const [redoing, setRedoing] = useState(false);
   useEffect(() => {
     const pending = timers.current;
@@ -323,9 +398,6 @@ export function BriefingSheet({
     });
   const leave = (text: string) => {
     timers.current.delete(text);
-    // le focus était sur « Annuler », qui s'en va : il revient au titre de l'Accueil, jamais sur <body>
-    if (document.activeElement?.closest('[data-undo]'))
-      document.getElementById(HOME_TITLE_ID)?.focus();
     mark(text, 'gone');
     // le point entier vidé suit : le serveur relit le point sans cette ligne
     router.refresh();
@@ -352,40 +424,7 @@ export function BriefingSheet({
     }
   };
 
-  // le point entier : toutes ses lignes encore à l'écran, une seule écriture
-  const deletePoint = async () => {
-    const texts = sections.flatMap((section) =>
-      section.lines.map((line) => line.text).filter((text) => removed.get(text) !== 'gone'),
-    );
-    if (texts.length === 0) return;
-    setDeleted(texts);
-    if (!(await dismissBriefingLinesAction(project, texts))) {
-      setDeleted(null);
-      toast.error(t('briefing.deleteFailed'));
-      return;
-    }
-    timers.current.set(
-      DELETE_TIMER,
-      setTimeout(() => {
-        timers.current.delete(DELETE_TIMER);
-        if (document.activeElement?.closest('[data-undo]'))
-          document.getElementById(HOME_TITLE_ID)?.focus();
-        // le serveur relit les points : celui-ci n'a plus de ligne, il n'est plus montré
-        router.refresh();
-      }, UNDO_MS),
-    );
-  };
-  const undoDelete = async (texts: string[]) => {
-    clearTimeout(timers.current.get(DELETE_TIMER));
-    timers.current.delete(DELETE_TIMER);
-    setDeleted(null);
-    if (!(await restoreBriefingLinesAction(project, texts))) {
-      toast.error(t('briefing.undoFailed'));
-      router.refresh();
-    }
-  };
-
-  // le point refait a une autre heure : la page le relit, et cette feuille est remplacée (sa clé, page.tsx)
+  // le point refait a une autre heure : la page le relit, et cette carte est remplacée (sa clé, page.tsx)
   const redo = async () => {
     setRedoing(true);
     const result = await refreshBriefingAction(project);
@@ -396,97 +435,266 @@ export function BriefingSheet({
     else if (result === 'erreur') toast.error(t('briefing.redoFailed'));
   };
 
-  if (deleted)
-    return (
-      <div data-undo="" className="flex min-h-[38px] items-center gap-2 py-1 text-ui text-muted">
-        <span role="status">{t('briefing.deleted')}</span>
-        <Button size="xs" variant="quiet" autoFocus onClick={() => undoDelete(deleted)}>
-          {t('briefing.undo')}
-        </Button>
-      </div>
-    );
-
   return (
     <div>
-      <div className="mb-1.5 flex min-h-8 items-center gap-3">
-        <div className="flex min-w-0 items-baseline gap-2 text-label text-muted">{heading}</div>
-        <div className="ml-auto flex items-center gap-1">
-          {canRedo && (
-            <Button
-              size="xs"
-              variant="quiet"
-              icon={RefreshCw}
-              loading={redoing}
-              onClick={redo}
-              className={cn(redoing && '[&_svg]:animate-spin')}
-            >
-              {t('briefing.redo')}
-            </Button>
-          )}
-          <Button size="xs" variant="quiet" icon={Trash2} onClick={deletePoint}>
+      <div className="space-y-6">
+        {sections.map((section) => {
+          const key = SECTION_KEYS[section.title];
+          const lines = section.lines.filter((line) => removed.get(line.text) !== 'gone');
+          if (lines.length === 0) return null;
+          return (
+            <section key={section.title}>
+              <h3 className="mb-2 flex items-center gap-2 text-label font-semibold text-fg">
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    'size-1.5 rounded-full',
+                    key ? SECTION_DOTS[key] : 'bg-line-strong',
+                  )}
+                />
+                {key ? t(`briefing.${key}`) : section.title}
+              </h3>
+              <ul>
+                {lines.map((line, index) =>
+                  removed.get(line.text) === 'undo' ? (
+                    <li
+                      // biome-ignore lint/suspicious/noArrayIndexKey: lignes fixes, jamais réordonnées ; deux lignes identiques ne se confondent pas
+                      key={`${index}-${line.text}`}
+                      data-undo=""
+                      className="flex min-h-[38px] items-center gap-2 py-1 text-ui text-muted"
+                    >
+                      <span role="status">{t('briefing.dismissed')}</span>
+                      <Button
+                        size="xs"
+                        variant="quiet"
+                        // « Annuler » prend la place de la croix : le focus du clavier y passe
+                        autoFocus
+                        onClick={() => undo(line.text)}
+                      >
+                        {t('briefing.undo')}
+                      </Button>
+                    </li>
+                  ) : (
+                    <li
+                      // biome-ignore lint/suspicious/noArrayIndexKey: lignes fixes, jamais réordonnées ; deux lignes identiques ne se confondent pas
+                      key={`${index}-${line.text}`}
+                      className="group/line relative"
+                    >
+                      <Line line={line} sources={byN} open={panel.open} className="pr-10" />
+                      <IconButton
+                        icon={X}
+                        label={t('briefing.dismiss')}
+                        onClick={() => dismiss(line.text)}
+                        // au pointeur : visible quand on pointe la ligne ou qu'on y arrive au clavier ; au doigt : toujours
+                        className="absolute top-1.5 right-0 z-[2] rounded-full opacity-0 transition-opacity group-hover/line:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+                      />
+                    </li>
+                  ),
+                )}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+      <div className="mt-8 flex flex-wrap gap-2 border-t border-line pt-5">
+        {canRedo && (
+          <Btn loading={redoing} onClick={redo}>
+            {redoing ? t('briefing.redoing') : t('briefing.redo')}
+          </Btn>
+        )}
+        <span className="flex-1" />
+        {onDelete && (
+          <Btn
+            tone="danger"
+            onClick={() =>
+              onDelete(
+                sections.flatMap((section) =>
+                  section.lines
+                    .map((line) => line.text)
+                    .filter((text) => removed.get(text) !== 'gone'),
+                ),
+              )
+            }
+          >
             {t('briefing.delete')}
+          </Btn>
+        )}
+      </div>
+      {panel.panel}
+    </div>
+  );
+}
+
+/** Un point du matin, tel que l'Accueil le montre : un dossier, son heure, ses parties et ses sources. */
+export type PointView = {
+  project: string;
+  label: string | null;
+  preparedAt: Date;
+  sections: BriefingSection[];
+  sources: BriefingSourceView[];
+};
+
+const firstLine = (sections: BriefingSection[], key: 'changed' | 'open') =>
+  sections.find((section) => SECTION_KEYS[section.title] === key)?.lines[0]?.text;
+
+/**
+ * Un dossier du point, en carte (la maquette) : son nom et les outils d'où viennent ses sources, ce qui a changé, et ce
+ * qui reste ouvert, souligné au feutre. Un clic ouvre son panneau (BriefingSheet). « Supprimer le point » retire toutes
+ * ses lignes d'un coup : la carte laisse « Point supprimé · Annuler » quelques secondes, puis la page le relit ; le point
+ * s'en va jusqu'à ce qu'il y ait du neuf sur son dossier, et le recalcul ne redit pas ce qui a été supprimé.
+ */
+function PointCard({ point, canRedo }: { point: PointView; canRedo: boolean }) {
+  const t = useTranslations('welcome');
+  const locale = useLocale();
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  // « Supprimer » : les lignes retirées d'un coup, le temps d'annuler (null : le point est là)
+  const [deleted, setDeleted] = useState<string[] | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const name = point.label ?? t('briefing.folder');
+  const kinds = [...new Set(point.sources.map((source) => source.kind))].slice(0, 3);
+  const changed =
+    firstLine(point.sections, 'changed') ?? point.sections.find((s) => s.lines[0])?.lines[0]?.text;
+  const still = firstLine(point.sections, 'open');
+
+  const deletePoint = async (texts: string[]) => {
+    if (texts.length === 0) return;
+    setOpen(false);
+    setDeleted(texts);
+    if (!(await dismissBriefingLinesAction(point.project, texts))) {
+      setDeleted(null);
+      toast.error(t('briefing.deleteFailed'));
+      return;
+    }
+    timer.current = setTimeout(() => {
+      if (document.activeElement?.closest('[data-undo]'))
+        document.getElementById(HOME_TITLE_ID)?.focus();
+      // le serveur relit les points : celui-ci n'a plus de ligne, il n'est plus montré
+      router.refresh();
+    }, UNDO_MS);
+  };
+  const undoDelete = async (texts: string[]) => {
+    clearTimeout(timer.current);
+    setDeleted(null);
+    if (!(await restoreBriefingLinesAction(point.project, texts))) {
+      toast.error(t('briefing.undoFailed'));
+      router.refresh();
+    }
+  };
+
+  return (
+    <>
+      {deleted ? (
+        <div
+          data-undo=""
+          className="flex min-h-[120px] items-center justify-center gap-2 rounded-xl border border-dashed border-line text-ui text-muted"
+        >
+          <span role="status">{t('briefing.deleted')}</span>
+          <Button size="xs" variant="quiet" autoFocus onClick={() => undoDelete(deleted)}>
+            {t('briefing.undo')}
           </Button>
         </div>
-      </div>
-      <GlassCard className="@container px-6 py-1 max-shell:px-4">
-        {/* une seule colonne de titres pour les trois parties, à la largeur du plus long (le français l'est plus) */}
-        <div className="grid gap-x-6 @[32.5rem]:grid-cols-[auto_minmax(0,1fr)]">
-          {sections.map((section) => {
-            const key = SECTION_KEYS[section.title];
-            const lines = section.lines.filter((line) => removed.get(line.text) !== 'gone');
-            if (lines.length === 0) return null;
-            return (
-              <section
-                key={section.title}
-                className="col-span-full grid grid-cols-subgrid border-line py-2.5 [&+&]:border-t"
-              >
-                <h3 className="min-w-[132px] pt-2 pb-0.5 text-title font-semibold text-fg">
-                  {key ? t(`briefing.${key}`) : section.title}
-                </h3>
-                <ul className="min-w-0">
-                  {lines.map((line, index) =>
-                    removed.get(line.text) === 'undo' ? (
-                      <li
-                        // biome-ignore lint/suspicious/noArrayIndexKey: lignes fixes, jamais réordonnées ; deux lignes identiques ne se confondent pas
-                        key={`${index}-${line.text}`}
-                        data-undo=""
-                        className="flex min-h-[38px] items-center gap-2 py-1 text-ui text-muted"
-                      >
-                        <span role="status">{t('briefing.dismissed')}</span>
-                        <Button
-                          size="xs"
-                          variant="quiet"
-                          // « Annuler » prend la place de la croix : le focus du clavier y passe
-                          autoFocus
-                          onClick={() => undo(line.text)}
-                        >
-                          {t('briefing.undo')}
-                        </Button>
-                      </li>
-                    ) : (
-                      <li
-                        // biome-ignore lint/suspicious/noArrayIndexKey: lignes fixes, jamais réordonnées ; deux lignes identiques ne se confondent pas
-                        key={`${index}-${line.text}`}
-                        className="group/line relative"
-                      >
-                        <Line line={line} sources={byN} open={panel.open} className="pr-11" />
-                        <IconButton
-                          icon={X}
-                          label={t('briefing.dismiss')}
-                          onClick={() => dismiss(line.text)}
-                          // au pointeur : visible quand on pointe la ligne ou qu'on y arrive au clavier ; au doigt : toujours
-                          className="absolute top-0.5 right-0 z-[2] opacity-0 transition-opacity group-hover/line:opacity-100 focus-visible:opacity-100 max-shell:top-0 [@media(hover:none)]:opacity-100"
-                        />
-                      </li>
-                    ),
-                  )}
-                </ul>
-              </section>
-            );
-          })}
-        </div>
-      </GlassCard>
-      {panel.panel}
+      ) : (
+        <motion.button
+          layout
+          type="button"
+          aria-haspopup="dialog"
+          exit={{ opacity: 0, scale: 0.95, filter: 'blur(4px)', transition: { duration: 0.25 } }}
+          onClick={() => setOpen(true)}
+          className="group flex flex-col rounded-xl border border-line bg-desk/40 p-4 text-left transition-[border-color,box-shadow,background-color] hover:border-line-strong hover:bg-sheet hover:shadow-[0_14px_34px_-20px_rgba(15,15,13,0.3)]"
+        >
+          <span className="flex w-full items-center gap-2">
+            <span title={name} className="flex-1 truncate text-lead font-semibold text-fg">
+              {name}
+            </span>
+            <span aria-hidden="true" className="flex -space-x-1.5">
+              {kinds.map((kind) => (
+                <span
+                  key={kind}
+                  className="flex size-5 items-center justify-center rounded-full border border-line bg-sheet"
+                >
+                  <ToolLogo kind={kind} size={12} />
+                </span>
+              ))}
+            </span>
+          </span>
+          {changed && (
+            <span className="mt-2 line-clamp-2 text-ui leading-[1.45] text-fg">{changed}</span>
+          )}
+          {still && (
+            <span className="mt-auto pt-2.5 text-label font-medium text-fg">
+              <span className={FELT}>{still}</span>
+            </span>
+          )}
+        </motion.button>
+      )}
+      <Sheet
+        open={open}
+        onOpenChange={setOpen}
+        width={520}
+        big
+        title={name}
+        sub={
+          <span className="truncate">
+            {t('briefing.title')} ·{' '}
+            <time dateTime={point.preparedAt.toISOString()}>
+              {formatTime(point.preparedAt, locale)}
+            </time>
+          </span>
+        }
+      >
+        <BriefingSheet
+          // un autre point (refait) : les lignes retirées sur la page repartent de zéro
+          key={point.preparedAt.toISOString()}
+          project={point.project}
+          sections={point.sections}
+          sources={point.sources}
+          canRedo={canRedo}
+          onDelete={deletePoint}
+        />
+      </Sheet>
+    </>
+  );
+}
+
+// « 2 déc., 07:00 », à l'heure de Paris comme le reste de l'Accueil.
+const formatTime = (date: Date, locale: string) =>
+  new Intl.DateTimeFormat(locale === 'en' ? 'en-US' : 'fr-FR', {
+    timeZone: 'Europe/Paris',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date);
+
+/** Le widget « Point du matin » : un dossier par carte, sur deux colonnes (quatre en large, une en petit). */
+export function PointWidget({ points, canRedo }: { points: PointView[]; canRedo: boolean }) {
+  const t = useTranslations('welcome');
+  const span = useSpan();
+  if (points.length === 0)
+    return (
+      <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-ui text-muted">
+        {t('briefing.empty')}
+      </p>
+    );
+  return (
+    <div
+      className={cn(
+        'grid gap-3 max-sm:grid-cols-1',
+        span === 1 ? 'grid-cols-1' : span === 2 ? 'grid-cols-2' : 'grid-cols-4',
+      )}
+    >
+      <AnimatePresence mode="popLayout">
+        {points.map((point) => (
+          <PointCard
+            // un autre point (refait, autre projet) : sa carte repart de zéro
+            key={`${point.project}\u0000${point.preparedAt.toISOString()}`}
+            point={point}
+            canRedo={canRedo}
+          />
+        ))}
+      </AnimatePresence>
     </div>
   );
 }

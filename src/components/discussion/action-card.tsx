@@ -1,12 +1,14 @@
 'use client';
 
-import { ExternalLink, GitBranch, SquarePlus, TriangleAlert } from 'lucide-react';
+import { Check, TriangleAlert } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { decideActionAction } from '@/app/(app)/discussions/actions';
-import { Button } from '@/components/verre';
+import { ToolLogo } from '@/components/verre';
+import { BorderBeam } from '@/components/verre/motion';
 import { type ActionView, actionName, actionTool, actionWarnings } from '@/lib/actions';
 import { PROVIDER_LABELS } from '@/lib/providers';
+import { cn } from '@/lib/verre';
 
 // Une action que Leon a proposée pendant sa réponse (lot 7 de la spec GitHub) : ce qu'elle fera exactement (le dépôt,
 // les valeurs, le diff d'un fichier), et les deux boutons. Rien n'est fait avant le clic ; la confirmation l'exécute
@@ -50,7 +52,6 @@ export function ActionCard({ action }: { action: ActionView }) {
   const { kind, params } = view;
   const name = actionName(kind);
   const tool = PROVIDER_LABELS[actionTool(kind)];
-  const Icon = actionTool(kind) === 'github' ? GitBranch : SquarePlus;
 
   async function decide(decision: Decision) {
     setPending(decision);
@@ -92,94 +93,121 @@ export function ActionCard({ action }: { action: ActionView }) {
   const diffLines = (params.diff ?? '').split('\n').map((line, key) => ({ key, line }));
 
   return (
+    // la carte de la maquette (02/12) : un bandeau « Leon propose », ce que l'action fera, puis les deux boutons ;
+    // tant qu'elle attend, un trait fait le tour de la carte
     <section
       aria-label={t('label')}
-      className="mt-3 rounded-field bg-glass-3 px-4 py-3 shadow-[inset_0_0_0_1px_var(--line)]"
+      className="relative overflow-hidden rounded-2xl border border-line bg-sheet"
     >
-      <p className="flex gap-2.5 text-ui text-fg">
-        <Icon aria-hidden="true" className="mt-[2px] size-4 shrink-0 text-accent" />
-        <span className="break-words">{t(`kinds.${name}`, shown)}</span>
-      </p>
-      {details.length > 0 && (
-        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-label">
-          {details.map(([key, text]) => (
-            <div key={key} className="contents">
-              <dt className="text-muted">{t(`details.${key}`)}</dt>
-              <dd className="break-words text-fg-2">{text}</dd>
-            </div>
-          ))}
-        </dl>
-      )}
-      {'body' in params && (
-        <blockquote className="mt-2 max-h-48 overflow-auto border-l-2 border-line-strong pl-3 text-label whitespace-pre-wrap text-fg-2">
-          {params.body || <span className="text-muted">{t('emptyBody')}</span>}
-        </blockquote>
-      )}
-      {kind === 'github.ecrire_fichier' && params.diff === '' && (
-        <p className="mt-2 text-label text-muted">{t('newlineOnly')}</p>
-      )}
-      {params.diff && (
-        <>
-          <p className="mt-2 text-label text-muted">{t('details.diff')}</p>
-          <pre className="mt-1 max-h-72 overflow-auto rounded-field bg-selected px-3 py-2 font-mono text-[12px] leading-5 text-fg-2">
-            {diffLines.map(({ key, line }) => (
-              <span
-                key={key}
-                className={`block whitespace-pre ${DIFF_TONE[line[0] as '+' | '-'] ?? ''}`}
-              >
-                {line}
-              </span>
-            ))}
-          </pre>
-        </>
-      )}
-      {view.status === 'proposee' &&
-        warnings.map((warning) => (
-          <p key={warning} className="mt-2 flex gap-2 text-label text-warning">
-            <TriangleAlert aria-hidden="true" className="mt-[1px] size-3.5 shrink-0" />
-            {t(warning)}
-          </p>
-        ))}
       {view.status === 'proposee' && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="primary"
-            icon={Icon}
-            loading={pending === 'confirmer'}
-            disabled={pending === 'annuler'}
-            onClick={() => decide('confirmer')}
-          >
-            {t(`confirm.${name}`)}
-          </Button>
-          <Button
-            size="sm"
-            variant="ghost"
-            loading={pending === 'annuler'}
-            disabled={pending === 'confirmer'}
-            onClick={() => decide('annuler')}
-          >
-            {t('cancel')}
-          </Button>
-        </div>
+        <BorderBeam size={70} duration={6} colorFrom="var(--f2)" colorTo="var(--f3)" />
       )}
-      <p role="status" aria-live="polite" className="mt-2 text-ui text-fg-2">
-        {lost ? t('lost') : status}
-        {view.status === 'faite' && view.result.url && (
+      <p className="flex items-center gap-2.5 border-b border-line bg-desk/50 px-4 py-2.5 text-[13px] font-medium text-muted">
+        <ToolLogo kind={actionTool(kind)} size={16} />
+        {view.status === 'proposee' ? t('awaiting') : t('label')}
+      </p>
+      <div className="p-4">
+        <p className="text-[16px] font-semibold break-words text-fg">{t(`kinds.${name}`, shown)}</p>
+        {details.length > 0 && (
+          <dl className="mt-3 grid grid-cols-[120px_minmax(0,1fr)] gap-y-1.5 text-[14px] max-sm:grid-cols-[96px_minmax(0,1fr)]">
+            {details.map(([key, text]) => (
+              <div key={key} className="contents">
+                <dt className="text-icon">{t(`details.${key}`)}</dt>
+                <dd className="break-words text-fg">{text}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+        {'body' in params && (
+          <blockquote className="mt-3 max-h-48 overflow-auto border-l-2 border-line-strong pl-3 text-[14px] whitespace-pre-wrap text-fg-2">
+            {params.body || <span className="text-muted">{t('emptyBody')}</span>}
+          </blockquote>
+        )}
+        {kind === 'github.ecrire_fichier' && params.diff === '' && (
+          <p className="mt-2 text-label text-muted">{t('newlineOnly')}</p>
+        )}
+        {params.diff && (
           <>
-            {' '}
+            <p className="mt-3 text-label text-muted">{t('details.diff')}</p>
+            <pre className="mt-1 max-h-72 overflow-auto rounded-xl bg-selected px-3 py-2 font-mono text-[12px] leading-5 text-fg-2">
+              {diffLines.map(({ key, line }) => (
+                <span
+                  key={key}
+                  className={`block whitespace-pre ${DIFF_TONE[line[0] as '+' | '-'] ?? ''}`}
+                >
+                  {line}
+                </span>
+              ))}
+            </pre>
+          </>
+        )}
+        {view.status === 'proposee' &&
+          warnings.map((warning) => (
+            <p key={warning} className="mt-2 flex gap-2 text-label text-warning">
+              <TriangleAlert aria-hidden="true" className="mt-[1px] size-3.5 shrink-0" />
+              {t(warning)}
+            </p>
+          ))}
+        {view.status === 'proposee' && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => decide('confirmer')}
+              disabled={pending !== null}
+              aria-busy={pending === 'confirmer' || undefined}
+              className="flex h-10 items-center gap-2 rounded-xl bg-ink px-4 text-[14px] font-medium text-on-ink transition-[background-color,opacity] hover:bg-accent-hover disabled:opacity-70 max-shell:h-11"
+            >
+              {pending === 'confirmer' && <Spinner />}
+              {pending === 'confirmer' ? t('running') : t(`confirm.${name}`)}
+            </button>
+            <button
+              type="button"
+              onClick={() => decide('annuler')}
+              disabled={pending !== null}
+              aria-busy={pending === 'annuler' || undefined}
+              className="flex h-10 items-center gap-2 rounded-xl px-3.5 text-[14px] font-medium text-muted transition-colors hover:bg-selected hover:text-fg disabled:opacity-60 max-shell:h-11"
+            >
+              {pending === 'annuler' && <Spinner />}
+              {t('cancel')}
+            </button>
+          </div>
+        )}
+        <p
+          role="status"
+          aria-live="polite"
+          className={cn(
+            'mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] font-medium text-fg',
+            view.status === 'proposee' && !lost && 'sr-only',
+          )}
+        >
+          {view.status === 'faite' && (
+            <Check aria-hidden="true" strokeWidth={2.2} className="size-4 text-success" />
+          )}
+          <span className={cn(view.status !== 'faite' && 'text-muted')}>
+            {lost ? t('lost') : status}
+          </span>
+          {view.status === 'faite' && view.result.url && (
             <a
               href={view.result.url}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 text-accent underline-offset-2 hover:underline"
+              className="ml-2 text-muted underline decoration-line-strong underline-offset-4 hover:text-fg"
             >
               {t('open', { tool })}
-              <ExternalLink aria-hidden="true" className="size-3.5" />
             </a>
-          </>
-        )}
-      </p>
+          )}
+        </p>
+      </div>
     </section>
+  );
+}
+
+/** Le rond qui tourne pendant l'envoi. */
+function Spinner() {
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block size-3.5 animate-spin rounded-full border-2 border-current border-t-transparent motion-reduce:animate-none"
+    />
   );
 }

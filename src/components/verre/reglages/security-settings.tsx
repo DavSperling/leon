@@ -1,9 +1,9 @@
 'use client';
 
-import { KeyRound, ShieldCheck } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useTranslations } from 'next-intl';
 import { QRCodeSVG } from 'qrcode.react';
-import { type FormEvent, type ReactNode, useId, useState, useTransition } from 'react';
+import { useState, useTransition } from 'react';
 import {
   changePasswordAction,
   disableTotpAction,
@@ -11,414 +11,444 @@ import {
   regenerateBackupCodesAction,
   verifyTotpSetupAction,
 } from '@/app/(app)/settings/actions';
-import {
-  Badge,
-  Button,
-  CopyButton,
-  Field,
-  Input,
-  PanelClose,
-  PanelDone,
-  SidePanel,
-  StatusRow,
-} from '@/components/verre';
+import { toast } from '@/components/verre';
+import { cn } from '@/lib/verre';
 import { nb } from '@/lib/verre/nb';
-import { Glyph, Row, RowState, Rows } from './reglages';
+import {
+  Btn,
+  Card,
+  Check,
+  CodeInput,
+  CopyField,
+  EASE,
+  Field,
+  H,
+  inputCls,
+  Pill,
+  Sheet,
+} from './bits';
 
-const read = (data: FormData, name: string) => String(data.get(name) ?? '');
-
-/** Le groupe Sécurité : le mot de passe et l'authentification à deux facteurs, chacun dans son panneau. */
+/**
+ * L'onglet Sécurité, dessin de la maquette du 02/12 : le mot de passe se change sur place ; la double authentification
+ * s'active dans un panneau (mot de passe, code QR, code, codes de secours), se désactive sur place.
+ */
 export function SecuritySettings({ enabled }: { enabled: boolean }) {
   const t = useTranslations('security');
-  const s = useTranslations('settings');
-  const [open, setOpen] = useState<'password' | 'tfa' | null>(null);
+  const auth = useTranslations('auth');
+  const r = useTranslations('reglages');
+  const [on, setOn] = useState(enabled);
+  const [cur, setCur] = useState('');
+  const [nw, setNw] = useState('');
+  const [conf, setConf] = useState('');
+  const [errors, setErrors] = useState<{ current?: string; password?: string; again?: string }>({});
+  const [busy, startChanging] = useTransition();
+  const [sheet, setSheet] = useState<null | 'activer' | 'codes'>(null);
   // une clé neuve à chaque ouverture : un mot de passe tapé, des codes montrés ne survivent pas à la fermeture
   const [session, setSession] = useState(0);
-  const show = (panel: 'password' | 'tfa') => {
-    setSession((n) => n + 1);
-    setOpen(panel);
-  };
-  const onOpenChange = (next: boolean) => !next && setOpen(null);
-  return (
-    <>
-      <Rows>
-        <Row
-          label={t('passwordTitle')}
-          action={
-            <Button size="sm" onClick={() => show('password')}>
-              {t('changePassword')}
-            </Button>
-          }
-        />
-        <Row
-          label={t('twoFactorTitle')}
-          action={
-            <Button
-              size="sm"
-              onClick={() => show('tfa')}
-              aria-label={`${enabled ? s('manage') : s('setUp')} · ${t('twoFactorTitle')}`}
-            >
-              {enabled ? s('manage') : s('setUp')}
-            </Button>
-          }
-        >
-          <RowState>{enabled ? t('stateOn') : t('stateOff')}</RowState>
-        </Row>
-      </Rows>
-      <PasswordPanel key={`p${session}`} open={open === 'password'} onOpenChange={onOpenChange} />
-      <TwoFactorPanel
-        key={`t${session}`}
-        open={open === 'tfa'}
-        onOpenChange={onOpenChange}
-        enabled={enabled}
-      />
-    </>
-  );
-}
+  const [asking, setAsking] = useState(false);
+  const [offPassword, setOffPassword] = useState('');
+  const [offError, setOffError] = useState('');
+  const [turningOff, startTurningOff] = useTransition();
+  const short = nw.length > 0 && nw.length < 8;
+  const diff = conf.length > 0 && conf !== nw;
+  const ok = cur.length > 0 && nw.length >= 8 && conf === nw;
 
-type PanelProps = { open: boolean; onOpenChange: (open: boolean) => void };
-
-function PasswordPanel({ open, onOpenChange }: PanelProps) {
-  const t = useTranslations('security');
-  const auth = useTranslations('auth');
-  const s = useTranslations('settings');
-  const id = useId();
-  const [errors, setErrors] = useState<{ current?: string; password?: string; again?: string }>({});
-  const [done, setDone] = useState(false);
-  const [pending, startTransition] = useTransition();
-
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const [current, password, again] = ['current', 'password', 'confirmation'].map((n) =>
-      read(data, n),
-    ) as [string, string, string];
-    // les mêmes refus que le serveur, sous le champ qu'ils concernent
-    if (password.length < 8 || password.length > 128)
-      return setErrors({ password: auth('passwordLength') });
-    if (password !== again) return setErrors({ again: auth('passwordsMismatch') });
-    setErrors({});
-    startTransition(async () => {
-      const result = await changePasswordAction(current, password, again).catch(() => ({
+  const change = () =>
+    startChanging(async () => {
+      setErrors({});
+      const result = await changePasswordAction(cur, nw, conf).catch(() => ({
         error: t('wrongPassword'),
       }));
-      if (!('error' in result)) return setDone(true);
+      if (!('error' in result)) {
+        setCur('');
+        setNw('');
+        setConf('');
+        toast.success(r('passwordChanged'));
+        return;
+      }
       if (result.error === auth('passwordLength')) setErrors({ password: result.error });
       else if (result.error === auth('passwordsMismatch')) setErrors({ again: result.error });
       else setErrors({ current: result.error });
     });
+
+  const open = (mode: 'activer' | 'codes') => {
+    setSession((n) => n + 1);
+    setSheet(mode);
   };
 
-  return (
-    <SidePanel
-      open={open}
-      onOpenChange={onOpenChange}
-      picture={<Glyph icon={KeyRound} size={44} />}
-      title={t('passwordTitle')}
-      busy={pending}
-      // pendant le changement, ne pas fermer : la réponse (fait, ou refusé) doit se lire
-      locked={pending}
-      note={done ? undefined : t('othersWillSignOut')}
-      foot={
-        done ? undefined : (
-          <>
-            <Button
-              type="submit"
-              form={`${id}-form`}
-              variant="primary"
-              loading={pending}
-              loadingLabel={t('changing')}
-            >
-              {t('changePassword')}
-            </Button>
-            <PanelClose asChild>
-              <Button variant="quiet">{s('cancel')}</Button>
-            </PanelClose>
-          </>
-        )
-      }
-    >
-      {done ? (
-        <PanelDone title={t('passwordDone')}>{t('othersSignedOut')}</PanelDone>
-      ) : (
-        <form id={`${id}-form`} noValidate onSubmit={submit} className="grid gap-3.5">
-          <Field label={t('currentPassword')} error={errors.current}>
-            <Input name="current" type="password" autoComplete="current-password" required />
-          </Field>
-          <Field label={t('newPassword')} help={t('passwordHint')} error={errors.password}>
-            <Input
-              name="password"
-              type="password"
-              autoComplete="new-password"
-              required
-              minLength={8}
-              maxLength={128}
-            />
-          </Field>
-          <Field label={t('confirmPassword')} error={errors.again}>
-            <Input name="confirmation" type="password" autoComplete="new-password" required />
-          </Field>
-        </form>
-      )}
-    </SidePanel>
-  );
-}
+  const turnOff = () =>
+    startTurningOff(async () => {
+      setOffError('');
+      const result = await disableTotpAction(offPassword).catch(() => ({
+        error: t('wrongPassword'),
+      }));
+      if ('error' in result) return setOffError(result.error);
+      setOn(false);
+      setAsking(false);
+      setOffPassword('');
+      toast.success(r('twoFactorOff'));
+    });
 
-// Les codes de secours ne sont montrés qu'ici, une fois : à l'activation ou quand l'utilisateur en demande d'autres.
-function BackupCodes({ codes }: { codes: string[] }) {
-  const t = useTranslations('security');
   return (
-    <div className="border-t border-line py-4">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="text-lead font-semibold">{t('backupTitle')}</h3>
-        <CopyButton value={codes.join('\n')} label={t('copyCodes')} size="xs" />
-      </div>
-      <p className="mt-1 text-label text-muted">{nb(t('backupHelp'))}</p>
-      <ul className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-0.5 rounded-item bg-glass-3 px-4 py-2.5 font-mono text-ui tabular-nums">
-        {codes.map((code) => (
-          <li key={code}>{code}</li>
-        ))}
-      </ul>
+    <div className="grid grid-cols-2 items-start gap-4 max-lg:grid-cols-1">
+      <Card i={0} className="p-6">
+        <H>{t('passwordTitle')}</H>
+        <form
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (ok) change();
+          }}
+        >
+          <div className="mt-4 space-y-4">
+            <Field label={t('currentPassword')} hint={errors.current && nb(errors.current)} bad>
+              <input
+                type="password"
+                value={cur}
+                onChange={(e) => setCur(e.target.value)}
+                autoComplete="current-password"
+                className={inputCls}
+              />
+            </Field>
+            <Field
+              label={t('newPassword')}
+              hint={errors.password ? nb(errors.password) : r('passwordHint')}
+              bad={short || Boolean(errors.password)}
+            >
+              <input
+                type="password"
+                value={nw}
+                onChange={(e) => setNw(e.target.value)}
+                autoComplete="new-password"
+                maxLength={128}
+                className={inputCls}
+              />
+            </Field>
+            <Field
+              label={r('confirm')}
+              hint={errors.again ? nb(errors.again) : diff ? r('mismatch') : undefined}
+              bad={diff || Boolean(errors.again)}
+            >
+              <input
+                type="password"
+                value={conf}
+                onChange={(e) => setConf(e.target.value)}
+                autoComplete="new-password"
+                className={inputCls}
+              />
+            </Field>
+          </div>
+          <div className="mt-6 flex items-center justify-between gap-4 border-t border-line pt-5">
+            <span className="text-[13px] text-muted">{t('othersWillSignOut')}</span>
+            <Btn type="submit" kind="primary" disabled={!ok} busy={busy}>
+              {t('changePassword')}
+            </Btn>
+          </div>
+        </form>
+      </Card>
+
+      <Card i={1} className="p-6">
+        <H right={<Pill tone={on ? 'ok' : 'neutre'}>{on ? t('stateOn') : t('stateOff')}</Pill>}>
+          {r('twoFactor')}
+        </H>
+        <div className="mt-5 flex flex-wrap items-center gap-2">
+          <AnimatePresence mode="wait" initial={false}>
+            {!on ? (
+              <motion.div
+                key="off"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+              >
+                <Btn kind="primary" onClick={() => open('activer')}>
+                  {t('activate')}
+                </Btn>
+              </motion.div>
+            ) : asking ? (
+              <motion.form
+                key="ask"
+                initial={{ opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                className="flex w-full flex-wrap gap-2"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (offPassword) turnOff();
+                }}
+              >
+                {/* le serveur redemande le mot de passe pour la couper : la maquette n'a pas ce champ */}
+                <input
+                  type="password"
+                  // biome-ignore lint/a11y/noAutofocus: la question vient d'un clic, le curseur y va
+                  autoFocus
+                  value={offPassword}
+                  onChange={(e) => setOffPassword(e.target.value)}
+                  autoComplete="current-password"
+                  aria-label={t('password')}
+                  aria-invalid={offError ? true : undefined}
+                  placeholder={t('password')}
+                  className={cn(inputCls, 'min-w-[200px] flex-1')}
+                />
+                <Btn type="submit" kind="danger" disabled={!offPassword} busy={turningOff}>
+                  {t('disable')}
+                </Btn>
+                <Btn
+                  kind="quiet"
+                  className="h-10"
+                  onClick={() => {
+                    setAsking(false);
+                    setOffError('');
+                    setOffPassword('');
+                  }}
+                >
+                  {r('keepIt')}
+                </Btn>
+                {offError && (
+                  <p role="alert" className="basis-full text-[12px] text-destructive">
+                    {nb(offError)}
+                  </p>
+                )}
+              </motion.form>
+            ) : (
+              <motion.div
+                key="on"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="flex gap-2"
+              >
+                <Btn onClick={() => open('codes')}>{t('regenerate')}</Btn>
+                <Btn kind="danger-ghost" onClick={() => setAsking(true)}>
+                  {t('disable')}
+                </Btn>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
+      </Card>
+
+      <TwoFASheet
+        key={session}
+        mode={sheet}
+        onClose={() => setSheet(null)}
+        onDone={(m) => {
+          setSheet(null);
+          if (m === 'activer') {
+            setOn(true);
+            toast.success(r('twoFactorOn'));
+          } else toast.success(r('codesRenewed'));
+        }}
+      />
     </div>
   );
 }
 
-type View =
-  | { kind: 'ask' } // éteinte : le mot de passe, pour commencer
-  | { kind: 'setup'; uri: string; backupCodes: string[] } // le code à scanner, les codes de secours, le code à 6 chiffres
-  | { kind: 'manage' } // allumée : nouveaux codes, ou l'éteindre
-  | { kind: 'codes'; backupCodes: string[] } // les nouveaux codes, montrés une fois
-  | { kind: 'done'; on: boolean };
-
 /**
- * L'authentification à deux facteurs, comme le produit la fait : le mot de passe, puis le vrai code QR et les codes de
- * secours (étape verrouillée : ni Échap ni un clic dehors ne la ferment), puis le code de l'application. Allumée : de
- * nouveaux codes de secours, ou l'éteindre. L'état allumé ou éteint vient de la page (`enabled`).
+ * Activer la double authentification (le mot de passe, le vrai code QR et sa clé, le code de l'application, puis les
+ * codes de secours, que Better Auth crée dès la première étape), ou de nouveaux codes de secours (le mot de passe,
+ * puis les codes). Dès que le code QR ou des codes se montrent, ni Échap ni un clic dehors ne ferment.
  */
-function TwoFactorPanel({ open, onOpenChange, enabled }: PanelProps & { enabled: boolean }) {
+function TwoFASheet({
+  mode,
+  onClose,
+  onDone,
+}: {
+  mode: null | 'activer' | 'codes';
+  onClose: () => void;
+  onDone: (m: 'activer' | 'codes') => void;
+}) {
   const t = useTranslations('security');
   const s = useTranslations('settings');
-  const id = useId();
-  const [view, setView] = useState<View>(enabled ? { kind: 'manage' } : { kind: 'ask' });
+  const r = useTranslations('reglages');
+  // le mode reste le temps que le panneau se ferme
+  const [last] = useState(mode);
+  const [step, setStep] = useState(0);
+  const [pw, setPw] = useState('');
+  const [code, setCode] = useState('');
+  const [uri, setUri] = useState('');
+  const [codes, setCodes] = useState<string[]>([]);
+  const [copied, setCopied] = useState(false);
   const [error, setError] = useState('');
-  const [password, setPassword] = useState('');
-  const [running, setRunning] = useState('');
-  const [pending, startTransition] = useTransition();
+  const [busy, start] = useTransition();
 
-  const run = (name: string, work: () => Promise<void>) => {
-    setError('');
-    setRunning(name);
-    startTransition(async () => {
+  const run = (work: () => Promise<void>) =>
+    start(async () => {
+      setError('');
       try {
         await work();
       } catch {
         setError(t('enableFailed'));
       }
     });
-  };
-  const busy = (name: string) => pending && running === name;
 
-  const enable = (event: FormEvent) => {
-    event.preventDefault();
-    run('enable', async () => {
-      const result = await enableTotpAction(password);
-      if ('error' in result) setError(result.error);
-      else setView({ kind: 'setup', ...result });
-    });
-  };
-  const verify = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const code = read(new FormData(event.currentTarget), 'code').replace(/\s/g, '');
-    run('verify', async () => {
-      const result = await verifyTotpSetupAction(code);
-      if ('error' in result) setError(result.error);
-      else setView({ kind: 'done', on: true });
-    });
-  };
-  const disable = () =>
-    run('disable', async () => {
-      const result = await disableTotpAction(password);
-      if ('error' in result) setError(result.error);
-      else setView({ kind: 'done', on: false });
-    });
-  const regenerate = () =>
-    run('codes', async () => {
-      const result = await regenerateBackupCodesAction(password);
-      if ('error' in result) setError(result.error);
-      else {
-        setPassword('');
-        setView({ kind: 'codes', backupCodes: result.backupCodes });
+  const askPassword = () =>
+    run(async () => {
+      if (last === 'codes') {
+        const result = await regenerateBackupCodesAction(pw);
+        if ('error' in result) return setError(result.error);
+        setCodes(result.backupCodes);
+        setStep(3);
+        return;
       }
+      const result = await enableTotpAction(pw);
+      if ('error' in result) return setError(result.error);
+      setUri(result.uri);
+      setCodes(result.backupCodes);
+      setStep(1);
     });
 
-  const passwordField = (help?: string) => (
-    <Field label={t('password')} help={help} error={error || undefined}>
-      <Input
-        type="password"
-        autoComplete="current-password"
-        value={password}
-        onChange={(e) => setPassword(e.target.value)}
-        required
-      />
-    </Field>
-  );
+  const verify = () =>
+    run(async () => {
+      const result = await verifyTotpSetupAction(code);
+      if ('error' in result) return setError(result.error);
+      setStep(3);
+    });
 
-  // verrouillé aussi pendant l'action : fermer à ce moment-là ferait perdre les codes, montrés une seule fois
-  const locked = view.kind === 'setup' || view.kind === 'codes' || pending;
-  let body: ReactNode;
-  let foot: ReactNode;
-  if (view.kind === 'done') {
-    body = (
-      <PanelDone title={view.on ? t('enabledTitle') : t('disabledTitle')}>
-        {view.on ? t('othersSignedOut') : undefined}
-      </PanelDone>
-    );
-  } else if (view.kind === 'ask') {
-    body = (
-      <form id={`${id}-form`} noValidate onSubmit={enable}>
-        {passwordField()}
-      </form>
-    );
-    foot = (
-      <>
-        <Button
-          type="submit"
-          form={`${id}-form`}
-          variant="primary"
-          loading={busy('enable')}
-          loadingLabel={t('checking')}
-          disabled={!password}
-        >
-          {t('continue')}
-        </Button>
-        <PanelClose asChild>
-          <Button variant="quiet">{s('cancel')}</Button>
-        </PanelClose>
-      </>
-    );
-  } else if (view.kind === 'setup') {
-    body = (
-      <>
-        <p className="text-ui text-fg-2">{t('scan')}</p>
-        <div className="mt-3 mb-4 flex items-start gap-5 max-sm:flex-col">
-          {/* le vrai code, sur blanc dans les deux thèmes : un téléphone le lit */}
-          <div className="shrink-0 rounded-item border border-line bg-white p-2">
-            <QRCodeSVG value={view.uri} size={152} />
-          </div>
-          <details className="pt-1.5 text-ui">
-            <summary className="cursor-pointer font-medium underline decoration-line-strong underline-offset-4 hover:decoration-fg">
-              {t('showKey')}
-            </summary>
-            <code className="mt-2 block font-mono text-label break-all text-fg">
-              {new URL(view.uri).searchParams.get('secret')}
-            </code>
-          </details>
-        </div>
-        <BackupCodes codes={view.backupCodes} />
-        <form
-          id={`${id}-verify`}
-          noValidate
-          onSubmit={verify}
-          className="border-t border-line pt-4"
-        >
-          <Field label={t('code')} error={error || undefined}>
-            <Input
-              name="code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              data-autofocus=""
-              onChange={(e) => {
-                e.target.value = e.target.value.replace(/[^\d\s]/g, '');
-              }}
-              className="max-w-[200px] tabular-nums"
-            />
-          </Field>
-        </form>
-      </>
-    );
-    foot = (
-      <>
-        <Button
-          type="submit"
-          form={`${id}-verify`}
-          variant="primary"
-          loading={busy('verify')}
-          loadingLabel={t('turningOn')}
-        >
-          {t('activate')}
-        </Button>
-        <PanelClose asChild>
-          <Button variant="quiet">{s('cancel')}</Button>
-        </PanelClose>
-      </>
-    );
-  } else if (view.kind === 'codes') {
-    body = <BackupCodes codes={view.backupCodes} />;
-    foot = (
-      <Button variant="primary" className="ml-auto" onClick={() => setView({ kind: 'manage' })}>
-        {t('codesSaved')}
-      </Button>
-    );
-  } else {
-    body = (
-      <>
-        <StatusRow>
-          <Badge tone="success">{t('stateOn')}</Badge>
-        </StatusRow>
-        <form
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            regenerate();
-          }}
-          className="mt-4"
-        >
-          {passwordField(t('regenerateHelp'))}
-        </form>
-      </>
-    );
-    foot = (
-      <>
-        <Button
-          variant="quiet"
-          className="-ml-4"
-          disabled={!password || pending}
-          loading={busy('disable')}
-          loadingLabel={t('turningOff')}
-          onClick={disable}
-        >
-          {t('disable')}
-        </Button>
-        <Button
-          disabled={!password || pending}
-          loading={busy('codes')}
-          loadingLabel={t('checking')}
-          onClick={regenerate}
-        >
-          {t('regenerate')}
-        </Button>
-        <PanelClose asChild>
-          <Button variant="secondary" className="ml-auto">
-            {s('done')}
-          </Button>
-        </PanelClose>
-      </>
-    );
-  }
+  const secret = uri ? new URL(uri).searchParams.get('secret') : null;
 
   return (
-    <SidePanel
-      open={open}
-      onOpenChange={onOpenChange}
-      picture={<Glyph icon={ShieldCheck} size={44} />}
-      title={t('twoFactorTitle')}
-      sub={t('twoFactorDescription')}
-      locked={locked}
-      busy={pending}
-      foot={foot}
+    <Sheet
+      open={mode !== null}
+      onOpenChange={(next) => !next && onClose()}
+      title={last === 'codes' ? t('regenerate') : r('twoFactor')}
+      locked={step > 0 || busy}
+      busy={busy}
     >
-      {body}
-    </SidePanel>
+      {last === 'activer' && (
+        <div className="mb-7 flex gap-1.5">
+          {[0, 1, 2, 3].map((i) => (
+            <span key={i} className="h-1 flex-1 overflow-hidden rounded-full bg-selected">
+              <motion.span
+                className="block h-full rounded-full bg-ink"
+                initial={false}
+                animate={{ width: step >= i ? '100%' : '0%' }}
+                transition={{ duration: 0.4, ease: EASE }}
+              />
+            </span>
+          ))}
+        </div>
+      )}
+      <AnimatePresence mode="wait">
+        <motion.div
+          key={step}
+          initial={{ opacity: 0, x: 16 }}
+          animate={{ opacity: 1, x: 0 }}
+          exit={{ opacity: 0, x: -16 }}
+          transition={{ duration: 0.25, ease: EASE }}
+        >
+          {step === 0 && (
+            <form
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (pw) askPassword();
+              }}
+            >
+              <Field label={t('password')} hint={error && nb(error)} bad>
+                <input
+                  type="password"
+                  // biome-ignore lint/a11y/noAutofocus: le seul champ de l'étape
+                  autoFocus
+                  value={pw}
+                  onChange={(e) => setPw(e.target.value)}
+                  autoComplete="current-password"
+                  className={inputCls}
+                />
+              </Field>
+              <Btn type="submit" kind="primary" className="mt-6 w-full" disabled={!pw} busy={busy}>
+                {t('continue')}
+              </Btn>
+            </form>
+          )}
+          {step === 1 && (
+            <>
+              <p className="text-[14px] leading-[1.55] text-muted">{r('scan')}</p>
+              <div className="mt-5 flex justify-center">
+                {/* le vrai code, sur blanc dans les deux thèmes : un téléphone le lit */}
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.94 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ duration: 0.5, ease: EASE }}
+                >
+                  <QRCodeSVG
+                    value={uri}
+                    size={188}
+                    marginSize={2}
+                    title={r('qrLabel')}
+                    className="size-[188px] rounded-2xl border border-line bg-white"
+                  />
+                </motion.div>
+              </div>
+              <div className="mt-6 mb-2 text-[13px] font-medium">{r('orTypeKey')}</div>
+              {secret && <CopyField value={secret} />}
+              <Btn kind="primary" className="mt-6 w-full" onClick={() => setStep(2)}>
+                {t('continue')}
+              </Btn>
+            </>
+          )}
+          {step === 2 && (
+            <form
+              noValidate
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (code.length === 6) verify();
+              }}
+            >
+              <Field label={r('codeLabel')} hint={error && nb(error)} bad>
+                <CodeInput value={code} onChange={setCode} autoFocus />
+              </Field>
+              <Btn
+                type="submit"
+                kind="primary"
+                className="mt-6 w-full"
+                disabled={code.length < 6}
+                busy={busy}
+              >
+                {r('verify')}
+              </Btn>
+            </form>
+          )}
+          {step === 3 && (
+            <>
+              <p className="text-[14px] leading-[1.55] text-muted">{r('backupHelp')}</p>
+              <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-2 rounded-2xl bg-selected p-5 font-mono text-[14px]">
+                {codes.map((c, i) => (
+                  <motion.span
+                    key={c}
+                    initial={{ opacity: 0, y: 4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.05 + i * 0.03 }}
+                  >
+                    {c}
+                  </motion.span>
+                ))}
+              </div>
+              <div className="mt-4 flex gap-2">
+                <Btn
+                  className="h-10 flex-1"
+                  onClick={() =>
+                    navigator.clipboard?.writeText(codes.join('\n')).then(
+                      () => setCopied(true),
+                      () => {},
+                    )
+                  }
+                >
+                  {copied ? (
+                    <>
+                      <Check className="size-3.5" /> {r('copiedCodes')}
+                    </>
+                  ) : (
+                    t('copyCodes')
+                  )}
+                </Btn>
+                <Btn kind="primary" className="flex-1" onClick={() => last && onDone(last)}>
+                  {last === 'activer' ? r('keptCodes') : s('done')}
+                </Btn>
+              </div>
+            </>
+          )}
+        </motion.div>
+      </AnimatePresence>
+    </Sheet>
   );
 }

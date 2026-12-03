@@ -4,10 +4,15 @@ import { prepareTurnText } from '@/capture/prepare-turn-text';
 import { stripLeonBlocks } from '@/capture/strip-leon-blocks';
 import { CODE_SESSION_KINDS, type IngestPayload, type IngestResult } from '@/capture/turn';
 import type { TenantContext } from '@/server/auth/tenant-context';
+import { enReprise } from '@/server/db/retry';
 import { ingestRuns, sources, turns } from '@/server/db/schema/memory';
 import { type Tx, withTenant } from '@/server/db/with-tenant';
 import { logError } from '@/server/log';
 import { enqueuePipelineStep } from '@/server/pipeline/queue';
+
+// Une capture qui s'interbloque (40P01) ou dont la sérialisation échoue (40001) se refait entière (ingestTurns,
+// recordFacts, recordBackstage).
+export const CAPTURE_REPRISES = ['40P01', '40001'] as const;
 
 // Chaque membre a sa propre source pour une conversation : la relecture ne trouve que la sienne.
 export async function upsertSource(
@@ -171,18 +176,24 @@ export async function ingestTurns(
     payload.source.title === undefined
       ? undefined
       : maskSecrets(payload.source.title.replaceAll('\u0000', ''));
-  const { sourceId, newTurnIds, ingestRunId } = await withTenant(ctx, async (tx) => {
-    const sourceId = await upsertSource(tx, ctx, payload.source, title);
-    const { ids, lastTs } = await insertNewTurns(
-      tx,
-      captureRows(ctx, payload.source, sourceId, payload.turns),
-    );
-    await updateSource(tx, sourceId, title, lastTs);
-    await recordProject(tx, sourceId, payload.source.project);
-    if (ids.length === 0) return { sourceId, newTurnIds: ids, ingestRunId: null };
-    const ingestRunId = await createIngestRun(tx, ctx, sourceId, ids, [ctx.userId]);
-    return { sourceId, newTurnIds: ids, ingestRunId };
-  });
+  // Idempotente : relancée après un interblocage (une ouverture qui tamponne, 0109), elle ne double rien.
+  const { sourceId, newTurnIds, ingestRunId } = await enReprise(
+    'ingest.tours',
+    CAPTURE_REPRISES,
+    () =>
+      withTenant(ctx, async (tx) => {
+        const sourceId = await upsertSource(tx, ctx, payload.source, title);
+        const { ids, lastTs } = await insertNewTurns(
+          tx,
+          captureRows(ctx, payload.source, sourceId, payload.turns),
+        );
+        await updateSource(tx, sourceId, title, lastTs);
+        await recordProject(tx, sourceId, payload.source.project);
+        if (ids.length === 0) return { sourceId, newTurnIds: ids, ingestRunId: null };
+        const ingestRunId = await createIngestRun(tx, ctx, sourceId, ids, [ctx.userId]);
+        return { sourceId, newTurnIds: ids, ingestRunId };
+      }),
+  );
   if (ingestRunId !== null) await enqueueIndexing(ctx, ingestRunId);
   return {
     sourceId,

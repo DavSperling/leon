@@ -20,6 +20,11 @@ const TURN_ORDER = sql`t.ts, t.created_at, t.id`;
 // Un ancien résumé de session (T23) n'est ni lu, ni voisin d'un passage.
 const CURRENT_TURN = notOldResume(sql`t.external_id`, sql`t.source_id`);
 
+// Le nom de l'auteur d'une ligne qu'on a ouverte au lecteur (0109), comme dans la recherche.
+const OUVERT_PAR = sql<string | null>`(select case
+  when lu_par_partage(${sources.acl}, ${sources.clePartage}) then u.name end
+  from "user" u where u.id = ${sources.ownerUserId})`;
+
 async function loadSource(tx: Tx, sourceId: string): Promise<SourceInfo | null> {
   const [row] = await tx
     .select({
@@ -29,6 +34,7 @@ async function loadSource(tx: Tx, sourceId: string): Promise<SourceInfo | null> 
       metadata: sources.metadata,
       lastTurnAt: sources.lastTurnAt,
       createdAt: sources.createdAt,
+      ouvertPar: OUVERT_PAR,
     })
     .from(sources)
     .where(eq(sources.id, sourceId));

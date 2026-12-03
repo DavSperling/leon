@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto';
-import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
-import { afterAll, describe, expect, it } from 'vitest';
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import type { PipedreamConfig } from '@/server/connectors/pipedream';
 import { members, organizations, users } from '@/server/db/schema/auth';
 import { connections } from '@/server/db/schema/connections';
 import { lecons, readLog, sources, turns, versionsMemoire } from '@/server/db/schema/memory';
 import { withTenant } from '@/server/db/with-tenant';
 import { correctLesson, writeLesson } from '@/server/memory/lessons';
+import { ouvrirPartage } from '@/server/memory/partages';
 import { recordReads } from '@/server/memory/read-log';
 import {
   lockTarget,
@@ -18,10 +19,12 @@ import { adminDb, adminPool } from '@/test/db';
 import {
   createTestTenant,
   createTestUser,
+  ouvrir,
   seedConnection,
   seedSource,
   seedThread,
 } from '@/test/fixtures';
+import { bloquePar, interbloquer, ligne } from '@/test/interblocage';
 import { createApiToken, verifyApiToken } from './api-tokens';
 import { auth } from './auth';
 import {
@@ -631,6 +634,76 @@ describe('deleteAccount', () => {
     ).toEqual([{ owner: bob.userId }]);
   });
 
+  // Ses partages (0109), faits et reçus : ses sessions restent, plus personne ne les lit par eux.
+  it('les partages partent avec le compte, qu’il les ait faits ou reçus', async () => {
+    const { people } = await team(['owner', 'member', 'member']);
+    const [carla, alice, bob] = people as [TenantContext, TenantContext, TenantContext];
+    const { sourceId: documentAlice } = await seedSource(alice, { kind: 'document' });
+    await ouvrir(alice, 'documents', null, bob.userId);
+    await ouvrir(carla, 'documents', null, alice.userId);
+    const partagesDAlice = async () =>
+      (
+        await adminPool.query('select 1 from partages where ouvert_par = $1 or destinataire = $1', [
+          alice.userId,
+        ])
+      ).rowCount;
+    const lu = () =>
+      withTenant({ ...bob, partages: true }, (tx) =>
+        tx.execute(sql`select id from sources where id = ${documentAlice}`),
+      );
+    expect(await partagesDAlice()).toBe(2);
+    expect(await lu()).toMatchObject({ rows: [{ id: documentAlice }] });
+
+    await deleteAccount(alice, null, false);
+
+    expect(await partagesDAlice()).toBe(0);
+    expect(await lu()).toMatchObject({ rows: [] });
+  });
+
+  // Une ouverture vers Alice a validé son compte et finit d'écrire son partage (retenue ici par la clé) pendant qu'Alice
+  // supprime le sien : le partage ne doit pas survivre à retirer_partages_recus.
+  it('un partage donné pendant la suppression du compte du destinataire ne survit pas', async () => {
+    const { people } = await team(['owner', 'member', 'member']);
+    const [carla, alice, bob] = people as [TenantContext, TenantContext, TenantContext];
+    await ouvrir(carla, 'documents', null, bob.userId);
+    const { rows: cles } = await adminPool.query<{ id: string }>(
+      'select id from cles_partage where owner_user_id = $1',
+      [carla.userId],
+    );
+    const cle = await adminPool.connect();
+    let suppression: Promise<unknown> = Promise.resolve();
+    try {
+      await cle.query('begin');
+      await cle.query('select 1 from cles_partage where id = $1 for update', [cles[0]?.id]);
+      const { rows: moi } = await cle.query<{ pid: number }>('select pg_backend_pid() as pid');
+      const ouverture = ouvrirPartage(carla, {
+        famille: 'documents',
+        projet: null,
+        destinataire: alice.userId,
+      });
+      ouverture.catch(() => {}); // lue plus bas, pas « non gérée »
+      const ouvrant = (await bloquePar(moi[0]?.pid ?? 0)) ?? 0;
+      let finie = false;
+      suppression = deleteAccount(alice, null, false).finally(() => {
+        finie = true;
+      });
+      suppression.catch(() => {});
+      // Avec le verrou du destinataire, la suppression attend l'ouverture ; sans lui, elle finit seule.
+      await bloquePar(ouvrant, () => finie);
+      await cle.query('commit');
+      await Promise.allSettled([ouverture, suppression]);
+    } finally {
+      await cle.query('rollback').catch(() => {});
+      cle.release();
+    }
+
+    await expect(suppression).resolves.toMatchObject({ organizationDeleted: false });
+    const { rowCount } = await adminPool.query('select 1 from partages where destinataire = $1', [
+      alice.userId,
+    ]);
+    expect(rowCount).toBe(0);
+  });
+
   it("ne laisse jamais l'organisation sans propriétaire", async () => {
     const { tenantId, people } = await team(['owner', 'owner', 'member']);
     const [a, b] = people as [TenantContext, TenantContext, TenantContext];
@@ -1016,6 +1089,35 @@ describe('deleteOrganization', () => {
     expect(
       await adminDb.select().from(organizations).where(eq(organizations.id, otherOwner.tenantId)),
     ).toHaveLength(1);
+  });
+
+  // La suppression tient l'organisation (lockMembers) et attend un membre qu'un autre tient ; cet autre demande
+  // l'organisation. La suppression, qui attendait la première, est annulée (40P01) et se refait entière.
+  it('un interblocage pendant la suppression de l’organisation : elle se refait, et aboutit', async () => {
+    const { tenantId, people } = await team(['owner', 'member']);
+    const [owner, member] = people as [TenantContext, TenantContext];
+    const [adhesion] = await adminDb
+      .select({ id: members.id })
+      .from(members)
+      .where(and(eq(members.organizationId, tenantId), eq(members.userId, member.userId)));
+    const info = vi.spyOn(console, 'info');
+
+    const result = await interbloquer(
+      ligne('member', adhesion?.id ?? ''),
+      ligne('organization', tenantId),
+      () => deleteOrganization(owner),
+    );
+
+    expect(result.organizationDeleted).toBe(true);
+    expect(
+      await adminDb.select().from(organizations).where(eq(organizations.id, tenantId)),
+    ).toEqual([]);
+    expect(info).toHaveBeenCalledWith('[leon]', 'reprise', {
+      label: 'organisation.suppression',
+      code: '40P01',
+      essai: 1,
+    });
+    info.mockRestore();
   });
 
   it("passe avec des leçons et leurs versions, restaurations comprises, et n'en laisse aucune ligne", async () => {

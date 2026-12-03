@@ -8,6 +8,7 @@ import {
   type SourceKind,
 } from '@/capture/turn';
 import { safeUrl } from '@/lib/safe-url';
+import { auteurDe } from '@/server/memory/labels';
 import type { SearchFilters, SourceInfo } from './types';
 
 // Les morceaux de SQL et de lecture que partagent la recherche, le contexte et l'activité. Les requêtes les
@@ -146,13 +147,15 @@ function origin(value: unknown): Record<string, string> {
 }
 
 // Ce que la recherche et le contexte disent d'une source, à partir de sa ligne : la nature, le lien et l'origine
-// viennent de `metadata`, qu'un connecteur remplit et qu'on ne croit pas sur parole.
+// viennent de `metadata`, qu'un connecteur remplit et qu'on ne croit pas sur parole. `ouvertPar` : le nom de l'auteur
+// d'une ligne lue par un partage (lu_par_partage), borné.
 export function sourceInfoFrom(row: {
   id: string;
   kind: string;
   title: string | null;
   metadata: unknown;
   lastTs: Date;
+  ouvertPar?: string | null;
 }): SourceInfo {
   const metadata =
     typeof row.metadata === 'object' && row.metadata !== null
@@ -172,5 +175,6 @@ export function sourceInfoFrom(row: {
     url: safeUrl(metadata.url),
     origin: origin(metadata.origin),
     lastTs: row.lastTs,
+    ...(row.ouvertPar != null ? { ouvertPar: auteurDe(row.ouvertPar) } : {}),
   };
 }

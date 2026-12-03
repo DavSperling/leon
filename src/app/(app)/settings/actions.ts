@@ -58,6 +58,7 @@ import {
   readMemoryVersion,
   restoreMemoryVersion,
 } from '@/server/memory/memory-section';
+import { ouvrirPartage, refermerPartage } from '@/server/memory/partages';
 import { acceptProposal, rejectProposal } from '@/server/memory/proposals';
 import { AGENTS, type AgentId } from '@/server/portrait/agents';
 import { sendBrouillon, trashMail, withdrawBrouillon } from '@/server/portrait/brouillon-depot';
@@ -233,6 +234,39 @@ export async function deleteGroupAction(id: string): Promise<{ ok: boolean }> {
   revalidatePath('/settings');
   revalidatePath('/documents');
   revalidatePath('/team');
+  return { ok };
+}
+
+const SHARING_ERRORS = { invalide: 'sharingInvalid', refuse: 'sharingRefused' } as const;
+
+// Ouvrir une famille de sa mémoire (un dépôt GitHub pour le code) à un membre ou à un groupe (0109) : le module valide
+// l'entrée, la base le destinataire ; l'action dit le refus. Une panne se journalise sans recopier l'entrée.
+export async function openShareAction(input: {
+  famille: string;
+  projet: string | null;
+  destinataire: string;
+}): Promise<{ ok: true } | { error: string }> {
+  const ctx = await requireUserContext();
+  const t = await getTranslations('settings');
+  const result = await ouvrirPartage(ctx, input).catch((error) => {
+    logError('settings.sharing_failed', error);
+    return 'echec' as const;
+  });
+  if (result === 'echec') return { error: t('sharingFailed') };
+  if (result !== 'ok') return { error: t(SHARING_ERRORS[result]) };
+  revalidatePath('/settings');
+  return { ok: true };
+}
+
+// Refermer : la règle `refermer` borne à ce que la personne a ouvert. Faux si rien n'a été refermé (déjà refermé,
+// dans un autre onglet) : la page est relue aussi, et la ligne périmée disparaît.
+export async function closeShareAction(input: {
+  cleId: string;
+  destinataire: string;
+}): Promise<{ ok: boolean }> {
+  const ctx = await requireUserContext();
+  const ok = await refermerPartage(ctx, input);
+  revalidatePath('/settings');
   return { ok };
 }
 

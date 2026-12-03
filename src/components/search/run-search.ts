@@ -5,9 +5,9 @@ import { logError } from '@/server/log';
 import { searchPassages } from '@/server/search/search';
 import type { SearchPage } from '@/server/search/types';
 
-// La recherche de la page d'accueil, sous les droits de l'utilisateur, plus le privé des gens sous lui (0057). Une
-// panne rend `null` (la page dit alors un message fixe) : l'erreur de la base porte la requête et son vecteur, elle ne
-// va que dans le journal, qui la masque.
+// La recherche de la page d'accueil, sous les droits de l'utilisateur, plus le privé des gens sous lui (0057) et ce
+// qu'on lui a ouvert (0109). Une panne rend `null` (la page dit alors un message fixe) : l'erreur de la base porte la
+// requête et son vecteur, elle ne va que dans le journal, qui la masque.
 export async function runSearch(
   ctx: TenantContext,
   q: string,
@@ -15,7 +15,7 @@ export async function runSearch(
 ): Promise<SearchPage | null> {
   try {
     return await searchPassages(
-      { ...ctx, equipe: true },
+      { ...ctx, equipe: true, partages: true },
       { query: q, page, embedder: getEmbedder(env) },
     );
   } catch (error) {

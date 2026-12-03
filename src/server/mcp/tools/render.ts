@@ -48,6 +48,7 @@ export function sourceAttributes(source: SourceInfo, n?: number): string {
     ['outil', SOURCE_KIND_LABELS[source.kind]],
     ['nature', source.nature],
     ['titre', source.title],
+    ['ouvert_par', source.ouvertPar ?? null],
     ['date', isoDate(source.lastTs)],
     ['origine', originText(source.origin)],
     ['url', source.url],
@@ -118,6 +119,7 @@ function structuredSource(source: SourceInfo) {
     url: source.url,
     origin: source.origin,
     lastTs: iso(source.lastTs),
+    ...(source.ouvertPar !== undefined ? { ouvertPar: source.ouvertPar } : {}),
   };
 }
 
@@ -243,6 +245,7 @@ export function renderDossier(dossier: Dossier): string {
         [
           ['id', fil.id],
           ['titre', fil.titre],
+          ['auteur', fil.auteur ?? null],
           ['outils', fil.outils.map((kind) => SOURCE_KIND_LABELS[kind]).join(', ')],
           ['date', fil.derniereDate === null ? null : isoDate(fil.derniereDate)],
           ['prs', fil.prs.map(prText).join(', ')],
@@ -264,6 +267,7 @@ export function renderFil(read: ThreadRead): string {
     `<fil${dataAttributes([
       ['id', read.id],
       ['titre', read.titre],
+      ['auteur', read.auteur ?? null],
       ['version', read.version === null ? null : String(read.version.n)],
       ['date', read.version === null ? null : isoDate(read.version.creeLe)],
       ['par', read.version?.ecritPar],
@@ -366,8 +370,9 @@ export function renderLessons(lessons: Lesson[]): string {
   ].join('\n');
 }
 
-// Le `structuredContent` des lectures des fils au MCP (C9, D25) : des clés seulement. L'état, la première ligne d'une
-// version et le titre d'une source liée ne vont que dans le texte gardé.
+// Le `structuredContent` des lectures des fils au MCP (C9, D25) : des clés seulement, et le nom borné de l'auteur d'un
+// fil ouvert, le même que dans le texte (readFil). L'état, la première ligne d'une version et le titre d'une source
+// liée ne vont que dans le texte gardé.
 const prKeys = (prs: Array<{ repo: string; numero: number }>) =>
   prs.map(({ repo, numero }) => ({ repo, numero }));
 
@@ -377,6 +382,7 @@ export function threadsStructured(dossier: Dossier): ThreadsOutput {
     threads: dossier.fils.map((fil) => ({
       id: fil.id,
       titre: fil.titre,
+      ...(fil.auteur !== undefined ? { auteur: fil.auteur } : {}),
       date: fil.derniereDate === null ? null : iso(fil.derniereDate),
       prs: prKeys(fil.prs),
     })),
@@ -387,6 +393,7 @@ export function threadStructured(read: ThreadRead): ThreadOutput {
   return {
     id: read.id,
     titre: read.titre,
+    ...(read.auteur !== undefined ? { auteur: read.auteur } : {}),
     version: read.version === null ? null : { n: read.version.n, date: iso(read.version.creeLe) },
     sessions: read.sessions.items.map((one) => ({ id: one.id, date: iso(one.date) })),
     prs: prKeys(read.prs.items),

@@ -112,7 +112,7 @@ export function KitShowcase() {
             size="card"
             picture={<ToolLogo kind="gmail" />}
             name="Gmail"
-            caption="You and your managers"
+            caption="You, your managers and the people you open it to"
             label="Manage Gmail"
             onClick={() => open('facts')}
           />
@@ -218,7 +218,7 @@ export function KitShowcase() {
             num={2}
             picture={<ToolLogo kind="hubspot" size={28} />}
             name="Signed V2 quote"
-            caption="You and your managers"
+            caption="You, your managers and the people you open it to"
             onClick={() => open('doc')}
           />
           <Thing
@@ -470,7 +470,7 @@ export function KitShowcase() {
         <Facts>
           <Fact label="Account">julie@kestrel.example</Fact>
           <Fact label="Visible to">
-            You and your managers
+            You, your managers and the people you open it to
             <small>Not shared with the team by default.</small>
           </Fact>
           <Fact label="Saved">1,284 emails</Fact>
@@ -571,7 +571,7 @@ export function KitShowcase() {
         ) : (
           <Facts>
             <Fact label="Leon reads">Your inbox, your calendar, what you sent.</Fact>
-            <Fact label="Visible to">You and your managers</Fact>
+            <Fact label="Visible to">You, your managers and the people you open it to</Fact>
           </Facts>
         )}
       </SidePanel>

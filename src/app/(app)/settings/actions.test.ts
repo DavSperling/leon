@@ -26,6 +26,7 @@ import { sendDeletionEmails } from '@/server/email/account-deleted';
 import { logError } from '@/server/log';
 import { correctLesson, retireLesson, writeLesson } from '@/server/memory/lessons';
 import { readMemoryVersion, restoreMemoryVersion } from '@/server/memory/memory-section';
+import { ouvrirPartage, refermerPartage } from '@/server/memory/partages';
 import { acceptProposal, rejectProposal } from '@/server/memory/proposals';
 import { trashMail, withdrawBrouillon } from '@/server/portrait/brouillon-depot';
 import { answerQuestions, answerRelance, discardBrouillon } from '@/server/portrait/brouillons';
@@ -44,6 +45,7 @@ import {
   answerRelanceAction,
   buildFicheAction,
   changePasswordAction,
+  closeShareAction,
   correctFicheLineAction,
   correctLessonAction,
   createInvitationAction,
@@ -53,6 +55,7 @@ import {
   disableTotpAction,
   discardBrouillonAction,
   enableTotpAction,
+  openShareAction,
   prepareReplyAction,
   readMemoryVersionAction,
   regenerateBackupCodesAction,
@@ -131,6 +134,7 @@ vi.mock('@/server/memory/memory-section', () => ({
   restoreMemoryVersion: vi.fn(),
 }));
 vi.mock('@/server/memory/proposals', () => ({ acceptProposal: vi.fn(), rejectProposal: vi.fn() }));
+vi.mock('@/server/memory/partages', () => ({ ouvrirPartage: vi.fn(), refermerPartage: vi.fn() }));
 vi.mock('@/server/portrait/brouillon-depot', () => ({
   trashMail: vi.fn(),
   withdrawBrouillon: vi.fn(),
@@ -570,6 +574,54 @@ describe('setMemberPlacementAction', () => {
       errors: { form: 'permission' },
     });
     expect(revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+// L'onglet Partage (0109) : le module valide l'entrée, la base le destinataire ; l'action dit le refus.
+describe('openShareAction et closeShareAction', () => {
+  const ID = '0b9f2c7e-2d4c-4f6a-9a51-6a1e2f3b4c5d';
+
+  it('openShareAction : le refus se dit, rien n’est revalidé ; ouvert, /settings est revalidé', async () => {
+    vi.mocked(ouvrirPartage).mockResolvedValueOnce('invalide');
+    expect(await openShareAction({ famille: 'code', projet: null, destinataire: ID })).toEqual({
+      error: fr.settings.sharingInvalid,
+    });
+    vi.mocked(ouvrirPartage).mockResolvedValueOnce('refuse');
+    expect(await openShareAction({ famille: 'documents', projet: null, destinataire: ID })).toEqual(
+      { error: fr.settings.sharingRefused },
+    );
+    expect(revalidatePath).not.toHaveBeenCalled();
+    vi.mocked(ouvrirPartage).mockResolvedValueOnce('ok');
+    expect(await openShareAction({ famille: 'documents', projet: null, destinataire: ID })).toEqual(
+      { ok: true },
+    );
+    expect(ouvrirPartage).toHaveBeenLastCalledWith(ctx, {
+      famille: 'documents',
+      projet: null,
+      destinataire: ID,
+    });
+    expect(revalidatePath).toHaveBeenCalledWith('/settings');
+  });
+
+  it('openShareAction : une panne se journalise et rend un message général, sans revalider', async () => {
+    vi.mocked(ouvrirPartage).mockRejectedValueOnce(new Error('base absente'));
+    expect(await openShareAction({ famille: 'documents', projet: null, destinataire: ID })).toEqual(
+      { error: fr.settings.sharingFailed },
+    );
+    expect(logError).toHaveBeenCalledExactlyOnceWith('settings.sharing_failed', expect.any(Error));
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  // Rien de refermé : la ligne l'était déjà (un autre onglet) ; /settings est revalidé pour qu'elle disparaisse.
+  it('closeShareAction : refermé ou déjà refermé, /settings est revalidé', async () => {
+    vi.mocked(refermerPartage).mockResolvedValueOnce(false);
+    expect(await closeShareAction({ cleId: ID, destinataire: ID })).toEqual({ ok: false });
+    expect(revalidatePath).toHaveBeenCalledWith('/settings');
+    vi.mocked(revalidatePath).mockClear();
+    vi.mocked(refermerPartage).mockResolvedValueOnce(true);
+    expect(await closeShareAction({ cleId: ID, destinataire: ID })).toEqual({ ok: true });
+    expect(refermerPartage).toHaveBeenLastCalledWith(ctx, { cleId: ID, destinataire: ID });
+    expect(revalidatePath).toHaveBeenCalledWith('/settings');
   });
 });
 

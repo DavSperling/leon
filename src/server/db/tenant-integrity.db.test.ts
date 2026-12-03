@@ -70,8 +70,10 @@ describe('références vers une autre organisation', () => {
     await expect(insertTurn(own.sourceId)).resolves.toBeDefined();
   });
 
+  // Depuis 0109, poser_acces_lecture (une lecture ne se note que d'une source que le lecteur voit) le refuse avant la clé
+  // étrangère ; la forme de la clé composée reste vérifiée par COMPOSITE_KEYS.
   it("refuse une lecture journalisée sur une source de l'autre organisation", async () => {
-    await expect(insertRead(foreign.sourceId)).rejects.toMatchObject(FOREIGN_KEY_VIOLATION);
+    await expect(insertRead(foreign.sourceId)).rejects.toMatchObject({ cause: { code: '42501' } });
   });
 
   it("refuse un run d'indexation sur une source de l'autre organisation", async () => {
@@ -80,8 +82,10 @@ describe('références vers une autre organisation', () => {
     );
   });
 
+  // Depuis 0109, la règle source_accessible (un tour s'écrit dans une source que l'écrivain voit par son accès) le
+  // refuse avant la clé étrangère ; la forme de la clé composée reste vérifiée par COMPOSITE_KEYS.
   it("refuse un tour rattaché à une source de l'autre organisation", async () => {
-    await expect(insertTurn(foreign.sourceId)).rejects.toMatchObject(FOREIGN_KEY_VIOLATION);
+    await expect(insertTurn(foreign.sourceId)).rejects.toMatchObject({ cause: { code: '42501' } });
   });
 });
 

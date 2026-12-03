@@ -158,6 +158,10 @@ describe('aligner_sources_github', () => {
   // Au déploiement, la boucle aligne toutes les organisations dans une seule transaction : un verrou gardé par
   // organisation jusqu'à la fin remplirait la table des verrous passé quelques milliers d'organisations.
   it('aligne une organisation de plus, dans la même transaction, sans garder un verrou de plus', async () => {
+    // Une source à rendre privée dans chaque organisation : un accès qui change fait recalculer les versions
+    // (suivre_cle_source, 0109), et les deux appels prennent les mêmes tables.
+    await relevee(paul, 'github', 'paul/verrous');
+    await relevee(zoe, 'github', 'zoe/verrous');
     const client = await adminPool.connect();
     const locksAfter = async (tenantId: string) => {
       await client.query(`select set_config('app.tenant', $1, true)`, [tenantId]);

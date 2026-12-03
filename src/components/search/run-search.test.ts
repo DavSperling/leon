@@ -23,7 +23,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('runSearch', () => {
-  it('cherche sous les droits de l’utilisateur, plus le privé des gens sous lui, avec le fournisseur de vecteurs réglé', async () => {
+  it('cherche sous les droits de l’utilisateur, plus le privé des gens sous lui et ce qu’on lui a ouvert, avec le fournisseur de vecteurs réglé', async () => {
     const embedder: Embedder = { model: 'factice-1024', embed: vi.fn() };
     vi.mocked(getEmbedder).mockReturnValue(embedder);
     vi.mocked(searchPassages).mockResolvedValue(PAGE);
@@ -31,7 +31,7 @@ describe('runSearch', () => {
     expect(await runSearch(CTX, 'contrat', 2)).toBe(PAGE);
 
     expect(searchPassages).toHaveBeenCalledWith(
-      { ...CTX, equipe: true },
+      { ...CTX, equipe: true, partages: true },
       { query: 'contrat', page: 2, embedder },
     );
   });
@@ -43,7 +43,7 @@ describe('runSearch', () => {
     expect(await runSearch(CTX, 'contrat', 1)).toBe(PAGE);
 
     expect(searchPassages).toHaveBeenCalledWith(
-      { ...CTX, equipe: true },
+      { ...CTX, equipe: true, partages: true },
       { query: 'contrat', page: 1, embedder: null },
     );
   });

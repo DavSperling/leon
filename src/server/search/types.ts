@@ -50,6 +50,9 @@ export type SourceHit = {
   // Une session de code trouvée (T45, D35) : le fil de l'auteur qui la tient et les PR de ses faits, des clés (D25).
   thread?: string;
   prs?: Array<{ repo: string; numero: number }>;
+  // Une ligne qu'un coéquipier a ouverte au lecteur (0109) : le nom borné de son auteur. Absent pour une ligne à soi,
+  // d'équipe ou d'un de ses groupes.
+  ouvertPar?: string;
 };
 
 export type SearchPage = {

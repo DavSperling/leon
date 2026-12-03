@@ -2235,17 +2235,6 @@
     "signOut": "Sign out",
     "locked": "Set by an admin of {organization}. Something wrong? Ask them to change it.",
     "notSet": "Not set yet. An admin will set it.",
-    "preview": {
-      "profile": "Your profile",
-      "profileIn": "Your profile in {organization}",
-      "owner": "Owner",
-      "admin": "Admin",
-      "member": "Member",
-      "connect": "Leon will suggest connecting",
-      "reads": "Leon will read {host}",
-      "ask": "Things you can ask in Chat",
-      "settingUp": "Setting up your workspace"
-    },
     "other": "Other",
     "departments": {
       "engineering": "Engineering",
@@ -2461,13 +2450,6 @@
         "whatLeaves": "What gets sent"
       }
     },
-    "steps": {
-      "label": "Onboarding progress",
-      "about": "Welcome",
-      "tools": "Your tools",
-      "teammates": "Teammates",
-      "completed": "Completed"
-    },
     "done": {
       "title": "You’re in",
       "lead": "Leon is reading your first sources. Ask your first question in Chat.",
@@ -2486,6 +2468,229 @@
       "emailSubject": "Your access to Leon is open",
       "emailIntro": "Good news: you can now create your company’s workspace on Leon.",
       "emailAction": "Create my workspace"
+    },
+    "arrival": {
+      "welcomeTitle": "Welcome to Leon",
+      "welcomeLead": "Leon remembers what is said and decided in your tools, and gives it back to you the moment you need it.",
+      "start": "Get started",
+      "or": "or",
+      "enterKey": "Enter",
+      "toolsStrip": "Leon connects to the tools you already use",
+      "steps": {
+        "label": "Arrival steps",
+        "company": "Company",
+        "you": "You",
+        "tools": "Tools",
+        "team": "Team",
+        "done": "done"
+      },
+      "back": "Back",
+      "next": "Continue",
+      "skip": "Skip",
+      "later": "Later",
+      "sendAndContinue": "Send and continue",
+      "optional": "Optional",
+      "companyTitle": "What is your company called?",
+      "companySub": "Leon keeps everything it learns in a space under its name, shared with your team.",
+      "companyPlaceholder": "Your company",
+      "sitePlaceholder": "your-site.com",
+      "roleTitle": "And you, what is your role?",
+      "roleSub": "Every morning, Leon prepares a briefing made for what you do. Watch it change.",
+      "yourName": "Your name",
+      "roleLabel": "Your role",
+      "roles": {
+        "direction": "Leadership",
+        "commercial": "Sales",
+        "operations": "Operations",
+        "finance": "Finance",
+        "support": "Customer service",
+        "tech": "Product and tech"
+      },
+      "memberSub": "Your role was set by an admin. Tell Leon what to help you with.",
+      "memberRole": "Your role: {role}",
+      "toolsTitle": "Where does your team work?",
+      "toolsSub": "Tick your tools. You will connect them one by one right after, in two clicks each.",
+      "teamTitle": "Who do you work with?",
+      "teamSub": "Invite two or three colleagues. Leon becomes truly useful when the whole team puts in what it knows.",
+      "emailLabel": "Colleague’s email address",
+      "emailPlaceholder": "name@your-company.com",
+      "add": "Add",
+      "toInvite": "To invite",
+      "sent": "Sent",
+      "remove": "Remove {email}",
+      "emailInvalid": "Enter a valid email address.",
+      "placementMissing": "Choose their department, job and level: they appear on their invitation.",
+      "lines": {
+        "direction": {
+          "0": {
+            "text": "A quote has been waiting for your approval since Tuesday.",
+            "act": "Approve"
+          },
+          "1": {
+            "text": "Two client invoices are over 30 days.",
+            "act": "Follow up"
+          },
+          "2": {
+            "text": "Two slots proposed for a hiring interview.",
+            "act": "Pick"
+          }
+        },
+        "commercial": {
+          "0": {
+            "text": "A client followed up on their quote yesterday.",
+            "act": "Reply"
+          },
+          "1": {
+            "text": "A new request came in through the website.",
+            "act": "Call back"
+          },
+          "2": {
+            "text": "Meeting tomorrow, notes ready.",
+            "act": "Review"
+          }
+        },
+        "operations": {
+          "0": {
+            "text": "A delivery slips by one day.",
+            "act": "Notify"
+          },
+          "1": {
+            "text": "Two supplier orders are unconfirmed.",
+            "act": "Check"
+          },
+          "2": {
+            "text": "The team is fully booked next week.",
+            "act": "Plan"
+          }
+        },
+        "finance": {
+          "0": {
+            "text": "Two client invoices are over 30 days.",
+            "act": "Follow up"
+          },
+          "1": {
+            "text": "A supplier is changing its payment terms.",
+            "act": "Read"
+          },
+          "2": {
+            "text": "Three expense reports await your approval.",
+            "act": "Approve"
+          }
+        },
+        "support": {
+          "0": {
+            "text": "A client is waiting for an answer on their warranty.",
+            "act": "Reply"
+          },
+          "1": {
+            "text": "Three clients ask about the same lead times.",
+            "act": "Write"
+          },
+          "2": {
+            "text": "An open ticket was solved by the team.",
+            "act": "Close"
+          }
+        },
+        "tech": {
+          "0": {
+            "text": "A page is waiting for a review.",
+            "act": "Review"
+          },
+          "1": {
+            "text": "A bug reported twice.",
+            "act": "Triage"
+          },
+          "2": {
+            "text": "Monday, a decision about payments.",
+            "act": "Note"
+          }
+        }
+      },
+      "preview": {
+        "live": "Live preview · sample only",
+        "company": "Your company",
+        "name": "Name",
+        "tabs": {
+          "home": "Home",
+          "sources": "Sources",
+          "team": "Team"
+        },
+        "yourSpace": "Your space",
+        "reading": "Leon will read {site}",
+        "siteHint": "Add your website: Leon reads its pages to answer questions about the company.",
+        "pages": {
+          "home": {
+            "page": "Home",
+            "path": "/",
+            "quote": "What the company does"
+          },
+          "about": {
+            "page": "About",
+            "path": "/about",
+            "quote": "Who it is, where it comes from"
+          },
+          "work": {
+            "page": "Work",
+            "path": "/work",
+            "quote": "Its clients and projects"
+          },
+          "offer": {
+            "page": "Offer",
+            "path": "/pricing",
+            "quote": "What it offers, at what price"
+          },
+          "contact": {
+            "page": "Contact",
+            "path": "/contact",
+            "quote": "Where and when to reach it"
+          }
+        },
+        "hello": "Hello",
+        "morning": "Your morning briefing",
+        "chooseRole": "Choose a role",
+        "keeps": "What Leon keeps",
+        "keepsEmpty": "Tick a tool: you will see here what Leon keeps from it.",
+        "sample": "{tool} · {what}",
+        "samples": {
+          "msg": "conversations and decisions",
+          "ticket": "tickets and where they stand",
+          "doc": "documents and meeting notes",
+          "client": "clients and deals"
+        },
+        "team": "The team",
+        "you": "You · {role}",
+        "admin": "Admin",
+        "invited": "Invitation ready",
+        "teamEmpty": "Your colleagues will appear here.",
+        "teamRule": "Everyone only finds in Leon what they can already see in their tools."
+      },
+      "prep": {
+        "title": "Leon is preparing your space",
+        "space": "Creating the {name} space",
+        "site": "Reading {site}",
+        "sheet": "Preparing the company profile",
+        "tools": "Preparing {tools}",
+        "toolsNone": "Preparing connections",
+        "more": "{first} and {n} more",
+        "invites": "{count, plural, one {One invitation sent} other {# invitations sent}}",
+        "team": "Team space open",
+        "morning": "Your first morning briefing"
+      },
+      "ready": {
+        "title": "All set, {name}.",
+        "titleNoName": "All set.",
+        "lead": "Ask your first question. Leon answers with its sources, and you find each sentence where it was written.",
+        "open": "Open Leon",
+        "connect": "Connect a tool",
+        "panel": "Your first question",
+        "answerSite": "I am reading {site}: its pages help me answer questions about your company.",
+        "answerTools": "I am already reading {tools}. Ask away: I answer with my sources.",
+        "answerNone": "Nothing is connected yet. {connect}, and I answer with my sources.",
+        "more": "{first} and {n} more",
+        "reading": "Leon is reading {site}…",
+        "sources": "What Leon already reads",
+        "tryAlso": "Also try"
+      }
     }
   },
   "computer": {

@@ -5,7 +5,8 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { PROVIDER_IDS } from '@/capture/turn';
 import { TOOLS_COOKIE, toolsCookieValue } from '@/components/verre/onboarding/tools-model';
-import { GOALS } from '@/lib/onboarding';
+import { DEPARTMENT_IDS, GOALS } from '@/lib/onboarding';
+import { auth } from '@/server/auth/auth';
 import {
   completeMemberStep,
   completeOwnerStep,
@@ -14,7 +15,7 @@ import {
   spaceRole,
   websitePages,
 } from '@/server/auth/onboarding';
-import { getSession, getUserContext } from '@/server/auth/session';
+import { getSession, getUserContext, requestHeaders } from '@/server/auth/session';
 import { createOrganizationForUser, OrganizationNameSchema } from '@/server/auth/sign-up';
 import { resolveTenantContext } from '@/server/auth/tenant-context';
 import { logError } from '@/server/log';
@@ -38,6 +39,9 @@ const WebsiteSchema = z.string().transform((value, issue) => {
   if (url === null) issue.addIssue({ code: 'custom', message: 'website' });
   return url;
 });
+// Le rôle choisi à l'arrivée (maquette du 02/12) : un service de la liste, ou rien.
+const DepartmentSchema = z.union([z.literal('').transform(() => null), z.enum(DEPARTMENT_IDS)]);
+const NameSchema = z.string().trim().min(1).max(100);
 
 export async function completeAboutStepAction(
   _previous: AboutStepState,
@@ -48,6 +52,14 @@ export async function completeAboutStepAction(
 
   const text = (name: string) => String(formData.get(name) ?? '').trim();
   const formError: AboutStepState = { errors: { form: 'form' } };
+
+  // Le nom, redemandé à l'étape « Vous » : changé seulement s'il a changé (une panne ne retient pas l'arrivée).
+  const name = NameSchema.safeParse(text('name'));
+  if (name.success && name.data !== session.user.name) {
+    await auth.api
+      .updateUser({ body: { name: name.data }, headers: await requestHeaders() })
+      .catch((error) => logError('onboarding.name_failed', error));
+  }
 
   let ctx = await getUserContext();
   // Le site n'est lu que pour un propriétaire (ou un nouveau venu, qui le devient) : un membre n'en envoie pas.
@@ -82,7 +94,12 @@ export async function completeAboutStepAction(
   // Un `false` (étape validée entre-temps par l'autre clic) ne change pas la suite : l'appli avec une équipe, Vos outils sinon.
   if (spaceRole(member.role) === 'owner') {
     if (!website.success) return { errors: { website: 'website' } };
-    const written = await completeOwnerStep(ctx, { website: website.data });
+    const department = DepartmentSchema.safeParse(text('department'));
+    if (!department.success) return formError;
+    const written = await completeOwnerStep(ctx, {
+      website: website.data,
+      department: department.data,
+    });
     if (written && website.data !== null) {
       // La lecture se fait en arrière-plan : un échec de mise en file ne retient pas l'onboarding.
       const { tenantId, userId } = ctx;

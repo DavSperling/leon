@@ -3,6 +3,7 @@ import { cache } from 'react';
 import { z } from 'zod';
 import {
   DEPARTMENT_IDS,
+  type Department,
   type Goal,
   isDepartment,
   isJobOf,
@@ -40,8 +41,9 @@ export const PlacementSchema = z
   });
 export type ValidPlacement = z.infer<typeof PlacementSchema>;
 
-// `website` : déjà normalisé (website/address.ts), ou null.
-export type OwnerStep = { website: string | null };
+// `website` : déjà normalisé (website/address.ts), ou null. `department` : le rôle choisi à l'arrivée, déjà vérifié
+// contre la liste ; absent ou null, le service reste tel quel (réglé plus tard depuis Mon équipe).
+export type OwnerStep = { website: string | null; department?: Department | null };
 
 // Better Auth peut ranger plusieurs rôles séparés par des virgules (comme isAdminRole, members.ts).
 export function spaceRole(role: string): 'owner' | 'admin' | 'member' {
@@ -81,7 +83,7 @@ export async function completeOwnerStep(ctx: TenantContext, step: OwnerStep): Pr
   return db.transaction(async (tx) => {
     const done = await tx
       .update(members)
-      .set({ onboardedAt: sql`now()` })
+      .set({ onboardedAt: sql`now()`, ...(step.department ? { department: step.department } : {}) })
       .where(and(pending(ctx), sql`string_to_array(${members.role}, ',') && array['owner']`))
       .returning({ id: members.id });
     if (done.length === 0) return false;

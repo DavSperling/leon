@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { auth } from '@/server/auth/auth';
 import {
   completeMemberStep,
   completeOwnerStep,
@@ -16,8 +17,12 @@ import { enqueueWebsiteRead } from '@/server/website/queue';
 import { chooseToolsAction, completeAboutStepAction } from './actions';
 
 // sign-up.ts importe auth.ts, qui ouvrirait Better Auth sur la base : inutile ici.
-vi.mock('@/server/auth/auth', () => ({ auth: { api: {} } }));
-vi.mock('@/server/auth/session', () => ({ getSession: vi.fn(), getUserContext: vi.fn() }));
+vi.mock('@/server/auth/auth', () => ({ auth: { api: { updateUser: vi.fn(async () => ({})) } } }));
+vi.mock('@/server/auth/session', () => ({
+  getSession: vi.fn(),
+  getUserContext: vi.fn(),
+  requestHeaders: vi.fn(async () => new Headers()),
+}));
 vi.mock('@/server/auth/sign-up', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/server/auth/sign-up')>()),
   createOrganizationForUser: vi.fn(),
@@ -75,7 +80,7 @@ const redirectsTo = async (result: Promise<unknown>, path: string) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(getSession).mockResolvedValue({ user: { id: USER_ID } } as never);
+  vi.mocked(getSession).mockResolvedValue({ user: { id: USER_ID, name: 'Ana Lopez' } } as never);
   vi.mocked(getUserContext).mockResolvedValue(ctx);
   vi.mocked(readOnboardingMember).mockResolvedValue(member());
   vi.mocked(completeOwnerStep).mockResolvedValue(true);
@@ -100,7 +105,10 @@ describe('completeAboutStepAction', () => {
     it("enregistre le site normalisé, le met en lecture, puis ouvre l'appli", async () => {
       await redirectsTo(run(validOwner), '/');
 
-      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: 'https://exemple.fr' });
+      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, {
+        website: 'https://exemple.fr',
+        department: null,
+      });
       expect(enqueueWebsiteRead).toHaveBeenCalledWith({
         tenantId: TENANT_ID,
         userId: USER_ID,
@@ -111,14 +119,38 @@ describe('completeAboutStepAction', () => {
     it('sans site, valide l’étape sans rien mettre en lecture', async () => {
       await redirectsTo(run({ website: '  ' }), '/');
 
-      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: null });
+      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: null, department: null });
       expect(enqueueWebsiteRead).not.toHaveBeenCalled();
     });
 
     it('ne demande plus ni service, ni poste, ni niveau, ni taille, ni attentes', async () => {
       await redirectsTo(run({}), '/');
 
-      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: null });
+      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: null, department: null });
+    });
+
+    it('garde le rôle choisi à l’arrivée comme service', async () => {
+      await redirectsTo(run({ department: 'sales' }), '/');
+
+      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: null, department: 'sales' });
+    });
+
+    it('refuse un service inconnu, sans rien écrire', async () => {
+      const state = await run({ department: 'toString' });
+
+      expect(state.errors).toEqual({ form: 'form' });
+      expect(completeOwnerStep).not.toHaveBeenCalled();
+    });
+
+    it('change le nom de la personne seulement s’il a changé', async () => {
+      await redirectsTo(run({ name: ' Ana Lopez ' }), '/');
+      expect(auth.api.updateUser).not.toHaveBeenCalled();
+
+      await redirectsTo(run({ name: 'Ana López' }), '/');
+      expect(auth.api.updateUser).toHaveBeenCalledWith({
+        body: { name: 'Ana López' },
+        headers: expect.any(Headers),
+      });
     });
 
     it.each(['http://localhost:3000', 'ftp://exemple.fr', '10.0.0.1', 'intranet', 'a b.fr'])(
@@ -264,7 +296,10 @@ describe('completeAboutStepAction', () => {
       expect(createOrganizationForUser).toHaveBeenCalledWith(USER_ID, 'Acme');
       expect(resolveTenantContext).toHaveBeenCalledWith(USER_ID, TENANT_ID);
       expect(readOnboardingMember).toHaveBeenCalledWith(ctx);
-      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: 'https://exemple.fr' });
+      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, {
+        website: 'https://exemple.fr',
+        department: null,
+      });
       expect(enqueueWebsiteRead).toHaveBeenCalledWith(
         expect.objectContaining({ tenantId: TENANT_ID, url: 'https://exemple.fr' }),
       );
@@ -287,7 +322,10 @@ describe('completeAboutStepAction', () => {
       await redirectsTo(run(newcomer), '/');
 
       expect(resolveTenantContext).not.toHaveBeenCalled();
-      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: 'https://exemple.fr' });
+      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, {
+        website: 'https://exemple.fr',
+        department: null,
+      });
     });
 
     it('« déjà membre » sans espace retrouvé rend une erreur, sans rien écrire', async () => {
@@ -347,7 +385,7 @@ describe('completeAboutStepAction', () => {
 
       await redirectsTo(run({ organizationName: 'Acme' }), '/');
 
-      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: null });
+      expect(completeOwnerStep).toHaveBeenCalledWith(ctx, { website: null, department: null });
     });
   });
 });

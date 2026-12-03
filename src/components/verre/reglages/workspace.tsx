@@ -1,25 +1,26 @@
 'use client';
 
-import { Building2 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { type ReactNode, useState } from 'react';
-import { Avatar, Button } from '@/components/verre';
+import type { ReactNode } from 'react';
+import { Avatar } from '@/components/verre';
 import type { SsoSetup } from '@/server/auth/sso';
 import type { DepotEquipe } from '@/server/connectors/github/depots-equipe';
-import { depotsMissing, RepositoriesPanel } from './depots-equipe';
-import { ManagersSwitch } from './managers';
-import { Glyph, Row, RowState, Rows, RowsHead } from './reglages';
-import { SsoPanel, ssoState } from './sso';
+import { Card, H, rise } from './bits';
+import { DepotsCard } from './depots-equipe';
+import { ManagersCard } from './managers';
+import { SsoCard } from './sso';
 
-type Panel = 'sso' | 'depots';
+const MotionLink = motion.create(Link);
 
 /**
- * Le groupe Espace de travail : l'organisation et son ou ses propriétaires, pour tous ; pour un propriétaire ou un
- * administrateur (`admin`), le SSO d'entreprise, les managers et les dépôts d'équipe. Les membres, les groupes et
- * l'organigramme vivent dans l'écran Équipe. La suppression de l'organisation (propriétaire seul) suit la feuille.
+ * L'onglet Espace de travail, dessin de la maquette du 02/12 : à gauche le SSO d'entreprise ; à droite les
+ * propriétaires, l'interrupteur des managers et les dépôts d'équipe ; puis le lien vers l'écran Équipe (membres,
+ * organigramme) et, pour le propriétaire, la suppression de l'organisation (`children`). Le SSO, les managers et les
+ * dépôts ne se montrent qu'à un propriétaire ou un administrateur (`admin`).
  */
 export function WorkspaceSettings({
-  organizationName,
   owners,
   admin,
   sso,
@@ -27,109 +28,68 @@ export function WorkspaceSettings({
   depots,
   children,
 }: {
-  organizationName: string;
-  owners: { name: string; image?: string | null }[];
+  owners: { name: string; image?: string | null; self: boolean }[];
   admin: boolean;
   sso: SsoSetup | null;
   managersSeeAll: boolean;
   depots: { depots: DepotEquipe[]; githubBranche: boolean };
   children?: ReactNode;
 }) {
-  const t = useTranslations('settings');
-  const [open, setOpen] = useState<Panel | null>(null);
-  // une clé neuve à chaque ouverture : un formulaire à moitié rempli ne survit pas à la fermeture
-  const [session, setSession] = useState(0);
-  const show = (panel: Panel) => {
-    setSession((n) => n + 1);
-    setOpen(panel);
-  };
-  const onOpenChange = (next: boolean) => !next && setOpen(null);
-  const state = ssoState(sso);
-  const checked = depots.depots.filter((d) => d.coche).map((d) => d.depot);
+  const t = useTranslations('reglages');
+
+  const side = (
+    <div className="space-y-4">
+      <Card i={1}>
+        <H id="proprietaires">{t('owners')}</H>
+        <ul aria-labelledby="proprietaires" className="mt-2">
+          <AnimatePresence initial={false}>
+            {owners.map((o) => (
+              <motion.li
+                key={o.name}
+                layout
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="flex items-center gap-3 py-2"
+              >
+                <Avatar name={o.name} src={o.image} className="size-[30px] text-[11px]" />
+                <span className="flex-1 text-[14px] font-medium">{o.name}</span>
+                {o.self && <span className="text-[12px] text-muted">{t('you')}</span>}
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </ul>
+      </Card>
+      {admin && <ManagersCard on={managersSeeAll} />}
+      {admin && <DepotsCard {...depots} />}
+    </div>
+  );
 
   return (
     <>
-      <Rows>
-        <RowsHead
-          // pas de carré d'encre à une lettre : le fondateur n'en veut pas (retour 7)
-          picture={<Glyph icon={Building2} size={44} />}
-          name={organizationName}
-        />
-        <Row label={t('owner')}>
-          <span className="flex flex-wrap gap-x-5 gap-y-2">
-            {owners.map((owner) => (
-              <span key={owner.name} className="inline-flex items-center gap-2.5 text-lead">
-                <Avatar name={owner.name} src={owner.image ?? undefined} size={24} />
-                {owner.name}
-              </span>
-            ))}
-          </span>
-        </Row>
-        {admin && (
-          <>
-            <Row
-              id="sso"
-              label={t('ssoTitle')}
-              action={
-                <Button
-                  size="sm"
-                  onClick={() => show('sso')}
-                  aria-label={`${state === 'off' ? t('setUp') : t('manage')} · ${t('ssoTitle')}`}
-                >
-                  {state === 'off' ? t('setUp') : t('manage')}
-                </Button>
-              }
-            >
-              <RowState>
-                {state === 'off' ? t('ssoOff') : state === 'on' ? t('ssoOn') : t('ssoPending')}
-              </RowState>
-            </Row>
-            <Row id="managers" label={t('managersTitle')} top>
-              <div className="pt-2.5 max-sm:pt-0">
-                <ManagersSwitch on={managersSeeAll} />
-              </div>
-            </Row>
-            <Row
-              id="depots-equipe"
-              label={t('depotsTitle')}
-              action={
-                <Button
-                  size="sm"
-                  onClick={() => show('depots')}
-                  aria-label={`${t('manage')} · ${t('depotsTitle')}`}
-                >
-                  {t('manage')}
-                </Button>
-              }
-            >
-              <span className="block truncate">
-                {checked.length > 0 ? (
-                  <span className="text-ui text-fg">{checked.join(', ')}</span>
-                ) : (
-                  <RowState wrong={depotsMissing(depots)}>{t('depotsNoneSelected')}</RowState>
-                )}
-              </span>
-            </Row>
-          </>
-        )}
-      </Rows>
-      {children}
-      {admin && (
-        <>
-          <SsoPanel
-            key={`s${session}`}
-            setup={sso}
-            open={open === 'sso'}
-            onOpenChange={onOpenChange}
-          />
-          <RepositoriesPanel
-            key={`d${session}`}
-            {...depots}
-            open={open === 'depots'}
-            onOpenChange={onOpenChange}
-          />
-        </>
+      {admin ? (
+        <div className="grid grid-cols-[minmax(0,1fr)_400px] items-start gap-4 max-lg:grid-cols-1">
+          <SsoCard setup={sso} />
+          {side}
+        </div>
+      ) : (
+        <div className="max-w-[400px]">{side}</div>
       )}
+
+      <div>
+        <MotionLink
+          {...rise(4)}
+          href="/team"
+          className="mt-6 inline-block text-[13px] text-muted hover:text-fg"
+        >
+          {t('teamLinkLead')}{' '}
+          <span className="font-medium text-fg underline decoration-line-strong underline-offset-4">
+            {t('teamLink')}
+          </span>
+        </MotionLink>
+      </div>
+
+      {children}
     </>
   );
 }

@@ -1,8 +1,10 @@
+import { NextIntlClientProvider } from 'next-intl';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AdminStats } from '@/server/admin/stats';
-import { AdminDashboard } from '.';
+import fr from '../../../../messages/fr.json';
+import { AdminDashboard, timeFigure } from '.';
 
 const day = (jour: string, n: number) => ({
   jour,
@@ -51,39 +53,77 @@ const stats: AdminStats = {
   derniersInscrits: [],
 };
 
-// Le tableau des admins de Leon : en français, chiffres au format fr-FR, rien sous le titre.
-describe('AdminDashboard', () => {
-  const html = renderToStaticMarkup(
-    createElement(AdminDashboard, {
-      stats,
-      requests: [],
-      approve: async () => {},
-      now: new Date('2026-11-12T08:00:00Z'),
+const render = (requests: Parameters<typeof AdminDashboard>[0]['requests'] = []) =>
+  renderToStaticMarkup(
+    createElement(NextIntlClientProvider, {
+      locale: 'fr',
+      messages: fr,
+      // biome-ignore lint/correctness/noChildrenProp: createElement(Fournisseur, props, enfant) ne type pas ses enfants
+      children: createElement(AdminDashboard, {
+        stats,
+        requests,
+        approve: async () => {},
+        now: new Date('2026-11-12T08:00:00Z'),
+      }),
     }),
   );
+const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
 
-  it('garde les huit chiffres, les quatre séries et les listes, en français', () => {
+// Le tableau des admins de Leon : en français, le dessin de la maquette du 02/12.
+describe('AdminDashboard', () => {
+  const html = render();
+
+  it('garde les huit chiffres, le graphique, les coûts et les listes, en français', () => {
     expect(html).toContain('<h1');
     for (const label of [
       'Utilisateurs',
-      'Actifs',
+      'Actifs (7 j)',
       'Organisations',
-      'Dépensé en API (30 jours)',
-      'Connexions (30 jours)',
-      'Temps passé par connexion',
-      'Questions (30 jours)',
+      'Connexions',
+      'Questions (30 j)',
+      'Dépensé en API (30 j)',
       'Coût par question',
+      'Temps par connexion',
+      'Questions par jour',
+      'Coût des API par étape',
+      'Où va l’argent',
+      'Connecteurs branchés',
+      'Derniers inscrits',
     ])
-      expect(html).toContain(label);
-    expect(html.match(/role="img"/g)).toHaveLength(4);
-    expect(html).toContain('1 240');
-    expect(html).toContain('Aucun connecteur branché.');
-    expect(html).toContain('jamais');
-    expect(html).toContain('3 appels à un modèle sans tarif connu ne sont pas chiffrés.');
+      expect(text(html)).toContain(label.replace('’', "'").replace("'", '&#x27;'));
+    expect(html).toContain('role="img"');
+    expect(text(html)).toContain('Discussions');
+    expect(text(html)).toContain('60,00 $');
+    expect(text(html)).toContain('Aucun connecteur branché.');
+    expect(text(html)).toContain('Atelier');
+    expect(text(html)).toContain('jamais');
   });
 
-  it('ne dit rien sous le titre', () => {
-    expect(html).not.toContain('Ce qui se passe sur Leon');
-    expect(html).not.toContain('LEON_ADMINS');
+  it('sans demande, pas de section « En attente d’accord »', () => {
+    expect(text(html)).not.toContain('En attente');
+  });
+
+  it('une demande : son nom, son e-mail, et « Accepter » qui envoie son identifiant', () => {
+    const page = render([
+      {
+        id: 'u1',
+        name: 'Marc Roussel',
+        email: 'marc@example.test',
+        requestedAt: new Date('2026-11-12T07:00:00Z'),
+      },
+    ]);
+    expect(text(page)).toContain('En attente d&#x27;accord');
+    expect(text(page)).toContain('Marc Roussel');
+    expect(text(page)).toContain('marc@example.test');
+    expect(page).toContain('name="userId" value="u1"');
+    expect(page).toMatch(/<button type="submit"[^>]*>(<[^>]+>)*Accepter/);
+  });
+});
+
+describe('timeFigure', () => {
+  it('lit le temps en secondes, minutes ou heures', () => {
+    expect(timeFigure(42)).toEqual({ value: 42, dec: 1, unit: ' s' });
+    expect(timeFigure(420)).toEqual({ value: 7, dec: 0, unit: ' min' });
+    expect(timeFigure(5400)).toEqual({ value: 1.5, dec: 1, unit: ' h' });
   });
 });

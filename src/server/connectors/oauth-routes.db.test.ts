@@ -2,13 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { Hono } from 'hono';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { auth } from '@/server/auth/auth';
-import { createUserWithOrganization } from '@/server/auth/sign-up';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { resolveTenantContext } from '@/server/auth/tenant-context';
 import { adminPool } from '@/test/db';
 import { type FakeRoute, fakeFetch } from '@/test/fake-fetch';
 import { fakeOAuthConnector } from '@/test/fake-oauth-connector';
 import { createTestUser, seedConnection } from '@/test/fixtures';
+import { createUserWithOrganization } from '@/test/sign-up';
 import { TEST_ENV } from '@/test/test-env';
 import { claimConnection, createConnection, listConnections } from './connections';
 import { gmailConnector } from './gmail/connector';
@@ -47,7 +47,6 @@ async function signUp(): Promise<Person> {
     password,
     organizationName: 'Organisation de Paul',
   });
-  if (!result.ok) throw new Error(`inscription refusée : ${result.error}`);
   const ctx = await resolveTenantContext(result.userId, result.tenantId);
   if (!ctx) throw new Error('contexte introuvable');
   tenantIds.push(ctx.tenantId);

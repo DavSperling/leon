@@ -68,6 +68,9 @@
   --fast: 150ms;
   --med: 220ms;
   --work: 1300ms; /* le passage du surligneur pendant qu'une action travaille */
+  /* Les arrivées du site public (expo.out et back.out de components/site/motion/core.ts), reprises par les pages de porte. */
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
 
   /* La coque : barre latérale, rail, gouttière, bande de la barre de question, largeur de page. */
   --inset: 12px;

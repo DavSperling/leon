@@ -16,7 +16,6 @@ import {
 import { PAGE_SIZE } from '@/lib/search-limits';
 import { app } from '@/server/api/app';
 import { auth } from '@/server/auth/auth';
-import { createUserWithOrganization } from '@/server/auth/sign-up';
 import { resolveTenantContext, type TenantContext } from '@/server/auth/tenant-context';
 import { members } from '@/server/db/schema/auth';
 import { createDiscussion, getDiscussion } from '@/server/discussion/discussions';
@@ -28,6 +27,7 @@ import { LlmError } from '@/server/llm/llm';
 import * as searchModule from '@/server/search/search';
 import { adminDb, adminPool } from '@/test/db';
 import { dropTeams, seedIndexed } from '@/test/seed-indexed';
+import { createUserWithOrganization } from '@/test/sign-up';
 import { TEST_ENV } from '@/test/test-env';
 import { sessionRoutes } from './session-routes';
 
@@ -55,7 +55,6 @@ async function signUp(name: string, tenantId?: string): Promise<Person> {
       password,
       organizationName: `Organisation de ${name}`,
     });
-    if (!result.ok) throw new Error(`inscription refusée : ${result.error}`);
     userId = result.userId;
     organizationId = result.tenantId;
     tenantIds.push(organizationId);

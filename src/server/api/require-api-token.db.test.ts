@@ -12,11 +12,11 @@ import {
   revokeApiToken,
 } from '@/server/auth/api-tokens';
 import { auth } from '@/server/auth/auth';
-import { createUserWithOrganization } from '@/server/auth/sign-up';
 import { resolveTenantContext, type TenantContext } from '@/server/auth/tenant-context';
 import { apiTokens } from '@/server/db/schema/api-tokens';
 import { members, organizations, users } from '@/server/db/schema/auth';
 import { adminDb } from '@/test/db';
+import { createUserWithOrganization } from '@/test/sign-up';
 import { TEST_ENV } from '@/test/test-env';
 import { app } from './app';
 import { type ApiEnv, apiTokenGuard, requireApiToken } from './require-api-token';
@@ -62,7 +62,6 @@ async function signUp(email = `paul-${randomUUID()}@example.com`): Promise<Tenan
     password,
     organizationName: 'Organisation de Paul',
   });
-  if (!result.ok) throw new Error(`inscription refusée : ${result.error}`);
   const ctx = await resolveTenantContext(result.userId, result.tenantId);
   if (!ctx) throw new Error('contexte introuvable');
   return ctx;

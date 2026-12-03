@@ -3,7 +3,12 @@ import { redirect } from 'next/navigation';
 import { getLocale, getTranslations } from 'next-intl/server';
 import { DoneStep } from '@/components/verre/onboarding/done-step';
 import { toolStates } from '@/components/verre/onboarding/tools-model';
-import { readOnboardingMember } from '@/server/auth/onboarding';
+import {
+  organizationWebsite,
+  readOnboardingMember,
+  spaceRole,
+  websitePages,
+} from '@/server/auth/onboarding';
 import { getSession, getUserContext } from '@/server/auth/session';
 import { listCatalog } from '@/server/connectors/catalog';
 import { listConnections } from '@/server/connectors/connections';
@@ -34,5 +39,13 @@ export default async function DonePage() {
     .filter((state) => state.status !== 'free' && state.broken === null)
     .map((state) => ({ id: state.item.id, label: state.item.label }));
 
-  return <DoneStep reading={reading} />;
+  // Le site que le propriétaire vient de donner : Leon le lit en arrière-plan (website/worker.ts).
+  const website = spaceRole(member.role) === 'owner' ? await organizationWebsite(ctx) : null;
+  return (
+    <DoneStep
+      reading={reading}
+      website={website && new URL(website).hostname}
+      pages={website ? await websitePages(ctx) : []}
+    />
+  );
 }

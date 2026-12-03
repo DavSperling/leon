@@ -58,7 +58,11 @@ function useStatusCaption() {
 }
 
 const tick = (
-  <Check aria-hidden="true" strokeWidth={2.2} className="size-4 shrink-0 text-success" />
+  <Check
+    aria-hidden="true"
+    strokeWidth={2.2}
+    className="ob-done-pop size-4 shrink-0 text-success"
+  />
 );
 
 // Une tuile à cocher pour un outil proposé et libre : toute la tuile est le libellé de la vraie case (lue au clavier et
@@ -115,7 +119,7 @@ function ChoiceTile({
           on ? 'border-ink bg-ink text-on-ink' : 'border-line-strong',
         )}
       >
-        {on && <Check strokeWidth={2.6} className="size-3" />}
+        {on && <Check strokeWidth={2.6} className="ob-done-pop size-3" />}
       </span>
     </label>
   );
@@ -146,7 +150,7 @@ function Tiles({ title, children }: { title: string; children: ReactNode }) {
   return (
     <fieldset className="min-w-0">
       <legend className={cn(H2, 'mb-3')}>{title}</legend>
-      <ul className="things">{children}</ul>
+      <ul className="things door-list">{children}</ul>
     </fieldset>
   );
 }
@@ -300,7 +304,7 @@ export function ToolsStep({
 
       {inQueue ? (
         <div className="grid min-w-0 gap-10">
-          <div className="grid gap-3">
+          <div className="door-in grid gap-3">
             <Link
               href="/welcome/tools"
               className="inline-flex w-fit items-center gap-1.5 rounded-sm text-label text-muted underline-offset-4 hover:text-fg hover:underline max-shell:min-h-11"
@@ -317,8 +321,8 @@ export function ToolsStep({
           </div>
 
           <div className={COLUMNS}>
-            <div className="grid min-w-0 gap-10">
-              <ul className="things">
+            <div className="door-stagger grid min-w-0 gap-10">
+              <ul className="things door-list">
                 {queue.map((state) => {
                   const { item, status, broken } = state;
                   const ready = status === 'mine' && !broken;
@@ -373,7 +377,7 @@ export function ToolsStep({
         </div>
       ) : (
         <form action={chooseToolsAction} className="grid min-w-0 gap-10">
-          <div className="grid gap-3">
+          <div className="door-in grid gap-3">
             <Head title={tt('title')}>
               {toConnect > 0 ? (
                 <>
@@ -392,7 +396,7 @@ export function ToolsStep({
           </div>
 
           <div className={COLUMNS}>
-            <div className="grid min-w-0 gap-10">
+            <div className="door-stagger grid min-w-0 gap-10">
               {codeToolsAtTop && codeTools}
 
               {offered.length > 0 ? (

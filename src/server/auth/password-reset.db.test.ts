@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { adminPool } from '@/test/db';
+import { createUserWithOrganization } from '@/test/sign-up';
 import { auth } from './auth';
-import { createUserWithOrganization } from './sign-up';
 
 // Resend « configuré » pour ce fichier : l'appel à l'API est intercepté, le lien est lu dans l'e-mail.
 vi.mock('@/server/env', async (importOriginal) => {
@@ -21,7 +21,6 @@ describe('réinitialisation du mot de passe', () => {
       password: 'ancien-motdepasse',
       organizationName: 'Dupont Rénovation',
     });
-    if (!created.ok) throw new Error(`inscription refusée : ${created.error}`);
     const sent = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
 
     await auth.api.requestPasswordReset({ body: { email }, headers: new Headers() });

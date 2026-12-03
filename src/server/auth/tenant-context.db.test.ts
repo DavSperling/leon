@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
 import { members, users } from '@/server/db/schema/auth';
 import { adminDb } from '@/test/db';
-import { createUserWithOrganization } from './sign-up';
+import { createUserWithOrganization } from '@/test/sign-up';
 import {
   firstOrganizationId,
   principalsFor,
@@ -18,7 +18,6 @@ async function signUp(name: string): Promise<{ userId: string; tenantId: string 
     password: 'motdepasse-solide',
     organizationName: `Organisation de ${name}`,
   });
-  if (!result.ok) throw new Error(`inscription refusée : ${result.error}`);
   return result;
 }
 

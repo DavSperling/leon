@@ -23,7 +23,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // Jamais requireUserContext() : sans espace, il renverrait vers /welcome, qui n'a pas la même règle. L'étape 1 doit
-// être faite : elle donne le service, donc les outils conseillés.
+// être faite.
 export default async function ToolsPage({
   searchParams,
 }: {
@@ -42,10 +42,13 @@ export default async function ToolsPage({
   const locale = await getLocale();
   // Le lien d'accord de l'administrateur revient ici, comme les branchements.
   const catalog = listCatalog(locale, '/welcome/tools');
+  // Sans service (un propriétaire ne le donne plus à l'onboarding), les outils d'un dirigeant.
   const recommended =
-    member.department !== null && isDepartment(member.department)
-      ? DEPARTMENTS[member.department].tools
-      : [];
+    DEPARTMENTS[
+      member.department !== null && isDepartment(member.department)
+        ? member.department
+        : 'leadership'
+    ].tools;
   // Les connexions de l'espace restent côté serveur (config, indice du secret) : le client ne reçoit que l'état de chaque outil,
   // avec ma propre connexion en erreur (`broken`) pour la reconnecter, jamais celle d'un collègue.
   const conns = await listConnections(ctx);

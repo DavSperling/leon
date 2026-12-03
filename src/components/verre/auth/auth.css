@@ -29,6 +29,162 @@
     }
   }
 
+  /* ---------- L'arrivée d'une page de porte ou d'une étape d'onboarding : le rythme du site public ---------- */
+  /* Un bloc monte et se pose (600 ms, expo.out). `.door-stagger` : ses enfants suivent à 60 ms d'écart ; chacun porte
+     son départ dans `--base`, que ses propres listes reprennent (`.door-list`). Sans animation, tout est déjà là. */
+  .door-in,
+  .door-stagger > * {
+    animation: door-rise 600ms var(--ease-expo) backwards;
+    animation-delay: var(--base, 0ms);
+  }
+  .door-stagger > :nth-child(2) {
+    --base: 60ms;
+  }
+  .door-stagger > :nth-child(3) {
+    --base: 120ms;
+  }
+  .door-stagger > :nth-child(4) {
+    --base: 180ms;
+  }
+  .door-stagger > :nth-child(5) {
+    --base: 240ms;
+  }
+  .door-stagger > :nth-child(6) {
+    --base: 300ms;
+  }
+  .door-stagger > :nth-child(n + 7) {
+    --base: 360ms;
+  }
+  /* Une liste qui arrive comme une liste (des tuiles, des cartes) : 45 ms d'écart, plafonné à huit. */
+  .door-list > * {
+    animation: door-rise 600ms var(--ease-expo) backwards;
+    animation-delay: calc(var(--base, 0ms) + 80ms + var(--k, 0) * 45ms);
+  }
+  .door-list > :nth-child(2) {
+    --k: 1;
+  }
+  .door-list > :nth-child(3) {
+    --k: 2;
+  }
+  .door-list > :nth-child(4) {
+    --k: 3;
+  }
+  .door-list > :nth-child(5) {
+    --k: 4;
+  }
+  .door-list > :nth-child(6) {
+    --k: 5;
+  }
+  .door-list > :nth-child(7) {
+    --k: 6;
+  }
+  .door-list > :nth-child(n + 8) {
+    --k: 7;
+  }
+  /* La feuille du formulaire : la même montée, un peu plus ample, et ses rangées derrière elle. */
+  .door-sheet {
+    animation: door-sheet 600ms var(--ease-expo) backwards;
+  }
+  .door-sheet form > * {
+    animation: door-rise 600ms var(--ease-expo) 120ms backwards;
+  }
+  .door-sheet form > :nth-child(2) {
+    animation-delay: 170ms;
+  }
+  .door-sheet form > :nth-child(3) {
+    animation-delay: 220ms;
+  }
+  .door-sheet form > :nth-child(n + 4) {
+    animation-delay: 270ms;
+  }
+  @keyframes door-rise {
+    from {
+      opacity: 0;
+      transform: translateY(14px);
+    }
+  }
+  @keyframes door-sheet {
+    from {
+      opacity: 0;
+      transform: translateY(24px) scale(0.985);
+    }
+  }
+
+  /* ---------- La pile joue la promesse, une fois : la question, la réponse surlignée, puis ses originaux ---------- */
+  .auth-talk > p:first-child {
+    transform-origin: 100% 100%;
+    animation: door-bubble 420ms var(--ease-expo) 250ms backwards;
+  }
+  .auth-pile .auth-answer {
+    animation:
+      door-rise 600ms var(--ease-expo) 700ms backwards,
+      hl-arrive 900ms cubic-bezier(0.3, 0, 0.3, 1) 1000ms both;
+  }
+  .auth-answer .cite {
+    animation: door-pop 320ms var(--ease-pop) 1750ms backwards;
+  }
+  .auth-pile .doc {
+    animation: door-doc 600ms var(--ease-expo) backwards;
+  }
+  .auth-pile .doc[data-slot="b2"] {
+    animation-delay: 1100ms;
+  }
+  .auth-pile .doc[data-slot="b1"] {
+    animation-delay: 1220ms;
+  }
+  .auth-pile .doc[data-slot="top"] {
+    animation-delay: 1340ms;
+  }
+  /* Chaque drapeau sort du bord de sa feuille, une fois la feuille posée. */
+  .auth-pile .doc > .flag--left {
+    animation: door-flag 380ms var(--ease-expo) backwards;
+  }
+  .auth-pile .doc[data-slot="b2"] > .flag--left {
+    animation-delay: 1500ms;
+  }
+  .auth-pile .doc[data-slot="b1"] > .flag--left {
+    animation-delay: 1620ms;
+  }
+  .auth-pile .doc[data-slot="top"] > .flag--left {
+    animation-delay: 1740ms;
+  }
+  /* Le passage cité, dans l'original : son trait passe quand la réponse a montré son numéro. */
+  .auth-pile .doc[data-slot="top"] .hl-arrive {
+    animation-delay: 1900ms;
+  }
+  .auth-pile > p:last-child {
+    animation: door-fade 600ms var(--ease-out) 2200ms backwards;
+  }
+  @keyframes door-bubble {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.94);
+    }
+  }
+  @keyframes door-doc {
+    from {
+      opacity: 0;
+      transform: translateY(32px);
+    }
+  }
+  @keyframes door-flag {
+    from {
+      opacity: 0;
+      transform: translateX(14px);
+    }
+  }
+  @keyframes door-pop {
+    from {
+      opacity: 0;
+      transform: scale(0.4);
+    }
+  }
+  @keyframes door-fade {
+    from {
+      opacity: 0;
+    }
+  }
+
   /* La pile d'originaux, à côté du formulaire : trois feuilles couchées droites, la première ouverte à son passage. */
   .auth-talk {
     padding: 0 40px 0 18px;

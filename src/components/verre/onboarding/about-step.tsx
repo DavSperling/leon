@@ -13,7 +13,7 @@ import {
   useState,
   useTransition,
 } from 'react';
-import { type PlacementInput, setLocaleAction } from '@/app/(app)/settings/actions';
+import { setLocaleAction } from '@/app/(app)/settings/actions';
 import {
   type AboutStepErrors,
   type AboutStepField,
@@ -26,7 +26,6 @@ import { Button } from '@/components/verre/ui/button';
 import { Field, Input } from '@/components/verre/ui/form';
 import { Pill } from '@/components/verre/ui/pill';
 import {
-  COMPANY_SIZES,
   departmentLabelKey,
   GOALS,
   jobLabelKey,
@@ -35,7 +34,6 @@ import {
 } from '@/lib/onboarding';
 import { nb } from '@/lib/verre/nb';
 import type { Placement } from '@/server/auth/onboarding';
-import { PlacementFields } from './placement-fields';
 import { AboutPreview } from './preview';
 import { OnboardingSteps, PICK } from './steps';
 
@@ -53,9 +51,6 @@ export type AboutStepProps = {
   /** Les outils que l'étape Vos outils propose (`onboardingReady`) : l'aperçu n'annonce qu'eux. */
   readyTools: ProviderId[];
 };
-
-// Le trait d'union des tailles ('11-50') s'écrit en tiret demi-cadratin ; la valeur envoyée reste l'identifiant.
-const sizeLabel = (size: string) => size.replace('-', '–');
 
 function Group({
   legend,
@@ -127,9 +122,7 @@ export function AboutStep({
   // Les choix vivent ici : l'aperçu les suit sans envoi, et ils résistent à un refus et au changement de langue.
   // Les champs cachés envoient les mêmes valeurs.
   const [company, setCompany] = useState('');
-  const [chosen, setChosen] = useState<PlacementInput>({ department: '', job: '', seniority: '' });
-  const { department, job, seniority } = chosen;
-  const [size, setSize] = useState('');
+  const [website, setWebsite] = useState('');
   const [goals, setGoals] = useState<string[]>([]);
 
   // Après un refus : le focus va au premier champ en erreur (le déclencheur d'une liste, la première pastille d'un groupe).
@@ -160,11 +153,8 @@ export function AboutStep({
 
   const editable = mode !== 'member';
   const orgName = mode === 'newcomer' ? company.trim() : (organizationName ?? '');
-  // L'aperçu montre ce qui est choisi (propriétaire, nouveau venu) ou ce qu'un administrateur a fixé (membre).
-  const shown: Placement =
-    mode === 'member'
-      ? (placement ?? { department: null, job: null, seniority: null })
-      : { department, job, seniority: seniority === '' ? null : Number(seniority) };
+  // L'aperçu montre ce qu'un administrateur a fixé (membre) ; un propriétaire règle son poste plus tard (Mon équipe).
+  const shown: Placement = placement ?? { department: null, job: null, seniority: null };
   const fixedLevel = seniorityId(placement?.seniority ?? null);
 
   // Une puce choisie : un trait d'encre et sa coche, pas un aplat (la seule encre de la vue reste « Continuer »).
@@ -181,7 +171,12 @@ export function AboutStep({
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-20 gap-y-10 lg:grid-cols-[minmax(0,520px)_minmax(0,1fr)]">
         {/* Les réponses s'écrivent à même le bureau ; la feuille, c'est ce qu'elles remplissent, à droite. gap-4 : à
             1512 × 771, « Continuer » tient dans la fenêtre. */}
-        <form ref={formRef} noValidate onSubmit={submit} className="grid min-w-0 gap-4">
+        <form
+          ref={formRef}
+          noValidate
+          onSubmit={submit}
+          className="door-stagger grid min-w-0 gap-4"
+        >
           <h1 className="text-h1 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere] text-fg">
             {mode === 'member' ? t('memberTitle', { organization: orgName }) : t('title')}
           </h1>
@@ -215,43 +210,22 @@ export function AboutStep({
           )}
 
           {editable && (
-            <>
-              <PlacementFields
-                value={chosen}
-                onChange={(next, field) => {
-                  setChosen(next);
-                  clearErrors(field);
-                  if (field === 'department') clearErrors('job');
-                }}
-                errors={{
-                  department: errorOf('department'),
-                  job: errorOf('job'),
-                  seniority: errorOf('seniority'),
+            // Facultatif : Leon en lit quelques pages en arrière-plan (website/worker.ts).
+            <Field label={t('website')} help={t('websiteHelp')} error={errorOf('website')}>
+              <Input
+                name="website"
+                inputMode="url"
+                autoComplete="url"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="example.com"
+                value={website}
+                onChange={(event) => {
+                  setWebsite(event.target.value);
+                  clearErrors('website');
                 }}
               />
-
-              <Group legend={t('size')} error={errorOf('size')}>
-                {COMPANY_SIZES.map((option, i) => (
-                  <Pill
-                    key={option}
-                    aria-pressed={size === option}
-                    className={PICK}
-                    data-invalid={errors.size && i === 0 ? 'true' : undefined}
-                    onClick={() => {
-                      setSize(option);
-                      clearErrors('size');
-                    }}
-                  >
-                    {pick(size === option, sizeLabel(option))}
-                  </Pill>
-                ))}
-              </Group>
-
-              <input type="hidden" name="department" value={department} />
-              <input type="hidden" name="job" value={job} />
-              <input type="hidden" name="seniority" value={seniority} />
-              <input type="hidden" name="size" value={size} />
-            </>
+            </Field>
           )}
 
           {mode === 'member' && (
@@ -287,28 +261,36 @@ export function AboutStep({
             </div>
           )}
 
-          <Group legend={t('goalsLabel')} hint={t('goalsHint')}>
-            {GOALS.map((goal) => {
-              const on = goals.includes(goal);
-              return (
-                <Pill
-                  key={goal}
-                  aria-pressed={on}
-                  className={PICK}
-                  onClick={() =>
-                    setGoals(on ? goals.filter((other) => other !== goal) : [...goals, goal])
-                  }
-                >
-                  {pick(on, t(`goals.${goal}`))}
-                </Pill>
-              );
-            })}
-          </Group>
-          {goals.map((goal) => (
-            <input key={goal} type="hidden" name="goals" value={goal} />
-          ))}
+          {mode === 'member' && (
+            <>
+              <Group legend={t('goalsLabel')} hint={t('goalsHint')}>
+                {GOALS.map((goal) => {
+                  const on = goals.includes(goal);
+                  return (
+                    <Pill
+                      key={goal}
+                      aria-pressed={on}
+                      className={PICK}
+                      onClick={() =>
+                        setGoals(on ? goals.filter((other) => other !== goal) : [...goals, goal])
+                      }
+                    >
+                      {pick(on, t(`goals.${goal}`))}
+                    </Pill>
+                  );
+                })}
+              </Group>
+              {goals.map((goal) => (
+                <input key={goal} type="hidden" name="goals" value={goal} />
+              ))}
+            </>
+          )}
 
-          {errors.form && <AuthNote tone="error">{errorOf('form') ?? ''}</AuthNote>}
+          {errors.form && (
+            <AuthNote tone="error" className="animate-none">
+              {errorOf('form') ?? ''}
+            </AuthNote>
+          )}
 
           <Button
             type="submit"
@@ -328,6 +310,7 @@ export function AboutStep({
           job={shown.job ?? ''}
           seniority={shown.seniority}
           readyTools={readyTools}
+          website={editable ? website : undefined}
         />
       </div>
     </div>

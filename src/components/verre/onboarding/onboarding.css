@@ -36,14 +36,17 @@
   .ob-step.is-done::after {
     transform: none;
   }
-  /* L'étape où l'on arrive : son trait est tracé une fois. */
+  /* L'étape où l'on arrive : la coche de celle qu'on vient de finir se pose, puis son trait à elle se trace. */
   .ob-step[aria-current="step"] {
     font-weight: 600;
     color: var(--text);
   }
   .ob-step[aria-current="step"]::after {
     transform: none;
-    animation: sweep 420ms var(--ease-out) both;
+    animation: sweep 600ms var(--ease-expo) 220ms both;
+  }
+  li:has(+ li > [aria-current="step"]) > .ob-step > svg {
+    animation: door-pop 360ms var(--ease-pop) 60ms backwards;
   }
   a.ob-step:hover {
     color: var(--text);
@@ -54,11 +57,16 @@
     position: relative;
     width: min(100%, 360px);
   }
+  /* L'écran de fin : les traits attendent que la feuille soit posée. */
+  .ob-conv--done {
+    --conv-at: 250ms;
+  }
   .ob-conv > svg {
     display: block;
     width: 100%;
     height: auto;
     overflow: visible;
+    animation: door-fade 600ms var(--ease-out) 200ms backwards;
   }
   .ob-conv path {
     fill: none;
@@ -72,7 +80,7 @@
     stroke-width: 4.5;
     stroke-dasharray: 1;
     animation: ob-draw 520ms var(--ease-out) both;
-    animation-delay: calc(var(--i, 0) * 60ms);
+    animation-delay: calc(var(--i, 0) * 60ms + var(--conv-at, 0ms));
   }
   .ob-conv__dot {
     fill: var(--bg);
@@ -84,8 +92,69 @@
   .ob-conv__dot.is-on {
     fill: var(--text);
     stroke: none;
-    animation: ob-pop 260ms var(--ease-out) both;
-    animation-delay: calc(var(--n, 0) * 60ms + 340ms);
+    animation: ob-pop 320ms var(--ease-pop) both;
+    animation-delay: calc(var(--n, 0) * 60ms + 340ms + var(--conv-at, 0ms));
+  }
+  /* Une feuille qui part d'un outil (le site) et rejoint le point de Leon ; à l'arrivée, un cercle s'en échappe. Rien
+     sans animation : la feuille reste invisible, la liste des pages dit la même chose. */
+  .ob-conv__page {
+    opacity: 0;
+    offset-rotate: 0deg;
+    animation: ob-send 1600ms cubic-bezier(0.45, 0, 0.25, 1) backwards;
+  }
+  .ob-conv__page > rect:first-child {
+    fill: var(--glass);
+    stroke: var(--text);
+    stroke-width: 1.5;
+  }
+  .ob-conv__bar {
+    fill: var(--flag, var(--f1));
+  }
+  .ob-conv__ring {
+    fill: none;
+    stroke: var(--text);
+    stroke-width: 2;
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: ob-ring 700ms var(--ease-out) backwards;
+  }
+  @keyframes ob-send {
+    0% {
+      offset-distance: 0%;
+      opacity: 0;
+      scale: 0.6;
+    }
+    8% {
+      opacity: 1;
+      scale: 1;
+    }
+    52% {
+      opacity: 1;
+      scale: 1;
+    }
+    60% {
+      offset-distance: 100%;
+      opacity: 0;
+      scale: 0.5;
+    }
+    100% {
+      offset-distance: 100%;
+      opacity: 0;
+    }
+  }
+  @keyframes ob-ring {
+    0% {
+      opacity: 0;
+      transform: scale(1);
+    }
+    1% {
+      opacity: 0.4;
+    }
+    100% {
+      opacity: 0;
+      transform: scale(2.2);
+    }
   }
   .ob-conv__chip {
     position: absolute;
@@ -97,7 +166,9 @@
     border-radius: 50%;
     background: #ffffff;
     translate: -50% -50%;
-    animation: ob-in var(--med) var(--ease-out) backwards;
+    /* Les pastilles se posent l'une après l'autre, avant que leurs traits n'arrivent. */
+    animation: ob-in 520ms var(--ease-pop) backwards;
+    animation-delay: calc(var(--i, 0) * 70ms + 120ms);
     transition:
       border-color var(--fast),
       box-shadow var(--med) var(--ease-out);
@@ -170,6 +241,66 @@
     bottom: 0;
     left: -20px;
     border-left: 1px solid var(--line-strong);
+  }
+  /* Une personne ajoutée : sa branche descend depuis celle qui invite, puis sa carte s'y pose. */
+  .ob-tree > li {
+    animation: ob-branch-card 520ms var(--ease-expo) 200ms backwards;
+  }
+  .ob-tree > li::before {
+    animation: ob-branch 360ms var(--ease-out) backwards;
+  }
+  @keyframes ob-branch {
+    from {
+      clip-path: inset(0 0 100% 0);
+    }
+  }
+  @keyframes ob-branch-card {
+    from {
+      opacity: 0;
+      transform: translateX(-10px);
+    }
+  }
+
+  /* Ce qui vient d'être fait se pose : une coche, un lien créé. */
+  .ob-done-pop {
+    animation: door-pop 360ms var(--ease-pop) backwards;
+  }
+
+  /* ---------- L'écran de fin : les pages du site, arrivées une à une au point de Leon ---------- */
+  .ob-pages {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ob-pages > li {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 3px 10px 3px 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: var(--bg);
+    font: 400 13px / 20px var(--font);
+    color: var(--text);
+    animation: door-pop 420ms var(--ease-pop) backwards;
+  }
+  .ob-pages > li::before {
+    content: "";
+    flex: none;
+    width: 9px;
+    height: 4px;
+    border-radius: 1px;
+    background: var(--flag, var(--f1));
+  }
+  .ob-pages > li > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   @keyframes ob-draw {

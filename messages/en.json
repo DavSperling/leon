@@ -12,7 +12,6 @@
     "password": "Password",
     "name": "Name",
     "confirmPassword": "Confirm password",
-    "companyName": "Company name",
     "passwordHint": "At least 8 characters.",
     "inviteEmailHint": "An address that doesn’t have a Leon account yet.",
     "showPassword": "Show password",
@@ -47,7 +46,6 @@
     "passwordRequired": "Enter your password.",
     "nameRequired": "Enter your name.",
     "passwordLength": "Your password must be 8 to 128 characters long.",
-    "companyInvalid": "Enter your company name (2 to 100 characters).",
     "emailTaken": "This email address is already in use.",
     "signUpFailed": "Couldn’t create your account. Try again.",
     "signedUpNotIn": "Your account was created, but signing in failed. Please sign in.",
@@ -2225,10 +2223,11 @@
     "memberTitle": "Welcome to {organization}",
     "language": "Language",
     "company": "Company name",
+    "website": "Company website",
+    "websiteHelp": "Optional. Leon reads a few of its pages so it can answer questions about your company.",
     "department": "Department",
     "job": "Position",
     "seniorityLabel": "Seniority",
-    "size": "Company size",
     "goalsLabel": "What should Leon help you with?",
     "goalsHint": "Pick all that apply",
     "choose": "Choose…",
@@ -2243,6 +2242,7 @@
       "admin": "Admin",
       "member": "Member",
       "connect": "Leon will suggest connecting",
+      "reads": "Leon will read {host}",
       "ask": "Things you can ask in Chat",
       "settingUp": "Setting up your workspace"
     },
@@ -2394,11 +2394,8 @@
       }
     },
     "errors": {
-      "department": "Choose your department.",
-      "job": "Choose your position.",
-      "seniority": "Choose your seniority.",
-      "size": "Choose your company size.",
       "company": "Enter a company name (2 to 100 characters).",
+      "website": "Enter a public website address, such as example.com.",
       "form": "Something went wrong. Try again."
     },
     "inviteErrors": {
@@ -2466,7 +2463,7 @@
     },
     "steps": {
       "label": "Onboarding progress",
-      "about": "About you",
+      "about": "Welcome",
       "tools": "Your tools",
       "teammates": "Teammates",
       "completed": "Completed"
@@ -2475,9 +2472,13 @@
       "title": "You’re in",
       "lead": "Leon is reading your first sources. Ask your first question in Chat.",
       "leadEmpty": "Nothing is connected yet. Connect a tool from Connections whenever you’re ready.",
+      "website": "Leon is reading {site}. Ask in Chat what your website says about your company.",
       "connect": "Connect a tool",
       "openChat": "Open Chat",
-      "sources": "The sources Leon is reading"
+      "sources": "The sources Leon is reading",
+      "pagesLabel": "The pages of {site} Leon has read",
+      "pagesRead": "{count, plural, one {# page read} other {# pages read}}",
+      "readingSite": "Leon is reading {site}…"
     },
     "pending": {
       "title": "We’ve got your request",

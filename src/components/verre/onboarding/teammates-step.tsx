@@ -88,7 +88,7 @@ export function TeammatesStep({ steps, organizationName, you }: TeammatesStepPro
       <OnboardingSteps steps={steps} current="teammates" back={{ tools: '/welcome/tools' }} />
       <div className="grid gap-x-20 gap-y-10 lg:grid-cols-[minmax(0,520px)_minmax(0,1fr)]">
         {/* gap-4 : à 1512 × 771, toute l'étape tient dans la fenêtre, « Entrer dans Leon » compris. */}
-        <div className="grid min-w-0 content-start gap-4">
+        <div className="door-stagger grid min-w-0 content-start gap-4">
           <div>
             <h1 className="text-h1 font-semibold tracking-[-0.02em] text-fg">{tm('title')}</h1>
             <p className="mt-2 text-ui text-pretty text-muted">{nb(tm('lead'))}</p>
@@ -96,9 +96,10 @@ export function TeammatesStep({ steps, organizationName, you }: TeammatesStepPro
 
           <ul className="grid gap-4">
             {teammates.map(({ id, created }) => (
-              <li key={id} className={SHEET}>
+              // Une carte ajoutée monte à sa place ; la première arrive avec la liste.
+              <li key={id} className={cn(SHEET, id > 0 && 'door-in [--base:0ms]')}>
                 {created ? (
-                  <div className="grid gap-4">
+                  <div className="door-in grid gap-4 [--base:0ms]">
                     <div className="min-w-0">
                       <p className="text-title font-semibold text-fg [overflow-wrap:anywhere]">
                         {created.name || <NoName />}
@@ -204,7 +205,10 @@ export function TeammatesStep({ steps, organizationName, you }: TeammatesStepPro
           </Dialog>
         </div>
 
-        <section aria-label={tm('previewLabel')} className="grid min-w-0 content-start gap-3">
+        <section
+          aria-label={tm('previewLabel')}
+          className="door-in grid min-w-0 content-start gap-3 [--base:140ms]"
+        >
           <h2 className="text-title font-semibold [overflow-wrap:anywhere] text-fg">
             {organizationName}
           </h2>

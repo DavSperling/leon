@@ -57,6 +57,11 @@ vi.mock('@/server/memory/dream-worker', () => ({
     mocks.order.push('reve');
   }),
 }));
+vi.mock('@/server/website/worker', () => ({
+  startWebsiteWorker: vi.fn(async () => {
+    mocks.order.push('site');
+  }),
+}));
 vi.mock('@/server/connectors/worker', () => ({
   startConnectorWorker: vi.fn(async () => {
     mocks.order.push('connecteurs');
@@ -98,7 +103,7 @@ afterEach(() => {
 });
 
 describe('démarrage des tâches de fond', () => {
-  it('lance l’indexation, le point du matin, la fiche, les brouillons, le résumé, le rangement des sessions, la liaison des sources et l’état des fils et le rêve, puis la relève des connecteurs, même sans clé Anthropic', async () => {
+  it('lance l’indexation, le point du matin, la fiche, les brouillons, le résumé, le rangement des sessions, la liaison des sources, l’état des fils, le rêve et la lecture des sites, puis la relève des connecteurs, même sans clé Anthropic', async () => {
     mocks.env.LEON_CONNECTORS_KEY = 'cle-de-test';
 
     await startNodeInstrumentation();
@@ -114,6 +119,7 @@ describe('démarrage des tâches de fond', () => {
       'liens',
       'etats',
       'reve',
+      'site',
       'connecteurs',
     ]);
   });
@@ -141,6 +147,7 @@ describe('démarrage des tâches de fond', () => {
       'liens',
       'etats',
       'reve',
+      'site',
       'connecteurs',
     ]);
   });
@@ -160,6 +167,7 @@ describe('démarrage des tâches de fond', () => {
       'liens',
       'etats',
       'reve',
+      'site',
     ]);
   });
 
@@ -190,6 +198,7 @@ describe('démarrage des tâches de fond', () => {
       'liens',
       'etats',
       'reve',
+      'site',
     ]);
   });
 

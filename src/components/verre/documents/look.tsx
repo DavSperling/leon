@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Dialog as RDialog } from 'radix-ui';
 import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
 import { TextEffect } from '@/components/verre/motion';
+import { EASE, rise, SPRING, Spinner } from '@/components/verre/recherche/look';
 import { Avatar } from '@/components/verre/ui/avatar';
 import { useReturnFocus } from '@/components/verre/ui/dialog';
 import { cn } from '@/lib/verre/cn';
@@ -15,30 +16,8 @@ import { cn } from '@/lib/verre/cn';
 // zone rouge. Reprises des lots Accueil et Agents (look.tsx, bits.tsx), avec les jetons de Leon (les deux thèmes) ; le
 // kit (ui/*) garde son propre dessin.
 
-export const EASE = [0.16, 1, 0.3, 1] as const;
-export const SPRING = { type: 'spring', stiffness: 420, damping: 34 } as const;
-
-/** L'entrée d'un bloc : il monte et se défloute, l'un après l'autre. */
-export const rise = (i: number) => ({
-  initial: { opacity: 0, y: 14, filter: 'blur(4px)' },
-  animate: { opacity: 1, y: 0, filter: 'blur(0px)' },
-  transition: { delay: 0.12 + i * 0.06, duration: 0.55, ease: EASE },
-});
-
-/** Une roue qui tourne : un travail en cours. Décorative, le mot est à côté. */
-export function Spinner({ className }: { className?: string }) {
-  return (
-    <motion.span
-      aria-hidden="true"
-      className={cn(
-        'inline-block size-4 shrink-0 rounded-full border-2 border-current border-t-transparent',
-        className,
-      )}
-      animate={{ rotate: 360 }}
-      transition={{ duration: 0.75, repeat: Number.POSITIVE_INFINITY, ease: 'linear' }}
-    />
-  );
-}
+// L'entrée, le ressort et la roue sont ceux de l'Accueil.
+export { EASE, rise, SPRING, Spinner };
 
 export function Check({ className }: { className?: string }) {
   return (

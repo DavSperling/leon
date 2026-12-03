@@ -233,7 +233,7 @@ describe('la page d’options, en français', () => {
     expect(document.byId('signed-in').hidden).toBe(true);
   });
 
-  it('jeton tiré refusé : « Se connecter » et « Se déconnecter » à l’écran, et le champ vide enregistré cite les deux', async () => {
+  it('jeton tiré refusé : « Se connecter » et « Se déconnecter » à l’écran, la phrase de #connection-refused, et le champ vide enregistré dit que rien n’a changé', async () => {
     const { document, store } = await openOptions({
       settings: WITH_DRAWN,
       status: { connection: 'unauthorized' },
@@ -403,6 +403,17 @@ describe('la page d’options, en français', () => {
     expect(document.byId('signed-in').hidden).toBe(true);
     expect(document.byId('connection-refused').hidden).toBe(true);
     expect(document.byId('no-account').hidden).toBe(false);
+  });
+
+  it('Leon refuse ensuite le jeton tiré : « Extension connectée. » ne reste pas sous la phrase du refus', async () => {
+    const { document, store, changed } = await openOptions();
+    await document.click('sign-in');
+    expect(document.byId('sign-in-message').textContent).toBe('Extension connectée.');
+    // « Déconnecter » dans les Réglages du site : le jeton ne change pas, seul l'état passe à « unauthorized ».
+    await saveStatus(store, { connection: 'unauthorized' });
+    await changed(STATUS_KEY);
+    expect(document.byId('connection-refused').hidden).toBe(false);
+    expect(document.byId('sign-in-message').textContent).toBe('');
   });
 
   // Le document simulé ne traduit pas : le texte exact se lit dans le HTML, français et anglais.

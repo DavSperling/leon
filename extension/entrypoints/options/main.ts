@@ -190,7 +190,10 @@ async function render(): Promise<void> {
   byId('account').hidden = account === null;
   byId('account').textContent = account ? accountText(account) : '';
   // Un jeton tiré que Leon refuse (« Déconnecter » dans les Réglages du site) : on dit pourquoi les deux boutons sont là.
-  byId('connection-refused').hidden = !(settings.signedIn && status.connection === 'unauthorized');
+  const refused = settings.signedIn && status.connection === 'unauthorized';
+  // « Extension connectée. » parlait d'une connexion que Leon vient de refuser : le paragraphe passe de caché à montré.
+  if (refused && byId('connection-refused').hidden) signInMessage.textContent = '';
+  byId('connection-refused').hidden = !refused;
   // « Se déconnecter » ne vaut que pour un jeton tiré, gardé même refusé, à côté de « Se connecter » revenu. Un jeton
   // collé se retire par son champ : « Se connecter » reste, pour passer à la connexion par le bouton.
   byId('signed-in').hidden = !settings.signedIn;

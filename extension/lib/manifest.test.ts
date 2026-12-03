@@ -13,10 +13,10 @@ const messageKeys = (manifest: object): string[] =>
   [...JSON.stringify(manifest).matchAll(/__MSG_(\w+)__/g)].map((match) => match[1] as string);
 
 describe('manifestFor', () => {
-  it('Chrome : version 1.0.0, nom et description traduits, les deux sites et le serveur, aucune clé', () => {
+  it('Chrome : version 1.0.1, nom et description traduits, les deux sites et le serveur, aucune clé', () => {
     const manifest = manifestFor({ serverUrl: SERVER_URL, browser: 'chrome' });
     expect(manifest).toMatchObject({
-      version: '1.0.0',
+      version: '1.0.1',
       name: '__MSG_extName__',
       description: '__MSG_extDescription__',
       default_locale: 'en',
@@ -45,7 +45,7 @@ describe('manifestFor', () => {
       },
     });
     expect(manifest).toMatchObject({
-      version: '1.0.0',
+      version: '1.0.1',
       name: '__MSG_extName__',
       description: '__MSG_extDescription__',
       default_locale: 'en',

@@ -25,7 +25,10 @@ describe("écran de consentement de l'extension", () => {
     expect(text).not.toMatch(/votre serveur|your (leon )?server/i);
     expect(text).toContain("Ce qui ne l'est jamais");
     expect(text).toContain(
-      'peut être lue par vous et, sur le site de Leon, par vos managers en remontant',
+      'peut être lue par vous, par ceux à qui vous ouvrez vos conversations et, sur le site de Leon, par vos managers en remontant',
+    );
+    expect(text).toContain(
+      'can be read by you, by the people you open your conversations to and, on the Leon website, by the managers above you',
     );
     expect(text).not.toContain('vous seul');
     expect(text).not.toContain('Only you can see');

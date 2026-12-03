@@ -98,7 +98,7 @@ export function Segmented<T extends string>({
           disabled={disabled}
           onClick={() => value !== o.v && onChange(o.v)}
           className={cn(
-            'relative h-9 min-w-0 flex-1 rounded-lg px-0.5 text-[13px] font-medium transition-colors disabled:cursor-not-allowed',
+            'relative min-h-9 min-w-0 flex-1 rounded-lg px-1 py-1 text-[13px] leading-tight font-medium transition-colors disabled:cursor-not-allowed',
             value === o.v ? 'text-fg' : 'text-muted enabled:hover:text-fg',
           )}
         >
@@ -109,7 +109,10 @@ export function Segmented<T extends string>({
               transition={SPRING}
             />
           )}
-          <span className="relative block truncate tracking-[-0.01em]">{o.label}</span>
+          {/* « Vous, vos managers et ceux à qui vous l'ouvrez » : le segment passe à la ligne plutôt que de couper qui lit */}
+          <span className="relative block tracking-[-0.01em] text-balance break-words">
+            {o.label}
+          </span>
         </button>
       ))}
     </div>

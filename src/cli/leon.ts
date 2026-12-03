@@ -153,7 +153,7 @@ Commands:
                        Leon's start hook: at the start of a Claude Code or Codex session, or at the first message of a
                        Cursor or Antigravity conversation
   threads              Print the threads of this repository (the work of your sessions, grouped by branch), the
-                       current branch first
+                       current branch first, then those a teammate opened to you, with their author
   thread [id]          Print a thread: its state, its sessions, PRs and linked sources (no id: the thread of the
                        current branch)
   search <query>       Search Leon, within this repository only. The tool calls of your sessions come only when the
@@ -168,9 +168,10 @@ Commands:
   note <text>          Save a note of the agent to Leon, or the next version of one. Only with the \`noter\`
                        consent of that tool in ~/.leon/accord.json: then the text, with secrets masked (4,000
                        characters at most), the project, the tool, the session and the consents of that tool go to
-                       your Leon server. The note can be read like your sessions (by you and, on the Leon website,
-                       by the managers above you); Leon's search finds it, and it is never put as is in the context of a
-                       session. Prints the id and the version number, writes nothing on disk.
+                       your Leon server. The note can be read like your sessions (by you, by the people you open
+                       them to and, on the Leon website, by the managers above you); Leon's search finds it, and it
+                       is never put as is in the context of a session. Prints the id and the version number, writes
+                       nothing on disk.
                        The start block of a session gives this command with --tool and --session filled in, and
                        -- before the text, so that a text starting with a dash is not read as an option
       --tool <tool>        the code tool that writes it: claude_code, codex, cursor or antigravity (required)

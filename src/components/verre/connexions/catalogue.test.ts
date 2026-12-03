@@ -103,7 +103,7 @@ describe('Connexions : le bureau', () => {
   });
 
   it('la légende dit qui voit, ou ce qui ne va pas ; jamais un compte, une date ni la raison', () => {
-    expect(cards[3]).toContain('You and your managers');
+    expect(cards[3]).toContain('You, your managers and the people you open it to');
     expect(cards[0]).toContain('Stopped');
     expect(cards[0]).toContain('border-destructive-line');
     const words = cards.join('').replace(/<[^>]*>/g, ' ');
@@ -172,6 +172,6 @@ describe('Connexions : le bureau', () => {
     expect(at(1)).toContain('--border-beam-width');
     expect(at(1)).toContain('Brand new');
     expect(at(30)).not.toContain('Reading…');
-    expect(at(30)).toContain('You and your managers');
+    expect(at(30)).toContain('You, your managers and the people you open it to');
   });
 });

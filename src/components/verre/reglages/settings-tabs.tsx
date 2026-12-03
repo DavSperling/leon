@@ -5,10 +5,18 @@ import { useTranslations } from 'next-intl';
 import { type ReactNode, useEffect, useState } from 'react';
 import { EASE, PageTitle, Segmented } from './bits';
 
-// Les six groupes : Profil, Sécurité, Assistants (l'ancien onglet « Intégrations », même id), Espace de travail
-// (l'ancien onglet « Équipe », même id : Connexions mène à /settings#equipe pour les dépôts d'équipe), Mémoire et
-// Ma fiche.
-const TABS = ['profil', 'securite', 'integrations', 'equipe', 'memoire', 'fiche'] as const;
+// Les sept groupes : Profil, Sécurité, Assistants (l'ancien onglet « Intégrations », même id), Espace de travail
+// (l'ancien onglet « Équipe », même id : Connexions mène à /settings#equipe pour les dépôts d'équipe), Mémoire,
+// Partage et Ma fiche.
+const TABS = [
+  'profil',
+  'securite',
+  'integrations',
+  'equipe',
+  'memoire',
+  'partage',
+  'fiche',
+] as const;
 type Tab = (typeof TABS)[number];
 const LABELS = {
   profil: 'tabProfile',
@@ -16,6 +24,7 @@ const LABELS = {
   integrations: 'tabAssistants',
   equipe: 'tabWorkspace',
   memoire: 'tabMemory',
+  partage: 'tabSharing',
   fiche: 'tabFiche',
 } as const;
 
@@ -42,8 +51,30 @@ export const tabOf = (hash: string): Tab | undefined => {
 // Les membres, l'organigramme et les groupes vivent dans l'écran Équipe : leurs anciennes ancres y mènent.
 const TEAM_ANCHORS = new Set(['#membres', '#organigramme', '#groupes']);
 
+type Anchored = {
+  location: Pick<Location, 'hash' | 'href' | 'replace'>;
+  history: Pick<History, 'replaceState'>;
+};
+
+/** L'ancre de l'URL ouvre son groupe ; une ancienne ancre d'équipe mène à l'écran Équipe. */
+export function followAnchor(win: Anchored, open: (tab: Tab) => void) {
+  if (TEAM_ANCHORS.has(win.location.hash)) return win.location.replace('/team');
+  const tab = tabOf(win.location.hash);
+  if (tab) open(tab);
+}
+
 /**
- * Le titre, les six segments et le groupe choisi, comme la maquette du 02/12 : le groupe arrive en glissant, ses cartes
+ * Un changement d'ancre (hashchange). Next.js ne le voit pas : après une action serveur (le choix de la langue, un
+ * enregistrement) il remettait l'URL qu'il connaissait, et l'ancre contredisait le groupe affiché. Le replaceState
+ * (sans état à nous : null) la lui apprend.
+ */
+export function onAnchorChange(win: Anchored, open: (tab: Tab) => void) {
+  win.history.replaceState(null, '', win.location.href);
+  followAnchor(win, open);
+}
+
+/**
+ * Le titre, les sept segments et le groupe choisi, comme la maquette du 02/12 : le groupe arrive en glissant, ses cartes
  * montent l'une après l'autre. Le groupe suit l'ancre de l'URL (/settings#securite) : un lien ou un rechargement ouvre
  * le bon.
  */
@@ -52,14 +83,10 @@ export function SettingsTabs({ title, panels }: { title: string; panels: Record<
   const [active, setActive] = useState<Tab>('profil');
 
   useEffect(() => {
-    const follow = () => {
-      if (TEAM_ANCHORS.has(window.location.hash)) return window.location.replace('/team');
-      const tab = tabOf(window.location.hash);
-      if (tab) setActive(tab);
-    };
-    follow();
-    window.addEventListener('hashchange', follow);
-    return () => window.removeEventListener('hashchange', follow);
+    const changed = () => onAnchorChange(window, setActive);
+    followAnchor(window, setActive);
+    window.addEventListener('hashchange', changed);
+    return () => window.removeEventListener('hashchange', changed);
   }, []);
 
   const choose = (tab: Tab) => {
@@ -70,7 +97,8 @@ export function SettingsTabs({ title, panels }: { title: string; panels: Record<
   return (
     <>
       <PageTitle title={title}>
-        <div className="w-[720px] max-w-full">
+        {/* sept segments, chacun aussi large qu’à six dans 720 px : « Espace de travail » reste entier */}
+        <div className="w-[840px] max-w-full">
           <Segmented
             id="reglages-tab"
             label={t('tabsLabel')}

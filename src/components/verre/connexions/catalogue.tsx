@@ -25,7 +25,7 @@ import { cardOf, connectedTools, matchTool, recommendedToConnect, scopeOf } from
 // Une connexion toute neuve qui n'a pas encore été relevée : « Lecture… ». Au-delà, la relève est en retard, pas en cours.
 const FIRST_READ_MS = 10 * 60_000;
 const CARD =
-  'group relative flex h-[118px] flex-col rounded-2xl border bg-sheet p-4 text-left transition-[box-shadow,border-color] hover:shadow-[0_14px_30px_-20px_rgba(15,15,13,0.35)]';
+  'group relative flex min-h-[118px] flex-col rounded-2xl border bg-sheet p-4 text-left transition-[box-shadow,border-color] hover:shadow-[0_14px_30px_-20px_rgba(15,15,13,0.35)]';
 const TILE =
   'relative flex h-[96px] flex-col items-center justify-center gap-2.5 rounded-2xl border border-line bg-sheet text-[13px] font-medium';
 const BADGE = 'absolute top-2 left-2 rounded-full px-2 py-0.5 text-[10px] font-semibold';
@@ -174,9 +174,11 @@ export function Catalogue({
         </span>
         <span className="mt-auto block min-w-0">
           <span className="block truncate text-[15px] font-semibold">{p.label}</span>
+          {/* une légende longue (« Vous, vos managers et ceux à qui vous l'ouvrez ») : deux lignes au plus, entière au survol */}
           <span
+            title={caption}
             className={cn(
-              'block truncate text-[12px]',
+              'line-clamp-2 text-[12px]',
               error ? 'font-medium text-destructive' : 'text-muted',
             )}
           >

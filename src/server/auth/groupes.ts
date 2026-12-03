@@ -1,5 +1,6 @@
 import { and, eq, notInArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { pgCode } from '@/server/db/retry';
 import { groupes, membresGroupe } from '@/server/db/schema/groupes';
 import { withTenant } from '@/server/db/with-tenant';
 import type { TenantContext } from './tenant-context';
@@ -35,12 +36,6 @@ export async function listGroups(ctx: TenantContext): Promise<Groupe[]> {
   return rows;
 }
 
-// Le code Postgres d'une erreur ; drizzle l'emballe (« Failed query… ») et le range dans `cause`.
-const pgCode = (error: unknown): unknown => {
-  if (typeof error !== 'object' || error === null) return null;
-  if ('code' in error) return error.code;
-  return 'cause' in error ? pgCode(error.cause) : null;
-};
 // « new row violates row-level security policy » : la base a refusé l'écriture.
 const isRlsRefusal = (error: unknown) => pgCode(error) === '42501';
 

@@ -110,7 +110,7 @@ export function WeekCalendar({
                 const hour = hourOf(r.debut);
                 const body = (
                   <>
-                    <span className="w-14 shrink-0 pt-0.5 text-label font-medium text-muted tabular-nums">
+                    <span className="w-14 shrink-0 pt-0.5 text-label font-medium text-muted">
                       {hour ? showHour(hour, locale) : t('allDay')}
                     </span>
                     <span className="min-w-0">

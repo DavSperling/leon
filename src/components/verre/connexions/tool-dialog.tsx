@@ -694,7 +694,7 @@ function ShareField({
           onValueChange={change}
           disabled={pending}
           options={options}
-          className="h-9"
+          className="h-auto min-h-9 py-1.5 max-shell:h-auto max-shell:min-h-11"
         />
       )}
       <span aria-live="polite" className="text-label">
@@ -963,7 +963,9 @@ function ConnectionBlock({
         {rows.map(([k, v]) => (
           <div key={k} className="flex items-center justify-between gap-4 px-4 py-3 text-[14px]">
             <dt className="shrink-0 text-muted">{k}</dt>
-            <dd className="min-w-0 truncate text-right font-medium tabular-nums">{v}</dd>
+            {/* la valeur passe à la ligne plutôt que d'être coupée (qui lit, une date) ; sans tabular-nums, qui écarte
+                les dates écrites */}
+            <dd className="min-w-0 text-right font-medium break-words">{v}</dd>
           </div>
         ))}
       </dl>

@@ -293,6 +293,7 @@ type SearchRow = {
   author_name: string | null;
   role: TurnRole | null;
   snippet: string | null;
+  ouvert_par: string | null;
 };
 
 // Les sources de la page, avec leurs passages, et le nombre de sources qui répondent.
@@ -466,7 +467,11 @@ async function rankedSources(
     select tt.total, pg.source_id, pg.kind, pg.title, pg.metadata,
            extract(epoch from pg.last_ts) as last_epoch, pg.score,
            pp.passage_id, pp.turn_id, extract(epoch from pp.ts) as epoch, pp.author_name, pp.snippet,
-           (select pt.role from turns pt where pt.tenant_id = ${tenant} and pt.id = pp.turn_id) as role
+           (select pt.role from turns pt where pt.tenant_id = ${tenant} and pt.id = pp.turn_id) as role,
+           -- Le nom de l'auteur d'une ligne qu'on a ouverte au lecteur (0109) : il ne la prend pas pour la sienne.
+           (select case when lu_par_partage(x.acl, x.cle_partage) then u.name end
+              from sources x left join "user" u on u.id = x.owner_user_id
+             where x.tenant_id = ${tenant} and x.id = pg.source_id) as ouvert_par
     from (select count(*)::int as total from ranked) tt
     left join lateral (
       select * from ranked order by wide, covered desc, score desc, last_ts desc, source_id
@@ -505,6 +510,7 @@ async function rankedSources(
           title: row.title,
           metadata: row.metadata,
           lastTs: epochToDate(row.last_epoch),
+          ouvertPar: row.ouvert_par,
         }),
         passages: [],
         score: Number(row.score),

@@ -4,17 +4,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { FicheSection } from '@/components/verre/reglages/fiche';
 import { IntegrationsSettings } from '@/components/verre/reglages/integrations';
 import { MemorySection } from '@/components/verre/reglages/memoire';
+import { SharingSection } from '@/components/verre/reglages/partage';
 import { SettingsTabs } from '@/components/verre/reglages/settings-tabs';
 import { type ApiTokenRow, listApiTokens } from '@/server/auth/api-tokens';
-import { dreamOffAt, notesRefusedAt } from '@/server/auth/members';
+import { listGroups } from '@/server/auth/groupes';
+import { dreamOffAt, listMembers, notesRefusedAt } from '@/server/auth/members';
 import { signedInRecently } from '@/server/auth/session';
 import { claudeCodeInstructions, installCommand } from '@/server/cli/install-command';
+import { logError } from '@/server/log';
 import {
   listMemoryLessons,
   listMemoryNotes,
   listMemoryRepos,
   listMemoryThreads,
 } from '@/server/memory/memory-section';
+import { readSharing } from '@/server/memory/partages';
 import { listProposals } from '@/server/memory/proposals';
 import { RESOURCE } from '@/server/oauth/metadata';
 import { readFicheScreen } from '@/server/portrait/screen';
@@ -45,6 +49,10 @@ vi.mock('@/server/memory/memory-section', () => ({
   listMemoryRepos: vi.fn(async () => []),
 }));
 vi.mock('@/server/memory/proposals', () => ({ listProposals: vi.fn(async () => []) }));
+vi.mock('@/server/memory/partages', () => ({
+  readSharing: vi.fn(async () => ({ partages: [], lectures: {}, repos: [] })),
+}));
+vi.mock('@/server/auth/groupes', () => ({ listGroups: vi.fn(async () => []) }));
 vi.mock('@/server/portrait/screen', () => ({
   readFicheScreen: vi.fn(async () => ({
     etat: 'sans-boite',
@@ -360,5 +368,42 @@ describe('page de Réglages : l’onglet « Ma fiche »', () => {
     vi.mocked(readFicheScreen).mockRejectedValueOnce(new Error('base absente'));
 
     expect((await fiche())?.data).toBeNull();
+  });
+});
+
+// L'onglet Partage (0109) : ce qui est ouvert et ce que chacun a lu, lus avec les membres et les groupes de la page.
+describe('page de Réglages : l’onglet Partage', () => {
+  const partage = async () => {
+    const page = (await SettingsPage(PROPS)) as ReactElement;
+    const [tabs] = findAll(page, SettingsTabs);
+    const panels = tabs?.props.panels as Record<string, ReactNode>;
+    return findAll(panels.partage, SharingSection)[0]?.props;
+  };
+
+  it('donne à l’onglet le partage, les membres et les groupes que la page lit une fois', async () => {
+    const members = [
+      { id: 'm1', userId: 'u1', role: 'member', former: false, self: true },
+    ] as never;
+    const groups = [{ id: 'g1', service: null, nom: 'Produit', membres: ['m1'] }];
+    const data = { partages: [], lectures: {}, repos: ['github.com/acme/app'] };
+    vi.mocked(listMembers).mockClear();
+    vi.mocked(listMembers).mockResolvedValueOnce(members);
+    vi.mocked(listGroups).mockResolvedValueOnce(groups);
+    vi.mocked(readSharing).mockResolvedValueOnce(data);
+
+    expect(await partage()).toEqual({ data, members, groups });
+    expect(readSharing).toHaveBeenLastCalledWith(
+      expect.objectContaining({ userId: 'u1', tenantId: 't1' }),
+      members,
+      groups,
+    );
+    expect(listMembers).toHaveBeenCalledTimes(1);
+  });
+
+  it('une lecture qui échoue donne data null et le journal, pas une page cassée', async () => {
+    vi.mocked(readSharing).mockRejectedValueOnce(new Error('base absente'));
+
+    expect((await partage())?.data).toBeNull();
+    expect(logError).toHaveBeenCalledWith('settings.sharing', expect.any(Error));
   });
 });

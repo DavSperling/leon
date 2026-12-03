@@ -10,7 +10,8 @@ import { Segmented } from './look';
 // Un groupe tel que la page des documents le reçoit (listGroups) : un service, ou un groupe libre et son nom.
 export type GroupOption = { id: string; service: string | null; nom: string | null };
 
-// « Toute l'équipe », « Moi et mes managers », puis chaque groupe : les valeurs de PartageSchema (documents.ts).
+// « Toute l'équipe », « Moi, mes managers et ceux à qui je l’ouvre », puis chaque groupe : les valeurs de PartageSchema
+// (documents.ts).
 export function usePartageOptions(groups: GroupOption[]): SelectOption[] {
   const t = useTranslations('documents');
   const o = useTranslations('onboarding');

@@ -187,7 +187,7 @@ export type SourceChipProps = {
 function ChipDate({ date, time }: { date: Date; time?: boolean }) {
   const locale = useLocale();
   return (
-    <time dateTime={date.toISOString()} className="tabular-nums">
+    <time dateTime={date.toISOString()}>
       {time ? formatDateTime(date, locale) : formatDate(date, locale)}
     </time>
   );

@@ -86,10 +86,12 @@ function ChoiceTile({
         end={!broken && tick}
       />
     );
+  const legend = item.memberAccess ? tt('members') : item.privateRaw ? tt('private') : tt('shared');
   return (
     <label
       className={cn(
-        'tl tile cursor-pointer has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-fg',
+        // la légende « Vous, vos managers et ceux à qui vous l'ouvrez » prend deux lignes : la tuile grandit d'autant
+        'tl tile h-auto min-h-[52px] cursor-pointer py-[7px] has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-fg',
         on && 'border-fg hover:border-fg',
       )}
     >
@@ -104,8 +106,8 @@ function ChoiceTile({
       <span className="tl__pic">{picture}</span>
       <span className="tl__id">
         <span className="tl__name">{item.label}</span>
-        <span className="tl__sub">
-          {item.memberAccess ? tt('members') : item.privateRaw ? tt('private') : tt('shared')}
+        <span className="tl__sub line-clamp-2 whitespace-normal" title={legend}>
+          {legend}
         </span>
       </span>
       <span

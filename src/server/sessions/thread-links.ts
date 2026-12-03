@@ -1,8 +1,16 @@
 import { and, asc, eq, sql } from 'drizzle-orm';
-import { CAPTURE_KINDS, CODE_SESSION_KINDS, PROVIDER_IDS, repoOf } from '@/capture/turn';
+import {
+  CAPTURE_KINDS,
+  CODE_SESSION_KINDS,
+  PROVIDER_IDS,
+  repoOf,
+  type SourceKind,
+} from '@/capture/turn';
+import { familleDe } from '@/lib/partage';
 import { resolveTenantContext, type TenantContext } from '@/server/auth/tenant-context';
 import { projectOfSource } from '@/server/briefing/queue';
 import { db } from '@/server/db/client';
+import { enReprise } from '@/server/db/retry';
 import { members } from '@/server/db/schema/auth';
 import { sources, turns } from '@/server/db/schema/memory';
 import { type Tx, withTenant } from '@/server/db/with-tenant';
@@ -49,11 +57,12 @@ import {
 // Un fil qui change (le rangement, T40), ou dont une session a les vecteurs de son résumé, est relié de l'autre côté
 // (linkFil) : une source relevée avant que le fil ait la clé ou le résumé qui la relie le rejoint alors.
 // `liees` ne garde que l'id et ce qui relie (`cle`), `mots_cles` les mots du titre d'une source liée (D21), sauf d'une
-// note, dont le titre est le début du texte : jamais le texte d'un tour. Une source devenue invisible reste dans
-// `liees`, les lectures font la jointure sous RLS (D35) ; une source retirée de son outil ou un document supprimé en
-// sort (unlinkSources). Un fil qui change est mis en file `fil-maj` (T43) : la liaison n'écrit jamais l'état. Les
-// verrous : l'auteur (lockAuthor), puis chaque fil par lockTarget, pas dans l'ordre des ids ; c'est le verrou de
-// l'auteur, pris d'abord, qui les ordonne (threads.ts). Les journaux ne citent que des uuid.
+// note, dont le titre est le début du texte, et d'une source ni d'équipe ni de la famille code (motsOuvrables) : un fil
+// ouvert à un coéquipier ne recopie pas le titre d'un mail. Jamais le texte d'un tour. Une source devenue invisible
+// reste dans `liees`, les lectures font la jointure sous RLS (D35) ; une source retirée de son outil ou un document
+// supprimé en sort (unlinkSources). Un fil qui change est mis en file `fil-maj` (T43) : la liaison n'écrit jamais
+// l'état. Les verrous : l'auteur (lockAuthor), puis chaque fil par lockTarget, pas dans l'ordre des ids ; c'est le
+// verrou de l'auteur, pris d'abord, qui les ordonne (threads.ts). Les journaux ne citent que des uuid.
 
 const LIAISON_CONCURRENCY = 2;
 const TOOLS: ReadonlySet<string> = new Set(PROVIDER_IDS);
@@ -73,9 +82,10 @@ type Cle = 'pr' | 'branche' | 'ticket' | 'lien' | 'proximite';
 type Pr = { repo: string; numero: number };
 type Source = {
   id: string;
-  kind: string;
+  kind: SourceKind;
   externalId: string;
   title: string | null;
+  acl: string[];
   metadata: Record<string, unknown>;
   // Les tours `document` (le corps d'une PR), puis tous les tours, d'un outil seulement.
   documents: string[];
@@ -185,6 +195,7 @@ async function readSource(tx: Tx, ctx: TenantContext, sourceId: string): Promise
       kind: sources.kind,
       externalId: sources.externalId,
       title: sources.title,
+      acl: sources.acl,
       metadata: sources.metadata,
       ownerUserId: sources.ownerUserId,
     })
@@ -253,6 +264,11 @@ async function keySources(
   return rows.map((row) => row.id);
 }
 
+// Les mots d'une source entrent dans `mots_cles` si l'équipe la lit ou si elle est de la famille code. Même règle que
+// mots_cles_ouvrables (0109), qui a nettoyé les fils existants : thread-links.db.test.ts compare les deux.
+export const motsOuvrables = (source: Pick<Source, 'kind' | 'acl'>, tenantId: string): boolean =>
+  source.acl.includes(tenantId) || familleDe(source.kind) === 'code';
+
 // Relie la source à ce fil, sous son verrou : relu, rien de ce que le rangement y a écrit n'est perdu. Rend les tickets
 // ajoutés au fil, ou null si rien n'a changé.
 async function attach(
@@ -268,8 +284,12 @@ async function attach(
   if (!fil || fil.metadata.absorbe_par !== undefined) return null;
   const known = listOf(fil, 'tickets');
   const added = tickets.filter((ticket) => !known.includes(ticket));
-  // Le titre d'une note est le début de son texte (remember-tool.ts) : il ne donne pas de mots.
-  const mots = source.kind === 'mcp_remember' ? '' : motsOf(source.title);
+  // Le titre d'une note est le début de son texte (remember-tool.ts) : il ne donne pas de mots. Ceux d'une source ni
+  // d'équipe ni de la famille code n'y entrent pas non plus : le fil ouvert à un coéquipier ne les recopie pas.
+  const mots =
+    source.kind === 'mcp_remember' || !motsOuvrables(source, ctx.tenantId)
+      ? ''
+      : motsOf(source.title);
   const changed = await writeLists(tx, filId, {
     liees: union(listOf(fil, 'liees'), [{ id: source.id, cle }]),
     mots_cles: boundMots(
@@ -389,17 +409,22 @@ export async function linkSource(
   for (const userId of isFil || isSession ? [job.ownerUserId] : await memberIds(job.tenantId)) {
     const ctx = await resolveTenantContext(userId, job.tenantId);
     if (!ctx) continue;
-    const fils = await withTenant(ctx, async (tx) => {
-      const set = new Set<string>();
-      if (!(await lockAuthor(tx, ctx))) return set;
-      if (isFil) await linkFil(tx, ctx, job.sourceId, model, set);
-      else if (isSession) {
-        for (const fil of await findFils(tx, ctx, null, [has('sessions', { id: job.sourceId })])) {
-          await linkFil(tx, ctx, fil.id, model, set);
-        }
-      } else await linkOne(tx, ctx, job.sourceId, model, 1, set);
-      return set;
-    });
+    // Un interblocage (une version qui tient son fil, un tamponnage, 0109) refait la transaction de ce membre.
+    const fils = await enReprise('thread_links.liaison', ['40P01'], () =>
+      withTenant(ctx, async (tx) => {
+        const set = new Set<string>();
+        if (!(await lockAuthor(tx, ctx))) return set;
+        if (isFil) await linkFil(tx, ctx, job.sourceId, model, set);
+        else if (isSession) {
+          for (const fil of await findFils(tx, ctx, null, [
+            has('sessions', { id: job.sourceId }),
+          ])) {
+            await linkFil(tx, ctx, fil.id, model, set);
+          }
+        } else await linkOne(tx, ctx, job.sourceId, model, 1, set);
+        return set;
+      }),
+    );
     for (const fil of fils) {
       await queueFilMaj(ctx, fil);
       changed.push(fil);

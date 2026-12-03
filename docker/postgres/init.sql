@@ -11,6 +11,8 @@ create extension if not exists vector;
 
 create role leon_owner login password 'leon_owner';
 create role leon_app login password 'leon_app' nobypassrls;
+-- Les tests d'interblocage (src/test/interblocage.ts) retardent la recherche du client pour choisir la victime.
+grant set on parameter deadlock_timeout to leon_owner;
 create database leon owner leon_owner;
 create database leon_test owner leon_owner;
 revoke all on database leon from public;

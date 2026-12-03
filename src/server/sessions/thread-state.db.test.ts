@@ -10,9 +10,11 @@ import { withTenant } from '@/server/db/with-tenant';
 import { withdrawUsages } from '@/server/ingest/record-facts';
 import { createFakeLlm } from '@/server/llm/fake-llm';
 import { type Llm, LlmError } from '@/server/llm/llm';
+import { recordReads } from '@/server/memory/read-log';
 import { readLatest } from '@/server/memory/versions';
 import { adminDb } from '@/test/db';
-import { seedThread } from '@/test/fixtures';
+import { ouvrir, seedThread } from '@/test/fixtures';
+import { interbloquer, ligne } from '@/test/interblocage';
 import { dropTeams, newTeam } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
 import { FIL_MAJ_QUEUE, type ThreadJob } from './threads-queue';
@@ -31,6 +33,7 @@ vi.mock('./threads-queue', async (importOriginal) => ({
 }));
 
 const { ENTREES_MAX, startFilStateWorker, updateFilState } = await import('./thread-state-worker');
+const { readThread } = await import('./thread-read');
 
 const PROJECT = 'github.com/acme/leon';
 const tenantIds: string[] = [];
@@ -538,6 +541,49 @@ describe('updateFilState', () => {
     expect(rows[1]?.texte).toContain(`- session [[${two.id}]]`);
   });
 
+  // poser_cle_version (0109) verrouille les entrées après le fil : un tamponnage qui tient une entrée et attend le fil
+  // s'interbloque avec l'écriture. Seule la transaction d'écriture reprend, jamais l'appel au modèle.
+  const interbloquerEtat = (paul: TenantContext, entree: string, filId: string, llm: Llm | null) =>
+    interbloquer(ligne('sources', entree, 'for no key update'), ligne('sources', filId), () =>
+      updateFilState(job(paul, filId), { llm }),
+    );
+
+  it('un interblocage pendant l’écriture de l’état du modèle : elle reprend, une version, un seul appel au modèle', async () => {
+    const { paul } = await team();
+    const one = await codeSession(paul);
+    const filId = await fil(paul, [one.id]);
+    const llm = answer(etat(one.id));
+    const info = vi.spyOn(console, 'info');
+
+    expect(await interbloquerEtat(paul, one.id, filId, llm)).toBe('modele');
+
+    expect((await versions(filId)).map((row) => [row.n, row.ecritPar])).toEqual([[1, 'modele']]);
+    expect(llm.calls).toHaveLength(1);
+    expect(info).toHaveBeenCalledWith('[leon]', 'reprise', {
+      label: 'fil_etat.modele',
+      code: '40P01',
+      essai: 1,
+    });
+    info.mockRestore();
+  });
+
+  it('un interblocage pendant l’écriture de l’état du serveur : elle reprend, une seule version', async () => {
+    const { paul } = await team();
+    const one = await codeSession(paul);
+    const filId = await fil(paul, [one.id]);
+    const info = vi.spyOn(console, 'info');
+
+    expect(await interbloquerEtat(paul, one.id, filId, null)).toBe('serveur');
+
+    expect((await versions(filId)).map((row) => [row.n, row.ecritPar])).toEqual([[1, 'serveur']]);
+    expect(info).toHaveBeenCalledWith('[leon]', 'reprise', {
+      label: 'fil_etat.serveur',
+      code: '40P01',
+      essai: 1,
+    });
+    info.mockRestore();
+  });
+
   it('dix sources liées de plus après un état du modèle : zéro appel, l’état du modèle gardé', async () => {
     const { paul } = await team();
     const one = await codeSession(paul);
@@ -940,6 +986,39 @@ describe('updateFilState : les sources lues pendant les sessions', () => {
 
     expect(promptOf(llm)).toContain(`<tour id="${typed}" de="utilisateur" preuve="oui"`);
     expect(promptOf(llm)).toContain(`<tour id="${agent}" de="agent"`);
+  });
+
+  // Le partage (0109) : Paul ouvre le code du dépôt à Marie, qui lit son fil pendant une session. Ce fil n'entre pas aux
+  // entrées de l'état de Marie, qui reste lisible d'elle ; et son worker, sans le drapeau, ne voit jamais le fil de Paul.
+  it('une lecture par partage n’entre pas dans les entrées de l’état du lecteur, et son état reste lisible', async () => {
+    const { paul, marie } = await team();
+    const one = await codeSession(paul);
+    const filDePaul = await fil(paul, [one.id]);
+    await ouvrir(paul, 'code', PROJECT, marie.userId);
+    const s = await codeSession(marie);
+    // Les tours de sa session, maintenant : les lectures qui suivent tombent dans sa fenêtre.
+    await adminDb.update(turns).set({ ts: new Date() }).where(eq(turns.sourceId, s.id));
+    const f = await fil(marie, [s.id]);
+    const e = await linked(paul);
+
+    const lu = await readThread(
+      { ...marie, partages: true },
+      { projet: PROJECT, id: filDePaul },
+      { tool: 'thread', client: 'cli' },
+    );
+    expect(lu?.auteur).toBe('Paul');
+    await recordReads(marie, { tool: 'search', client: 'cli', reads: [{ sourceId: e }] });
+
+    const { rows } = await withTenant(marie, (tx) =>
+      tx.execute<{ id: string }>(sql`select sources_lues_pendant(array[${s.id}]::uuid[]) as id`),
+    );
+    expect(rows.map((row) => row.id)).toEqual([e]);
+    expect(await updateFilState(job(marie, f), { llm: answer(etat(s.id)) })).toBe('modele');
+    expect((await readLatest(marie, f)).version?.entrees.sort()).toEqual([s.id, e].sort());
+    expect(await updateFilState(job(marie, filDePaul), { llm: answer(etat(one.id)) })).toBe(
+      'sans-objet',
+    );
+    expect(await versions(filDePaul)).toEqual([]);
   });
 });
 

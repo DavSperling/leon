@@ -194,9 +194,9 @@ async function render(): Promise<void> {
   // « Extension connectée. » parlait d'une connexion que Leon vient de refuser : le paragraphe passe de caché à montré.
   if (refused && byId('connection-refused').hidden) {
     signInMessage.textContent = '';
-    // Le message du champ vide (« l'extension garde la connexion… ») parle de cette connexion ; un texte tapé garde le
-    // résultat de son test.
-    if (tokenInput.value === '') message.textContent = '';
+    // Le message du champ vide (« l'extension garde la connexion… ») parle de cette connexion ; tout autre message
+    // reste (résultat d'un test, « Collez d'abord un jeton. », KEPT_REFUSED).
+    if (message.textContent === PASTE_TEXTS.kept_signed_in.text) message.textContent = '';
   }
   byId('connection-refused').hidden = !refused;
   // « Se déconnecter » ne vaut que pour un jeton tiré, gardé même refusé, à côté de « Se connecter » revenu. Un jeton

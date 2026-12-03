@@ -429,6 +429,21 @@ describe('la page d’options, en français', () => {
     expect(document.byId('token-message').textContent).toBe('');
   });
 
+  it('Leon refuse ensuite le jeton tiré : le message du champ vide ne reste pas non plus si un jeton a été tapé depuis', async () => {
+    const { document, store, changed } = await openOptions({
+      settings: WITH_DRAWN,
+      status: { connection: 'connected' },
+    });
+    await document.submit();
+    expect(document.byId('token-message').textContent).toContain('garde la connexion');
+    // Un jeton tapé, pas encore enregistré : le champ n'est plus vide, mais le message parle toujours de la connexion.
+    document.byId('token').value = PASTED;
+    await saveStatus(store, { connection: 'unauthorized' });
+    await changed(STATUS_KEY);
+    expect(document.byId('connection-refused').hidden).toBe(false);
+    expect(document.byId('token-message').textContent).toBe('');
+  });
+
   it('Leon refuse ensuite le jeton tiré : le résultat du test d’un jeton tapé reste', async () => {
     const { document, store, changed } = await openOptions({
       settings: WITH_DRAWN,

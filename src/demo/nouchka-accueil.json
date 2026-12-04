@@ -1,0 +1,382 @@
+{
+  "note": "Complément pour remplir l'accueil de Leon (mails en attente, agenda, point du matin). À charger en plus de nouchka.json. Les dates supposent que l'enregistrement a lieu le 4 décembre 2026 : décaler toutes les dates des deux fichiers du même nombre de jours si on enregistre un autre jour. Ajouts du dépôt (identifiants « added- », et les contacts) : deux anciens fils où Riemann répond à un client, pour que Leon connaisse son adresse et ses réponses (fiche, brouillons), et deux messages Slack qui le mentionnent, la matière du point du matin.",
+  "reference_day": "2026-12-04",
+  "contacts": [
+    { "email": "purchasing@ostragroup.example", "name": "Marco Ruiz" },
+    { "email": "clara.mendes@tableandform.example", "name": "Clara Mendes" }
+  ],
+  "items": [
+    {
+      "id": "gmail-halden-002",
+      "source": "gmail",
+      "kind": "email_thread",
+      "title": "Photos of batch 1 ?",
+      "author": "grace.holloway@thehalden.example",
+      "participants": [
+        "grace.holloway@thehalden.example",
+        "riemann.poincare@nouchka.com",
+        "sophie.germain@nouchka.com"
+      ],
+      "created_at": "2026-12-03T17:20:00-05:00",
+      "awaiting_reply_from": "riemann.poincare@nouchka.com",
+      "messages": [
+        {
+          "from": "grace.holloway@thehalden.example",
+          "to": ["riemann.poincare@nouchka.com"],
+          "cc": ["sophie.germain@nouchka.com"],
+          "date": "2026-12-03T17:20:00-05:00",
+          "body": "Hi Riemann,\n\nOur F&B director would like to see the first dinner plates before Jan 15, ideally under restaurant lighting. Could you send a few photos of batch 1 by Dec 10 ?\n\nThanks,\nGrace"
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "gmail-ostra-001",
+      "source": "gmail",
+      "kind": "email_thread",
+      "title": "Reorder for March: 300 bowls",
+      "author": "purchasing@ostragroup.example",
+      "participants": [
+        "purchasing@ostragroup.example",
+        "sophie.germain@nouchka.com",
+        "riemann.poincare@nouchka.com"
+      ],
+      "created_at": "2026-12-03T11:05:00+01:00",
+      "awaiting_reply_from": "riemann.poincare@nouchka.com",
+      "messages": [
+        {
+          "from": "purchasing@ostragroup.example",
+          "to": ["sophie.germain@nouchka.com", "riemann.poincare@nouchka.com"],
+          "date": "2026-12-03T11:05:00+01:00",
+          "body": "Hello Sophie, hello Riemann,\n\nWe'd like to reorder 300 serving bowls in Ardoise for our new location, delivery early March.\nBefore we confirm: will the current price of $27 per bowl still apply ? Our contract ends March 31.\n\nBest,\nMarco Ruiz\nPurchasing, Ostra Group"
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "gmail-press-001",
+      "source": "gmail",
+      "kind": "email_thread",
+      "title": "Interview request: French ceramics in the US",
+      "author": "clara.mendes@tableandform.example",
+      "participants": ["clara.mendes@tableandform.example", "riemann.poincare@nouchka.com"],
+      "created_at": "2026-12-04T09:10:00-05:00",
+      "awaiting_reply_from": "riemann.poincare@nouchka.com",
+      "messages": [
+        {
+          "from": "clara.mendes@tableandform.example",
+          "to": ["riemann.poincare@nouchka.com"],
+          "date": "2026-12-04T09:10:00-05:00",
+          "body": "Hi Riemann,\n\nI'm writing a piece for Table & Form on French ceramic studios opening up to the US market. I saw Nouchka will be at Brooklyn Design Market in February.\nWould you have 20 minutes next week for a call ?\n\nClara Mendes\nTable & Form"
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "gmail-kurt-001",
+      "source": "gmail",
+      "kind": "email_thread",
+      "title": "Pricing note: draft before you send ?",
+      "author": "kurt.godel@nouchka.com",
+      "participants": ["kurt.godel@nouchka.com", "riemann.poincare@nouchka.com"],
+      "created_at": "2026-12-04T08:45:00+01:00",
+      "awaiting_reply_from": "riemann.poincare@nouchka.com",
+      "messages": [
+        {
+          "from": "kurt.godel@nouchka.com",
+          "to": ["riemann.poincare@nouchka.com"],
+          "date": "2026-12-04T08:45:00+01:00",
+          "body": "Riemann,\n\nCan you send me the draft of the pricing note before it goes to the team ? Deadline is tomorrow (Dec 5).\nAlso, Ostra Group asked whether $27 holds for March. If we say yes, it's before the April increase, so fine on my side.\n\nKurt"
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "gmail-bdm-002",
+      "source": "gmail",
+      "kind": "email_thread",
+      "title": "Reminder: invoice due Dec 15, extra badge approved",
+      "author": "exhibitors@brooklyndesignmarket.example",
+      "participants": [
+        "exhibitors@brooklyndesignmarket.example",
+        "evariste.galois@nouchka.com",
+        "riemann.poincare@nouchka.com"
+      ],
+      "created_at": "2026-12-03T15:00:00-05:00",
+      "awaiting_reply_from": "riemann.poincare@nouchka.com",
+      "messages": [
+        {
+          "from": "exhibitors@brooklyndesignmarket.example",
+          "to": ["evariste.galois@nouchka.com", "riemann.poincare@nouchka.com"],
+          "date": "2026-12-03T15:00:00-05:00",
+          "body": "Hello,\n\nFriendly reminder: the $4,200 invoice for booth B14 is due Dec 15.\nYour fourth badge is approved. Please send us the name by Dec 12.\n\nBrooklyn Design Market team"
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "cal-001",
+      "source": "google_calendar",
+      "kind": "event",
+      "title": "Weekly ops",
+      "author": "riemann.poincare@nouchka.com",
+      "created_at": "2026-11-30T10:00:00+01:00",
+      "start": "2026-11-30T10:00:00+01:00",
+      "end": "2026-11-30T10:45:00+01:00",
+      "attendees": [
+        "riemann.poincare@nouchka.com",
+        "sophie.germain@nouchka.com",
+        "emmy.noether@nouchka.com",
+        "kurt.godel@nouchka.com"
+      ],
+      "body": "Halden batch 1, kiln planning, pricing note.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "cal-002",
+      "source": "google_calendar",
+      "kind": "event",
+      "title": "Holiday campaign review",
+      "author": "riemann.poincare@nouchka.com",
+      "created_at": "2026-12-01T16:00:00+01:00",
+      "start": "2026-12-01T16:00:00+01:00",
+      "end": "2026-12-01T16:30:00+01:00",
+      "attendees": ["riemann.poincare@nouchka.com", "evariste.galois@nouchka.com"],
+      "body": "Black Friday results, December emails.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "cal-003",
+      "source": "google_calendar",
+      "kind": "event",
+      "title": "Investor update prep",
+      "author": "riemann.poincare@nouchka.com",
+      "created_at": "2026-12-02T11:00:00+01:00",
+      "start": "2026-12-02T11:00:00+01:00",
+      "end": "2026-12-02T11:30:00+01:00",
+      "attendees": ["riemann.poincare@nouchka.com", "kurt.godel@nouchka.com"],
+      "body": "November numbers for the angels.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "cal-004",
+      "source": "google_calendar",
+      "kind": "event",
+      "title": "Call with Grace Holloway (The Halden)",
+      "author": "riemann.poincare@nouchka.com",
+      "created_at": "2026-12-03T17:00:00+01:00",
+      "start": "2026-12-03T17:00:00+01:00",
+      "end": "2026-12-03T17:30:00+01:00",
+      "attendees": [
+        "riemann.poincare@nouchka.com",
+        "sophie.germain@nouchka.com",
+        "grace.holloway@thehalden.example"
+      ],
+      "body": "Batch 1 status, delivery Jan 15.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "cal-005",
+      "source": "google_calendar",
+      "kind": "event",
+      "title": "Studio walkthrough: batch 1 quality check",
+      "author": "riemann.poincare@nouchka.com",
+      "created_at": "2026-12-04T15:00:00+01:00",
+      "start": "2026-12-04T15:00:00+01:00",
+      "end": "2026-12-04T15:45:00+01:00",
+      "attendees": ["riemann.poincare@nouchka.com", "emmy.noether@nouchka.com"],
+      "body": "Check glaze on the first 500 dinner plates.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "cal-006",
+      "source": "google_calendar",
+      "kind": "event",
+      "title": "Pricing note review with Kurt",
+      "author": "riemann.poincare@nouchka.com",
+      "created_at": "2026-12-04T17:30:00+01:00",
+      "start": "2026-12-04T17:30:00+01:00",
+      "end": "2026-12-04T18:00:00+01:00",
+      "attendees": ["riemann.poincare@nouchka.com", "kurt.godel@nouchka.com"],
+      "body": "Final read before sending to the team on Dec 5.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "cal-007",
+      "source": "google_calendar",
+      "kind": "event",
+      "title": "Ceramicist interviews (3)",
+      "author": "riemann.poincare@nouchka.com",
+      "created_at": "2026-11-27T09:00:00+01:00",
+      "start": "2026-12-08T10:00:00+01:00",
+      "end": "2026-12-08T16:00:00+01:00",
+      "attendees": ["riemann.poincare@nouchka.com", "emmy.noether@nouchka.com"],
+      "body": "Shortlist from Emmy.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "cal-008",
+      "source": "google_calendar",
+      "kind": "event",
+      "title": "Pay Brooklyn Design Market invoice",
+      "author": "riemann.poincare@nouchka.com",
+      "created_at": "2026-11-27T09:00:00+01:00",
+      "start": "2026-12-09T09:00:00+01:00",
+      "end": "2026-12-09T09:15:00+01:00",
+      "attendees": ["kurt.godel@nouchka.com"],
+      "body": "$4,200, due Dec 15.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "slack-studio-003",
+      "source": "slack",
+      "kind": "message",
+      "channel": "#studio",
+      "author": "emmy.noether@nouchka.com",
+      "created_at": "2026-12-03T18:05:00+01:00",
+      "title": "Batch 1 at 520/600",
+      "body": "Batch 1 update: 520 of 600 dinner plates done. 16 rejects (glaze crawling on the rim), refiring them tomorrow. Still on track for Jan 15.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "slack-pricing-002",
+      "source": "slack",
+      "kind": "message",
+      "channel": "#pricing",
+      "author": "evariste.galois@nouchka.com",
+      "created_at": "2026-12-03T10:20:00+01:00",
+      "title": "Black Friday numbers",
+      "body": "Black Friday week: retail revenue +22% vs last year, 1,340 orders. Glad we didn't touch prices before the holidays. Jan 6 for the +8% still looks right.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "slack-us-launch-002",
+      "source": "slack",
+      "kind": "message",
+      "channel": "#us-launch",
+      "author": "evariste.galois@nouchka.com",
+      "created_at": "2026-12-04T09:40:00+01:00",
+      "title": "First US leads",
+      "body": "Two Brooklyn hotels asked for samples after our Instagram post about the show. That's 7 wholesale leads before the show even starts. Logging them in the CRM sheet.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "linear-NOU-148-update",
+      "source": "linear",
+      "kind": "comment",
+      "parent": "linear-NOU-148",
+      "author": "emmy.noether@nouchka.com",
+      "created_at": "2026-12-03T18:10:00+01:00",
+      "title": "NOU-148 comment",
+      "body": "Batch 1: 520 of 600 dinner plates fired and glazed. 16 rejects being refired. On track for Jan 15.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "drive-november-numbers",
+      "source": "drive",
+      "kind": "document",
+      "title": "November 2026 numbers",
+      "author": "kurt.godel@nouchka.com",
+      "created_at": "2026-12-02T19:00:00+01:00",
+      "visible_to": ["riemann.poincare@nouchka.com", "kurt.godel@nouchka.com"],
+      "body": "November 2026 (for the investor update)\nRetail revenue: $186k (+19% vs Nov 2025). Black Friday week alone: $71k.\nWholesale revenue: $74k. Open wholesale pipeline: 7 US leads, 3 renewals in April.\nGross margin, tableware: 54% (clay +14% since July). Back to 58% expected in Q1 after the Jan 6 price update.\nTeam: 38. Hiring: 1 ceramicist (interviews Dec 8).\nHighlights: kiln #2 repaired, Halden order back on track, booth B14 at Brooklyn Design Market (Feb 19 to 21).",
+      "url": null
+    },
+    {
+      "id": "added-gmail-halden-000",
+      "source": "gmail",
+      "kind": "email_thread",
+      "title": "Order H-2291: signed purchase order",
+      "author": "grace.holloway@thehalden.example",
+      "participants": [
+        "grace.holloway@thehalden.example",
+        "riemann.poincare@nouchka.com",
+        "sophie.germain@nouchka.com"
+      ],
+      "created_at": "2026-10-02T16:40:00-04:00",
+      "messages": [
+        {
+          "from": "grace.holloway@thehalden.example",
+          "to": ["riemann.poincare@nouchka.com"],
+          "date": "2026-10-02T16:40:00-04:00",
+          "body": "Hi Riemann,\n\nPlease find attached our signed purchase order for H-2291: 600 dinner plates and 600 side plates in Sable, delivery Jan 15. We will wire the 30% deposit next week.\n\nBest,\nGrace Holloway\nPurchasing, The Halden Hotel"
+        },
+        {
+          "from": "riemann.poincare@nouchka.com",
+          "to": ["grace.holloway@thehalden.example"],
+          "cc": ["sophie.germain@nouchka.com"],
+          "date": "2026-10-03T09:15:00+02:00",
+          "body": "Hi Grace,\n\nThank you, we are delighted to make these for The Halden. Order confirmed for Jan 15.\nSophie Germain, in copy, will be your contact for production and delivery. Kurt sends the deposit invoice today.\n\nBest,\nRiemann"
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "added-gmail-ostra-000",
+      "source": "gmail",
+      "kind": "email_thread",
+      "title": "New location in Lyon",
+      "author": "purchasing@ostragroup.example",
+      "participants": ["purchasing@ostragroup.example", "riemann.poincare@nouchka.com"],
+      "created_at": "2026-10-21T10:30:00+02:00",
+      "messages": [
+        {
+          "from": "purchasing@ostragroup.example",
+          "to": ["riemann.poincare@nouchka.com"],
+          "date": "2026-10-21T10:30:00+02:00",
+          "body": "Hello Riemann,\n\nWe are opening a new restaurant in Lyon next spring and would like Nouchka tableware there too. What lead time should we plan for about 300 serving bowls in Ardoise ?\n\nBest,\nMarco Ruiz\nPurchasing, Ostra Group"
+        },
+        {
+          "from": "riemann.poincare@nouchka.com",
+          "to": ["purchasing@ostragroup.example"],
+          "date": "2026-10-21T14:05:00+02:00",
+          "body": "Hi Marco,\n\nGreat news, congratulations on the new place. For 300 bowls in Ardoise, count about six weeks from your order. Send it whenever you are ready and we will book the kiln time.\n\nBest,\nRiemann"
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "added-slack-studio-004",
+      "source": "slack",
+      "kind": "message",
+      "channel": "#studio",
+      "author": "emmy.noether@nouchka.com",
+      "created_at": "2026-12-04T08:30:00+01:00",
+      "title": "Rejects back in the kiln",
+      "body": "@Riemann the 16 rejected plates are back in the kiln, out tonight. Still on for the walkthrough at 3pm ?",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "added-slack-ops-003",
+      "source": "slack",
+      "kind": "message",
+      "channel": "#ops",
+      "author": "sophie.germain@nouchka.com",
+      "created_at": "2026-12-04T09:50:00+01:00",
+      "title": "Photos of batch 1 for Grace",
+      "body": "@Riemann Grace asked you for photos of batch 1 by Dec 10. Could Emmy take a few under warm light during your walkthrough at 3pm ? I can send them to her on Monday.",
+      "visible_to": "workspace",
+      "url": null
+    }
+  ]
+}

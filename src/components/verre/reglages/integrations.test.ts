@@ -137,6 +137,11 @@ describe('le panneau de la tuile « Extension navigateur »', () => {
   it('montre la demande à coller dans Claude Code', () => {
     expect(panel('en')).toContain('la demande');
   });
+
+  it('garde « un jeton personnel » en bouton, suivi du point', () => {
+    const html = wrap(createElement(ExtensionPanel, { prompt: 'la demande', onToken: () => {} }));
+    expect(html).toContain('a personal token</button>.');
+  });
 });
 
 // La demande à coller dans Claude Code : l'agent construit et charge l'extension, la personne se connecte elle-même.

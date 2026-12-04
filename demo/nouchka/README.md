@@ -32,13 +32,13 @@ aussitôt et donne l'erreur.
 
 Le second fichier est écrit pour le 4 décembre 2026 (`reference_day`). `--date` donne le jour de l'enregistrement
 (aujourd'hui à Paris par défaut) : toutes les dates des deux fichiers (mails, messages, commentaires, réunions) avancent
-du même nombre de jours entiers, l'heure gardée ; les dates écrites dans les textes ne bougent pas. La commande affiche
-ce décalage avant de demander `nouchka`. Deux conseils :
+du même nombre de jours entiers, l'heure gardée. Les jours écrits dans les textes ne bougent pas (« Dec 5 », « by
+Dec 10 », « Dec 12 », « Dec 15 », « tomorrow »…) : seul le 4 décembre 2026 est tout à fait cohérent. La commande affiche
+le décalage avant de demander `nouchka`, et avertit dès qu'il n'est pas nul.
 
-- un vendredi garde la semaine telle qu'écrite (réunions du lundi au vendredi) ; un autre jour en envoie au week-end ou
-  hors de la semaine ;
-- les heures sont celles du 4 décembre : le dernier mail (Clara Mendes) arrive à 15 h 10, heure de Paris. Lancer
-  `create` et enregistrer après, sinon il est daté dans le futur.
+Enregistrer donc le 4 décembre 2026, le jour pour lequel l'histoire est écrite, après 15 h 10 heure de Paris : le
+dernier mail (Clara Mendes) arrive à cette heure-là ; lancer `create` et enregistrer avant, il serait daté dans le
+futur.
 
 ## L'Accueil de Riemann
 
@@ -49,7 +49,8 @@ mails, réunions de la semaine, lignes du point) ; il attend le serveur jusqu'à
   Clara Mendes, Kurt, Brooklyn Design Market). `create` demande la fiche de Riemann (`requestFicheBuild`), puis répond
   « oui » pour lui à l'agent « Brouillons de réponse », qui demande un passage. La fiche part de ses mails envoyés : deux
   anciens fils où il répond à un client (identifiants `added-…`) lui donnent son adresse et ses délais de réponse, sans
-  quoi l'agent ne lui serait pas proposé. Le passage trie chaque mail et écrit son brouillon (ou pose ses questions) par
+  quoi l'agent ne lui serait pas proposé. Si la fiche n'est pas faite au bout des 5 minutes, `create` le dit et finit en
+  échec : accepter l'agent ensuite dans Leon › Agents, ou relancer `create`. Le passage trie chaque mail et écrit son brouillon (ou pose ses questions) par
   le modèle du serveur. Le dépôt dans les brouillons Gmail est sauté : la connexion n'a pas de vraie clé.
 - « This week » : les huit réunions du second fichier, écrites dans l'agenda Outlook de Riemann (une connexion « Riemann's
   calendar ») comme le connecteur Outlook les écrirait ; l'Accueil les lit sans modèle. Six tombent dans la semaine de
@@ -62,9 +63,6 @@ mails, réunions de la semaine, lignes du point) ; il attend le serveur jusqu'à
 Les brouillons et le point sont écrits par le vrai modèle du serveur, donc seulement en production : en local
 (`LEON_LLM=factice`), ils restent vides ou illisibles, et la commande le dit sans échouer. La fiche, les mails qui
 attendent et la semaine ne dépendent d'aucun modèle.
-
-Les messages Gmail ont maintenant un identifiant `message:<fil>-<n>`, la forme que lit l'Accueil : rien ne change à
-l'écran.
 
 ## Variables
 

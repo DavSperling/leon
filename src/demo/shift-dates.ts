@@ -18,6 +18,7 @@ export const daysBetween = (from: string, to: string): number =>
   Math.round((dayMs(to) - dayMs(from)) / DAY_MS);
 
 // Une copie de `value` où chaque date ISO avec heure et fuseau est décalée de `days` jours.
+// Exactement N × 24 h, fuseau écrit gardé : une date en +02:00 menée en hiver s'affiche 1 h plus tôt à Paris (assumé).
 export function shiftDates<T>(value: T, days: number): T {
   if (typeof value === 'string') {
     const match = TIMESTAMP.exec(value);

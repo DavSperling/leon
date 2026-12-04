@@ -7,7 +7,7 @@ import { members, organizations, users } from '@/server/db/schema/auth';
 import { connections } from '@/server/db/schema/connections';
 import { ingestRuns, sources, turns } from '@/server/db/schema/memory';
 import { reportingLines } from '@/server/db/schema/organisation';
-import { lignesFiche, reponsesAgent } from '@/server/db/schema/portrait';
+import { reponsesAgent } from '@/server/db/schema/portrait';
 import { withTenant } from '@/server/db/with-tenant';
 import { buildFiche } from '@/server/portrait/fiche';
 import { answerProposal } from '@/server/portrait/propositions';
@@ -17,7 +17,14 @@ import { textArray } from '@/server/search/filters-sql';
 import { indexIngestRun } from '@/server/search/index-run';
 import { adminDb } from '@/test/db';
 import { createTestTenant } from '@/test/fixtures';
-import { createNouchka, deleteNouchka, indexingState, NOUCHKA, NOUCHKA_SLUG } from './nouchka';
+import {
+  createNouchka,
+  deleteNouchka,
+  indexingState,
+  NOUCHKA,
+  NOUCHKA_HOME,
+  NOUCHKA_SLUG,
+} from './nouchka';
 
 // La file de l'indexation est simulée : les runs restent « queued ». Le passage des brouillons aussi.
 vi.mock('@/server/pipeline/queue');
@@ -382,6 +389,32 @@ describe('createNouchka', () => {
     expect(await sourcesOf(tenantId)).toHaveLength(41);
   });
 
+  it('refuse deux éléments du même identifiant, et un commentaire sans son ticket, sans rien écrire', async () => {
+    const [first] = NOUCHKA.items;
+    if (!first) throw new Error('aucun élément');
+    const twice = { ...NOUCHKA, items: [...NOUCHKA.items, first] };
+    await expect(createNouchka(adminDb, HASH, DAY, twice)).rejects.toThrow('is a second');
+    const orphan = {
+      ...NOUCHKA_HOME,
+      items: [
+        {
+          id: 'comment-orphan',
+          source: 'linear' as const,
+          kind: 'comment' as const,
+          parent: 'linear-NOU-999',
+          author: RIEMANN,
+          created_at: '2026-12-03T18:10:00+01:00',
+          body: 'No such issue.',
+          visible_to: 'workspace' as const,
+        },
+      ],
+    };
+    await expect(createNouchka(adminDb, HASH, DAY, NOUCHKA, orphan)).rejects.toThrow(
+      'has no Linear issue linear-NOU-999',
+    );
+    expect(await sourcesOf(tenantId)).toHaveLength(41);
+  });
+
   it('refuse quand un compte nouchka.com est membre d’une autre organisation', async () => {
     const other = await createTestTenant([]);
     await adminDb.insert(members).values({
@@ -462,12 +495,14 @@ describe('deleteNouchka', () => {
     expect(
       await adminDb.select().from(connections).where(eq(connections.tenantId, tenantId)),
     ).toEqual([]);
-    expect(
-      await adminDb.select().from(reponsesAgent).where(eq(reponsesAgent.tenantId, tenantId)),
-    ).toEqual([]);
-    expect(
-      await adminDb.select().from(lignesFiche).where(eq(lignesFiche.tenantId, tenantId)),
-    ).toEqual([]);
+    // Ce que l'Accueil écrit pour Riemann part aussi, par l'espace comme par ses comptes.
+    for (const table of ['briefings', 'brouillons', 'agendas', 'lignes_fiche', 'reponses_agent']) {
+      const { rows } = await adminDb.execute(
+        sql`select 1 from ${sql.identifier(table)}
+            where tenant_id = ${tenantId} or user_id = any(${textArray(userIds)}::uuid[])`,
+      );
+      expect(rows, table).toEqual([]);
+    }
     expect(await adminDb.select().from(users).where(like(users.email, '%@nouchka.com'))).toEqual(
       [],
     );

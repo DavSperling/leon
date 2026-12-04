@@ -18,7 +18,7 @@ import { getBoss } from '@/server/pipeline/queue';
 import { BROUILLONS_QUEUE } from '@/server/portrait/brouillons-queue';
 import { readFiche } from '@/server/portrait/fiche';
 import { answerProposal } from '@/server/portrait/propositions';
-import { FICHE_QUEUE } from '@/server/portrait/queue';
+import { ficheBuildPending } from '@/server/portrait/queue';
 import {
   readHomeBrouillons,
   readHomeSansReponse,
@@ -113,7 +113,8 @@ async function askPassword(): Promise<string> {
   throw new Error('No password set: aborted.');
 }
 
-// Un travail de la file pour cette clé que le serveur n'a pas fini (en attente, à reprendre ou en cours).
+// Un travail de la file pour cette clé que le serveur n'a pas fini (en attente, à reprendre ou en cours), comme
+// ficheBuildPending pour les files qui n'ont pas le leur.
 async function pending(queue: string, key: string): Promise<boolean> {
   const jobs = await (await getBoss()).findJobs(queue, { key });
   return jobs.some(({ state }) => state === 'created' || state === 'retry' || state === 'active');
@@ -122,27 +123,34 @@ async function pending(queue: string, key: string): Promise<boolean> {
 // L'Accueil de Riemann, préparé par le serveur comme pour un vrai compte : sa fiche (ses mails envoyés), puis son
 // « oui » à l'agent « Brouillons de réponse », qui demande un passage (answerProposal) ; et le point du matin du
 // dossier de la vidéo 2. Rien ici n'appelle de modèle : ce que celui du serveur écrit, ou n'écrit pas, est compté.
-async function prepareHome(ctx: TenantContext, project: string): Promise<void> {
+// Rend 1 quand la fiche n'est pas faite à temps : sans elle, l'agent n'a pas pu être accepté.
+async function prepareHome(ctx: TenantContext, project: string): Promise<number> {
   console.log('Preparing the Home of the demo login on the Leon server (up to 5 minutes)…');
   const key = `${ctx.tenantId}:${ctx.userId}`;
   const briefing = { tenantId: ctx.tenantId, userId: ctx.userId, project };
   const until = Date.now() + WAIT_MS;
-  const wait = async (queue: string, jobKey: string) => {
-    while (Date.now() < until && (await pending(queue, jobKey))) await sleep(POLL_MS);
+  const wait = async (busy: () => Promise<boolean>) => {
+    while (Date.now() < until && (await busy())) await sleep(POLL_MS);
   };
+  const profile = () => ficheBuildPending(ctx);
+  const drafts = () => pending(BROUILLONS_QUEUE, key);
+  const point = () => pending(BRIEFING_QUEUES.refresh, briefingKey(briefing));
   await requestFicheBuild(ctx);
   await requestBriefingRefreshNow(briefing);
   // Le « oui » n'est possible qu'une fois la fiche écrite : l'agent ne se propose qu'à qui répond à des mails.
-  await wait(FICHE_QUEUE, key);
+  await wait(profile);
   const accepted = await answerProposal(ctx, 'brouillon-reponse', true);
-  if (accepted) await wait(BROUILLONS_QUEUE, key);
-  await wait(BRIEFING_QUEUES.refresh, briefingKey(briefing));
+  if (accepted) await wait(drafts);
+  await wait(point);
+  const profileRunning = await profile();
   const running = [
-    ...((await pending(FICHE_QUEUE, key)) ? ['profile'] : []),
-    ...((await pending(BROUILLONS_QUEUE, key)) ? ['reply drafts'] : []),
-    ...((await pending(BRIEFING_QUEUES.refresh, briefingKey(briefing))) ? ['briefing'] : []),
-  ];
+    profileRunning && 'profile',
+    (await drafts()) && 'reply drafts',
+    (await point()) && 'briefing',
+  ].filter((one) => one !== false);
   const lines = await readFiche(ctx);
+  // Refusé faute de fiche (pas encore faite, ou sans ligne), et non parce qu'elle ne montre aucune réponse.
+  const unbuilt = !accepted && (profileRunning || lines.length === 0);
   const mails = await readHomeBrouillons(ctx);
   const quiet = await readHomeSansReponse(ctx);
   const week = await readWeek(ctx);
@@ -152,7 +160,9 @@ async function prepareHome(ctx: TenantContext, project: string): Promise<void> {
   console.log(
     accepted
       ? `- Your emails: ${mails.prets.length} drafts ready, ${mails.demandes.length} questions from Leon, ${quiet.length} mails judged without reply.`
-      : '- Your emails: empty, the reply drafts agent was not proposed (no reply of the demo login in his profile).',
+      : unbuilt
+        ? '- Your emails: empty, profile not built yet: once it is, accept the reply drafts agent in Leon › Agents, or rerun create.'
+        : '- Your emails: empty, the reply drafts agent was not proposed (no reply of the demo login in his profile).',
   );
   console.log(`- This week: ${week.rendezVous.length} meetings.`);
   console.log(
@@ -166,6 +176,7 @@ async function prepareHome(ctx: TenantContext, project: string): Promise<void> {
     console.log(
       'Drafts and the briefing are written by the server model: with LEON_LLM=factice (local), expect them empty.',
     );
+  return unbuilt ? 1 : 0;
 }
 
 async function create(admin: AdminDb, day: string, projectDir: string): Promise<number> {
@@ -199,9 +210,9 @@ async function create(admin: AdminDb, day: string, projectDir: string): Promise<
   const ctx = await resolveTenantContext(created.loginId, created.tenantId);
   if (!ctx) throw new Error('Demo login is not a member of the demo organization.');
   console.log(`Morning briefing of the folder ${projectDir} (${project}).`);
-  await prepareHome(ctx, project);
+  const code = await prepareHome(ctx, project);
   console.log(`Log in to Leon as ${created.login} with the password you just typed.`);
-  return 0;
+  return code;
 }
 
 async function main(): Promise<number> {
@@ -228,10 +239,17 @@ async function main(): Promise<number> {
   if (command === 'create' && !process.stdin.isTTY)
     throw new Error('create asks for a password: run it in a terminal.');
   console.log(`Target database: ${target.label}${commit ? ` (code: main at ${commit})` : ''}`);
-  if (command === 'create')
+  if (command === 'create') {
+    const reference = NOUCHKA_HOME.reference_day;
     console.log(
-      `Recording day: ${day} (the data was written for ${NOUCHKA_HOME.reference_day}: dates shifted by ${shift} days).`,
+      `Recording day: ${day} (the data was written for ${reference}: dates shifted by ${shift} days).`,
     );
+    // Les textes gardent les jours de l'histoire : seul le décalage nul les laisse justes.
+    if (shift !== 0)
+      console.log(
+        `Warning: dates are shifted by ${shift} days but the texts still mention the days of the ${reference} story (Dec 5, Dec 10…): only ${reference} is fully coherent.`,
+      );
+  }
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   // Une entrée fermée (EOF) ne répond jamais : sans ce repli, le processus finissait en silence, code 0.
   const closed = new Promise<null>((resolve) => rl.once('close', () => resolve(null)));

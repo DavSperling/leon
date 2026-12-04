@@ -32,12 +32,14 @@ export type AdminDb = NodePgDatabase;
 type AdminTx = Parameters<Parameters<AdminDb['transaction']>[0]>[0];
 
 const Email = z.email();
-const Said = z.object({ author: Email, created_at: z.string(), body: z.string() });
+// Avec son fuseau : sans lui, une date échoue ici au lieu de rester non décalée (shift-dates.ts ne la reconnaît pas).
+const Instant = z.iso.datetime({ offset: true });
+const Said = z.object({ author: Email, created_at: Instant, body: z.string() });
 const Common = {
   id: z.string(),
   title: z.string(),
   author: Email,
-  created_at: z.string(),
+  created_at: Instant,
   visible_to: z.union([z.literal('workspace'), z.array(Email).min(1)]),
 };
 const Contact = z.object({ email: Email, name: z.string() });
@@ -51,7 +53,7 @@ const ItemSchema = z.discriminatedUnion('source', [
           from: Email,
           to: z.array(Email),
           cc: z.array(Email).optional(),
-          date: z.string(),
+          date: Instant,
           body: z.string(),
         }),
       )
@@ -105,8 +107,8 @@ export const NOUCHKA: Nouchka = NouchkaSchema.parse(raw);
 const EventSchema = z.object({
   ...Common,
   source: z.literal('google_calendar'),
-  start: z.string(),
-  end: z.string(),
+  start: Instant,
+  end: Instant,
   attendees: z.array(Email).min(1),
   body: z.string(),
 });
@@ -123,6 +125,8 @@ const HomeSchema = z.object({
         source: z.literal('linear'),
         kind: z.literal('comment'),
         parent: z.string(),
+        // Il rejoint un ticket visible de l'équipe : un commentaire restreint s'y ouvrirait à tous.
+        visible_to: z.literal('workspace'),
       }),
       EventSchema,
     ]),

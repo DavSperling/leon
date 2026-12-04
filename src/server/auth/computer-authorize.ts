@@ -91,23 +91,23 @@ export function authorizePath(params: AuthorizeParams) {
 export type ExtensionBrowser = 'chrome' | 'firefox';
 export type ExtensionTarget = { browser: ExtensionBrowser; id: string };
 
-// X2 : les extensions que la page sait autoriser. `store` : rempli au lot 5 (W13). `dev` : sous Chrome, l'identifiant
-// que donne la clé publique de extension/lib/extension-keys.ts ; sous Firefox, un gecko.id choisi.
-// src/test/contracts/extension-id.test.ts relie chacun à sa clé ou à son retour.
-export const EXTENSION_IDS: Record<ExtensionBrowser, { store: string | null; dev: string }> = {
-  chrome: { store: null, dev: 'paafilgmaeadhbpfibjpiffhgkjpjani' },
-  firefox: { store: null, dev: 'leon-dev@leonmemory.com' },
+// X2 : les extensions que la page sait autoriser. `store` : sous Chrome, l'identifiant de l'article du Store, relevé
+// dans sa console le 29/11 ; sous Firefox, le gecko.id des magasins, accepté par Mozilla le 27/11. `dev` :
+// sous Chrome, l'identifiant que donne la clé publique de extension/lib/extension-keys.ts ; sous Firefox, un gecko.id
+// choisi. src/test/contracts/extension-id.test.ts relie chacun à sa clé, au manifeste et à son retour.
+export const EXTENSION_IDS: Record<ExtensionBrowser, { store: string; dev: string }> = {
+  chrome: { store: 'ocmgidmbcbmpkadaopchmagepadlmoeo', dev: 'paafilgmaeadhbpfibjpiffhgkjpjani' },
+  firefox: { store: 'leon@leonmemory.com', dev: 'leon-dev@leonmemory.com' },
 };
 
-// Ceux des magasins partout, une fois remplis. Ceux de développement seulement là où NODE_ENV dit « development » ou
-// « test » : une extension de développement s'installe sans magasin, n'importe qui peut en charger une avec la même
-// clé ou le même gecko.id, et un NODE_ENV absent ou mal écrit en ligne ne doit pas les ouvrir.
+// Ceux des magasins partout. Ceux de développement seulement là où NODE_ENV dit « development » ou « test » : une
+// extension de développement s'installe sans magasin, n'importe qui peut en charger une avec la même clé ou le même
+// gecko.id, et un NODE_ENV absent ou mal écrit en ligne ne doit pas les ouvrir.
 export function acceptedExtensionIds({
   production = env.NODE_ENV !== 'development' && env.NODE_ENV !== 'test',
-  ids = EXTENSION_IDS,
 } = {}): ExtensionTarget[] {
   return (['chrome', 'firefox'] as const).flatMap((browser) =>
-    [ids[browser].store, production ? null : ids[browser].dev]
+    [EXTENSION_IDS[browser].store, production ? null : EXTENSION_IDS[browser].dev]
       .filter((id) => id !== null)
       .map((id) => ({ browser, id })),
   );

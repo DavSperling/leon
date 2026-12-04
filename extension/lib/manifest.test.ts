@@ -1,8 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { DEV_PUBLIC_KEY, STORE_PUBLIC_KEY } from './extension-keys';
 import { manifestFor } from './manifest';
 
 const SERVER_URL = 'https://leonmemory.com';
+const LOCAL_URL = 'http://localhost:3000';
 const LOCALES_DIR = new URL('../public/_locales/', import.meta.url);
 
 const messagesOf = (locale: string): Record<string, { message: string }> =>
@@ -12,17 +14,18 @@ const messagesOf = (locale: string): Record<string, { message: string }> =>
 const messageKeys = (manifest: object): string[] =>
   [...JSON.stringify(manifest).matchAll(/__MSG_(\w+)__/g)].map((match) => match[1] as string);
 
+const geckoIdOf = (serverUrl: string, store: boolean) =>
+  manifestFor({ serverUrl, browser: 'firefox', store }).browser_specific_settings?.gecko?.id;
+
 describe('manifestFor', () => {
-  it('Chrome : version 1.0.1, nom et description traduits, les deux sites et le serveur, aucune clé', () => {
-    const manifest = manifestFor({ serverUrl: SERVER_URL, browser: 'chrome' });
+  it('Chrome, paquet du magasin : version 1.0.2, nom et description traduits, les deux sites et le serveur, aucune clé', () => {
+    const manifest = manifestFor({ serverUrl: SERVER_URL, browser: 'chrome', store: true });
     expect(manifest).toMatchObject({
-      version: '1.0.1',
+      version: '1.0.2',
       name: '__MSG_extName__',
       description: '__MSG_extDescription__',
       default_locale: 'en',
       incognito: 'not_allowed',
-      // Une permission de plus se voit à l'installation et repasse en relecture : elle ne s'ajoute pas par mégarde.
-      permissions: ['storage', 'alarms'],
     });
     expect(manifest.host_permissions).toEqual([
       'https://claude.ai/*',
@@ -33,8 +36,8 @@ describe('manifestFor', () => {
     expect(manifest).not.toHaveProperty('key');
   });
 
-  it('Firefox : l’identifiant de Leon, Firefox 140 au moins, les données montrées à l’installation', () => {
-    const manifest = manifestFor({ serverUrl: SERVER_URL, browser: 'firefox' });
+  it('Firefox, paquet du magasin : l’identifiant de Leon, Firefox 140 au moins, les données montrées à l’installation', () => {
+    const manifest = manifestFor({ serverUrl: SERVER_URL, browser: 'firefox', store: true });
     expect(manifest.browser_specific_settings).toEqual({
       gecko: {
         id: 'leon@leonmemory.com',
@@ -45,7 +48,7 @@ describe('manifestFor', () => {
       },
     });
     expect(manifest).toMatchObject({
-      version: '1.0.1',
+      version: '1.0.2',
       name: '__MSG_extName__',
       description: '__MSG_extDescription__',
       default_locale: 'en',
@@ -53,18 +56,75 @@ describe('manifestFor', () => {
     expect(manifest).not.toHaveProperty('key');
   });
 
-  it('les deux cibles ne diffèrent que par les réglages de Firefox', () => {
+  it.each(['chrome', 'firefox'])(
+    '%s : storage, alarms et identity (« Se connecter »), pour tout serveur',
+    (browser) => {
+      for (const serverUrl of [SERVER_URL, LOCAL_URL]) {
+        for (const store of [true, false]) {
+          // Une permission de plus se voit à l'installation et repasse en relecture : elle ne s'ajoute pas par mégarde.
+          expect(manifestFor({ serverUrl, browser, store }).permissions).toEqual([
+            'storage',
+            'alarms',
+            'identity',
+          ]);
+        }
+      }
+    },
+  );
+
+  it.each([SERVER_URL, LOCAL_URL])('un paquet des magasins n’a jamais de clé (%s)', (serverUrl) => {
+    for (const browser of ['chrome', 'firefox']) {
+      expect(manifestFor({ serverUrl, browser, store: true })).not.toHaveProperty('key');
+    }
+  });
+
+  it('Chrome hors magasin, pour un autre serveur que leonmemory.com : la clé de développement', () => {
+    expect(manifestFor({ serverUrl: LOCAL_URL, browser: 'chrome', store: false }).key).toBe(
+      DEV_PUBLIC_KEY,
+    );
+  });
+
+  it('Chrome hors magasin, pour leonmemory.com : la clé du Store', () => {
+    expect(manifestFor({ serverUrl: SERVER_URL, browser: 'chrome', store: false }).key).toBe(
+      STORE_PUBLIC_KEY,
+    );
+  });
+
+  it('Firefox : le gecko.id des magasins pour leonmemory.com, celui de développement ailleurs, jamais de clé', () => {
+    for (const store of [true, false]) {
+      expect(geckoIdOf(SERVER_URL, store)).toBe('leon@leonmemory.com');
+      expect(geckoIdOf(LOCAL_URL, store)).toBe('leon-dev@leonmemory.com');
+      for (const serverUrl of [SERVER_URL, LOCAL_URL]) {
+        expect(manifestFor({ serverUrl, browser: 'firefox', store })).not.toHaveProperty('key');
+      }
+    }
+  });
+
+  it('les deux cibles ne diffèrent que par les réglages de Firefox, et la clé de Chrome hors magasin', () => {
     const { browser_specific_settings: _gecko, ...firefox } = manifestFor({
       serverUrl: SERVER_URL,
       browser: 'firefox',
+      store: true,
     });
-    expect(firefox).toEqual(manifestFor({ serverUrl: SERVER_URL, browser: 'chrome' }));
+    expect(firefox).toEqual(manifestFor({ serverUrl: SERVER_URL, browser: 'chrome', store: true }));
+
+    const { browser_specific_settings: _localGecko, ...localFirefox } = manifestFor({
+      serverUrl: LOCAL_URL,
+      browser: 'firefox',
+      store: false,
+    });
+    const { key: _key, ...localChrome } = manifestFor({
+      serverUrl: LOCAL_URL,
+      browser: 'chrome',
+      store: false,
+    });
+    expect(localFirefox).toEqual(localChrome);
   });
 
-  it('les hôtes suivent le serveur', () => {
+  it('les hôtes suivent le serveur, sans son port', () => {
     expect(
-      manifestFor({ serverUrl: 'http://localhost:3000', browser: 'firefox' }).host_permissions,
-    ).toEqual(['https://claude.ai/*', 'https://chatgpt.com/*', 'http://localhost:3000/*']);
+      manifestFor({ serverUrl: LOCAL_URL, browser: 'firefox', store: false }).host_permissions,
+    ).toEqual(['https://claude.ai/*', 'https://chatgpt.com/*', 'http://localhost/*']);
   });
 });
 
@@ -77,7 +137,7 @@ describe('les traductions du manifeste', () => {
   it.each(['chrome', 'firefox'])(
     '%s : chaque clé __MSG_ du manifeste a un texte dans chaque langue',
     (browser) => {
-      const keys = messageKeys(manifestFor({ serverUrl: SERVER_URL, browser }));
+      const keys = messageKeys(manifestFor({ serverUrl: SERVER_URL, browser, store: true }));
       expect(keys).toEqual(['extName', 'extDescription']);
       for (const locale of ['en', 'fr']) {
         for (const key of keys)

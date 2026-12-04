@@ -22,8 +22,15 @@ export type KeyValueStore = {
   set(key: string, value: unknown): Promise<void>;
 };
 
+// Le compte du jeton, tel que l'extension le montre : l'espace et l'e-mail.
+const AccountSchema = z.object({ space: z.string(), email: z.string() });
+export type Account = z.infer<typeof AccountSchema>;
+
 const SettingsSchema = z.object({
   token: z.string().nullable().default(null),
+  account: AccountSchema.nullable().default(null),
+  // Vrai seulement pour un jeton tiré par « Se connecter » : l'extension ne révoque que ceux-là.
+  signedIn: z.boolean().default(false),
   consentAt: z.string().nullable().default(null),
   consentVersion: z.number().int().nonnegative().default(0),
   sites: z.object({ claude_ai: z.boolean(), chatgpt: z.boolean() }).default({
@@ -67,13 +74,18 @@ export async function loadSettings(store: KeyValueStore): Promise<Settings> {
   return SettingsSchema.parse((await store.get(SETTINGS_KEY)) ?? {});
 }
 
-export async function saveSettings(
-  store: KeyValueStore,
-  patch: Partial<Settings>,
-): Promise<Settings> {
-  const settings = { ...(await loadSettings(store)), ...patch };
-  await store.set(SETTINGS_KEY, settings);
-  return settings;
+// Les pages et l'arrière-plan relisent puis réécrivent la même clé en entier : sans verrou, l'écriture de l'un
+// effacerait celle que l'autre vient de faire. Ils ont la même origine, donc les mêmes verrous.
+function exclusive<T>(key: string, update: () => Promise<T>): Promise<T> {
+  return navigator.locks.request(key, update);
+}
+
+export function saveSettings(store: KeyValueStore, patch: Partial<Settings>): Promise<Settings> {
+  return exclusive(SETTINGS_KEY, async () => {
+    const settings = { ...(await loadSettings(store)), ...patch };
+    await store.set(SETTINGS_KEY, settings);
+    return settings;
+  });
 }
 
 // L'accord donné sur le texte actuel de l'écran de consentement (ou sur un plus récent).
@@ -81,17 +93,43 @@ export function hasConsent(settings: Settings): boolean {
   return settings.consentAt !== null && settings.consentVersion >= CONSENT_VERSION;
 }
 
+// Sans jeton, un échange n'a pas de compte : il partirait avec le premier jeton venu, peut-être d'un autre compte.
 export function canCapture(settings: Settings, site: Site): boolean {
-  return hasConsent(settings) && !settings.paused && settings.sites[site];
+  return (
+    settings.token !== null && hasConsent(settings) && !settings.paused && settings.sites[site]
+  );
+}
+
+// /me ne vaut que pour le jeton avec lequel on l'a appelé, qui a pu changer pendant l'appel. Rien n'est écrit quand
+// rien ne change : chaque écriture des réglages relance l'arrière-plan, qui rappelle /me.
+export function refreshAccount(
+  store: KeyValueStore,
+  token: string,
+  account: Account,
+): Promise<void> {
+  return exclusive(SETTINGS_KEY, async () => {
+    const settings = await loadSettings(store);
+    if (settings.token !== token) return;
+    if (settings.account?.space === account.space && settings.account.email === account.email) {
+      return;
+    }
+    await store.set(SETTINGS_KEY, { ...settings, account });
+  });
 }
 
 export async function loadStatus(store: KeyValueStore): Promise<CaptureStatus> {
   return StatusSchema.parse((await store.get(STATUS_KEY)) ?? {});
 }
 
-export async function saveStatus(
+// `forToken` : l'état ne vaut que pour ce jeton, vérifié sous le verrou de l'état. « Se connecter » écrit le nouveau
+// jeton avant de prendre ce verrou : un envoi fait avec l'ancien ne peut plus écrire après lui.
+export function saveStatus(
   store: KeyValueStore,
   patch: Partial<CaptureStatus>,
+  forToken?: string | null,
 ): Promise<void> {
-  await store.set(STATUS_KEY, { ...(await loadStatus(store)), ...patch });
+  return exclusive(STATUS_KEY, async () => {
+    if (forToken !== undefined && (await loadSettings(store)).token !== forToken) return;
+    await store.set(STATUS_KEY, { ...(await loadStatus(store)), ...patch });
+  });
 }

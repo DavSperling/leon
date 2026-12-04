@@ -6,7 +6,7 @@ describe('permissions d’hôte de l’extension', () => {
   it('se limitent au serveur et aux deux sites de capture', () => {
     const permissions = hostPermissionsFor(DEFAULT_SERVER_URL);
     expect([...permissions].sort()).toEqual(
-      ['http://localhost:3000/*', 'https://chatgpt.com/*', 'https://claude.ai/*'].sort(),
+      ['http://localhost/*', 'https://chatgpt.com/*', 'https://claude.ai/*'].sort(),
     );
     expect(permissions).not.toContain('<all_urls>');
   });

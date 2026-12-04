@@ -4,7 +4,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import en from '../../../../messages/en.json';
 import fr from '../../../../messages/fr.json';
-import { assistantLogo, IntegrationsSettings, lastLine, type Token } from './integrations';
+import {
+  assistantLogo,
+  ExtensionPanel,
+  IntegrationsSettings,
+  lastLine,
+  type Token,
+} from './integrations';
 
 // Les actions importent Better Auth : seul le dessin de l'onglet se teste ici.
 vi.mock('@/app/(app)/settings/actions', () => ({
@@ -102,5 +108,63 @@ describe('IntegrationsSettings', () => {
     expect(html).toContain('id="extension"');
     // sans commande d'installation, pas de tuile ordinateur
     expect(html).not.toContain('id="ordinateurs"');
+  });
+});
+
+const NNBSP = ' ';
+
+// W15 : « Se connecter » dans les options de l'extension (la petite fenêtre n'a ni ce bouton ni le champ), le jeton
+// collé à côté (P3). Le panneau est lu tel qu'il s'affiche, sans ses balises.
+describe('le panneau de la tuile « Extension navigateur »', () => {
+  const panel = (locale: 'en' | 'fr') =>
+    wrap(
+      createElement(ExtensionPanel, { prompt: 'la demande', onToken: () => {} }),
+      locale,
+    ).replace(/<[^>]+>/g, '');
+
+  it('en anglais, dit de cliquer “Sign in” ou de coller un jeton personnel', () => {
+    expect(panel('en')).toContain(
+      'In the extension options, click “Sign in”, or paste a personal token.',
+    );
+  });
+
+  it('en français, dit de cliquer « Se connecter » ou de coller un jeton personnel', () => {
+    expect(panel('fr')).toContain(
+      `Dans les options de l’extension, cliquez sur «${NNBSP}Se connecter${NNBSP}», ou collez un jeton personnel.`,
+    );
+  });
+
+  it('montre la demande à coller dans Claude Code', () => {
+    expect(panel('en')).toContain('la demande');
+  });
+
+  it('garde « un jeton personnel » en bouton, suivi du point', () => {
+    const html = wrap(createElement(ExtensionPanel, { prompt: 'la demande', onToken: () => {} }));
+    expect(html).toContain('a personal token</button>.');
+  });
+});
+
+// La demande à coller dans Claude Code : l'agent construit et charge l'extension, la personne se connecte elle-même.
+describe('la demande à coller dans Claude Code', () => {
+  const point3 = (messages: typeof en | typeof fr) =>
+    messages.settings.extensionPrompt.split('\n')[3];
+
+  it('en anglais, laisse la personne cliquer “Sign in” ou coller un jeton', () => {
+    expect(point3(en)).toBe(
+      '3. Then open the extension options and let me click “Sign in” myself, or paste a personal token there.',
+    );
+  });
+
+  it('en français, laisse la personne cliquer « Se connecter » ou coller un jeton', () => {
+    expect(point3(fr)).toBe(
+      "3. Ouvre ensuite les options de l'extension et laisse-moi cliquer moi-même sur « Se connecter », ou y coller un jeton personnel.",
+    );
+  });
+
+  it.each([en, fr])('garde les deux premiers points et le paramètre du serveur', (messages) => {
+    const lines = messages.settings.extensionPrompt.split('\n');
+    expect(lines).toHaveLength(4);
+    expect(lines[1]).toContain('WXT_PUBLIC_LEON_URL={serverUrl} pnpm ext:build');
+    expect(lines[2]).toContain('chrome://extensions');
   });
 });

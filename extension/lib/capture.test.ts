@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { recordExchange, recordRejection, relayIfAllowed } from './capture';
 import type { CapturedExchange, RuntimeMessage } from './exchange';
@@ -18,11 +19,19 @@ const rejection: RuntimeMessage = {
   site: 'claude_ai',
   reason: 'incomplet',
 };
-const CONSENT = { consentAt: '2026-10-13T09:00:00.000Z', consentVersion: CONSENT_VERSION };
+const CONSENT = {
+  token: 'leon_jeton-invente',
+  consentAt: '2026-10-13T09:00:00.000Z',
+  consentVersion: CONSENT_VERSION,
+};
 
 const refusals = [
-  ['sans consentement', {}],
-  ['avec un accord sur un texte plus ancien', { consentAt: CONSENT.consentAt }],
+  ['sans consentement', { token: CONSENT.token }],
+  ['sans jeton', { ...CONSENT, token: null }],
+  [
+    'avec un accord sur un texte plus ancien',
+    { token: CONSENT.token, consentAt: CONSENT.consentAt },
+  ],
   ['en pause', { ...CONSENT, paused: true }],
   ['avec le site coupé', { ...CONSENT, sites: { claude_ai: false, chatgpt: true } }],
 ] as const;
@@ -71,6 +80,19 @@ describe('recordExchange', () => {
     expect(await recordExchange(store, message)).toBe(true);
     expect(await countPending(store)).toBe(1);
     expect((await loadStatus(store)).lastCaptureAt.claude_ai).toBeDefined();
+  });
+
+  it('marque l’élément de l’empreinte du jeton des réglages, jamais du jeton en clair', async () => {
+    const store = createMemoryStore();
+    await saveSettings(store, CONSENT);
+    expect(await recordExchange(store, message)).toBe(true);
+    const outbox = await store.get('leon.outbox');
+    expect(outbox).toEqual([
+      expect.objectContaining({
+        owner: createHash('sha256').update(CONSENT.token).digest('hex'),
+      }),
+    ]);
+    expect(JSON.stringify(outbox)).not.toContain(CONSENT.token);
   });
 
   it('met en tampon un échange au message trop long', async () => {

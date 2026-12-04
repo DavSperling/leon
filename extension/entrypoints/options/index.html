@@ -68,6 +68,39 @@
       <section id="settings" class="stack" hidden>
         <h1 data-en="Leon options">Options de Leon</h1>
         <div class="field">
+          <h2 data-en="Leon account">Compte Leon</h2>
+          <p id="account" hidden></p>
+          <p
+            id="connection-refused"
+            role="status"
+            class="muted"
+            data-en="Leon no longer accepts this connection: it was cut, for example in Leon's Settings. Click “Sign in” to connect the extension again, or “Sign out” to remove this connection."
+            hidden
+          >
+            Leon n'accepte plus cette connexion : elle a été coupée, par exemple dans les Réglages de
+            Leon. Cliquez sur « Se connecter » pour reconnecter l'extension, ou sur « Se déconnecter »
+            pour retirer cette connexion.
+          </p>
+          <div id="signed-in" class="field" hidden>
+            <p id="switch-account" class="muted"></p>
+            <div class="field-row">
+              <button type="button" id="sign-out" class="button" data-en="Sign out">
+                Se déconnecter
+              </button>
+            </div>
+          </div>
+          <div id="signed-out" class="field" hidden>
+            <div class="field-row">
+              <button type="button" id="sign-in" class="button primary" data-en="Sign in">
+                Se connecter
+              </button>
+            </div>
+            <p id="no-account" class="muted"></p>
+          </div>
+          <p id="sign-in-message" role="status"></p>
+        </div>
+        <hr />
+        <div class="field">
           <h2 data-en="Server address">Adresse du serveur</h2>
           <code id="server-url"></code>
           <p class="muted" data-en="Set when the extension is built.">

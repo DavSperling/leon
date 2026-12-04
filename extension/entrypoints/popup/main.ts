@@ -13,7 +13,8 @@ import { SERVER_URL } from '../../lib/api';
 import { browserStore } from '../../lib/browser-store';
 import { dateLocale, t, translatePage } from '../../lib/i18n';
 import { type DroppedCounts, type DropReason, takeDropped } from '../../lib/outbox';
-import { loadSettings, loadStatus, saveSettings } from '../../lib/settings';
+import { hasConsent, loadSettings, loadStatus, saveSettings } from '../../lib/settings';
+import { accountText, accountToShow } from '../../lib/sign-in';
 import { bindSiteSwitches, showSiteSwitches, siteOf } from '../../lib/site-switches';
 
 type Display = { label: string; tone: 'success' | 'warning' | 'danger' | 'info'; hint?: string };
@@ -23,18 +24,22 @@ const SERVER_HOST = new URL(SERVER_URL).host;
 const CONNECTION_DISPLAYS: Record<ConnectionToShow, Display> = {
   paused: { label: t('❚❚ En pause', '❚❚ Paused'), tone: 'info' },
   connected: { label: t('● Connecté', '● Connected'), tone: 'success' },
+  // L'accord donné (après « Se déconnecter », par exemple) : seul le jeton manque. Sinon, voir NO_CONSENT_HINTS.
   not_configured: {
     label: t('▲ Non configuré', '▲ Not set up'),
     tone: 'warning',
     hint: t(
-      'Acceptez la divulgation et collez un jeton dans les options.',
-      'Accept the disclosure and paste a token in the options.',
+      'Connectez-vous ou collez un jeton dans les options.',
+      'Sign in or paste a token in the options.',
     ),
   },
   unauthorized: {
     label: t('■ Jeton refusé', '■ Token rejected'),
     tone: 'danger',
-    hint: t('Collez un nouveau jeton dans les options.', 'Paste a new token in the options.'),
+    hint: t(
+      'Reconnectez l’extension ou collez un nouveau jeton dans les options.',
+      'Reconnect the extension or paste a new token in the options.',
+    ),
   },
   unreachable: {
     label: t('■ Serveur injoignable', '■ Server unreachable'),
@@ -50,6 +55,15 @@ const CONNECTION_DISPLAYS: Record<ConnectionToShow, Display> = {
       `Leon no longer has access to ${SERVER_HOST}. Turn it back on in your browser’s extension settings: captured exchanges are kept and will be sent afterwards.`,
     ),
   },
+};
+
+// Non configuré sans l'accord : un jeton déjà là reste branché une fois l'écran accepté (acceptConsent).
+const NO_CONSENT_HINTS = {
+  token: t('Acceptez l’écran de Leon dans les options.', 'Accept the Leon screen in the options.'),
+  none: t(
+    'Acceptez l’écran de Leon, puis connectez-vous ou collez un jeton dans les options.',
+    'Accept the Leon screen, then sign in or paste a token in the options.',
+  ),
 };
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -101,8 +115,8 @@ const DROP_CAUSES: Record<DropCause, string> = {
     'the server refused it (exchange too large or unreadable)',
   ),
   token: t(
-    'en attente quand le jeton a changé (rien ne part vers une autre organisation)',
-    'waiting when the token changed (nothing is sent to another organization)',
+    'en attente quand l’extension a été déconnectée, a changé de compte ou a été mise à jour (rien ne part vers un autre compte)',
+    'waiting when the extension was signed out, changed accounts or was updated (nothing is sent to another account)',
   ),
 };
 
@@ -154,8 +168,16 @@ async function render(): Promise<void> {
   const state = byId('state');
   state.textContent = display.label;
   state.className = `badge ${display.tone}`;
-  byId('hint').hidden = display.hint === undefined;
-  byId('hint-text').textContent = display.hint ?? '';
+  // Le compte vient du serveur (/me) : textContent seulement.
+  const account = accountToShow(settings, status);
+  byId('account').hidden = account === null;
+  byId('account').textContent = account ? accountText(account) : '';
+  const hint =
+    display === CONNECTION_DISPLAYS.not_configured && !hasConsent(settings)
+      ? NO_CONSENT_HINTS[settings.token === null ? 'none' : 'token']
+      : display.hint;
+  byId('hint').hidden = hint === undefined;
+  byId('hint-text').textContent = hint ?? '';
   // L'accès se rend dans les réglages du navigateur, pas dans les options de Leon.
   byId('hint-options').hidden = display === CONNECTION_DISPLAYS.access_removed;
   byId('paused-banner').hidden = !settings.paused;

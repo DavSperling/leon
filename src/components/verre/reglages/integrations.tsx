@@ -9,7 +9,7 @@ import { createTokenAction, revokeTokenAction } from '@/app/(app)/settings/actio
 import { toast } from '@/components/verre';
 import { DotPattern } from '@/components/verre/motion';
 import { Logo } from '@/components/verre/shell/brand';
-import { cn, formatDate, formatRelative } from '@/lib/verre';
+import { cn, formatDate, formatRelative, nb } from '@/lib/verre';
 import type { ApiTokenRow } from '@/server/auth/api-tokens';
 import {
   AppLogo,
@@ -595,25 +595,32 @@ function AddSheet({
           )}
         </AnimatePresence>
       )}
-      {last === 'extension' && (
-        <>
-          <p className="text-[14px] leading-[1.55] text-muted">{r('extensionLead')}</p>
-          <div className="mt-4">
-            <CopyField mono={false} value={extensionPrompt} />
-          </div>
-          <p className="mt-4 text-[13px] text-muted">
-            {r('extensionToken')}{' '}
-            <button
-              type="button"
-              onClick={onToken}
-              className="font-medium text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
-            >
-              {t('tokenLink')}
-            </button>
-            .
-          </p>
-        </>
-      )}
+      {last === 'extension' && <ExtensionPanel prompt={extensionPrompt} onToken={onToken} />}
     </Sheet>
+  );
+}
+
+/** Le corps du panneau de la tuile « Extension navigateur » ; à part pour que son test le lise tel qu'il s'affiche. */
+export function ExtensionPanel({ prompt, onToken }: { prompt: string; onToken: () => void }) {
+  const t = useTranslations('settings');
+  const r = useTranslations('reglages');
+  return (
+    <>
+      <p className="text-[14px] leading-[1.55] text-muted">{r('extensionLead')}</p>
+      <div className="mt-4">
+        <CopyField mono={false} value={prompt} />
+      </div>
+      <p className="mt-4 text-[13px] text-muted">
+        {nb(r('extensionToken'))}{' '}
+        <button
+          type="button"
+          onClick={onToken}
+          className="font-medium text-fg underline decoration-line-strong underline-offset-4 hover:decoration-fg"
+        >
+          {t('tokenLink')}
+        </button>
+        .
+      </p>
+    </>
   );
 }

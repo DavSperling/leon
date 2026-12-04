@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { UserManifest } from 'wxt';
 import config from '../wxt.config';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
@@ -114,5 +115,45 @@ describe('le zip des sources pour Mozilla', () => {
     ]) {
       expect(included(file), file).toBe(false);
     }
+  });
+});
+
+// X8, O2 : les paquets des magasins ne tiennent leur adresse, leurs identifiants et l'absence de `key` que des variables
+// posées par les scripts de package.json. On rejoue ces variables sur le manifeste de wxt.config.ts, et la notice pour
+// Mozilla doit citer le script mot pour mot.
+describe('les scripts des paquets des magasins', () => {
+  const scripts = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).scripts as Record<
+    string,
+    string
+  >;
+  const manifestOf = config.manifest as (env: { browser: string }) => UserManifest;
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['ext:zip', 'chrome'],
+    ['ext:zip:firefox', 'firefox'],
+  ])(
+    '%s construit pour leonmemory.com, sans clé, avec les identifiants des magasins',
+    (name, browser) => {
+      const [variables = '', args = ''] =
+        (scripts[name] ?? '').split('&&')[0]?.split('wxt zip') ?? [];
+      expect(/-b (\S+)/.exec(args)?.[1] ?? 'chrome').toBe(browser);
+      for (const [, key = '', value] of variables.matchAll(/\b([A-Z_]+)=(\S+)/g)) {
+        vi.stubEnv(key, value);
+      }
+      const manifest = manifestOf({ browser });
+      expect(manifest.key).toBeUndefined();
+      expect(manifest.host_permissions).toContain('https://leonmemory.com/*');
+      if (browser === 'firefox') {
+        expect(manifest.browser_specific_settings?.gecko?.id).toBe('leon@leonmemory.com');
+      }
+    },
+  );
+
+  it('la notice pour Mozilla cite ext:zip:firefox mot pour mot', () => {
+    expect(readFileSync(join(ROOT, 'extension/build-firefox.md'), 'utf8')).toContain(
+      scripts['ext:zip:firefox'],
+    );
   });
 });

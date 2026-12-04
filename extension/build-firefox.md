@@ -22,7 +22,7 @@ pnpm ext:zip:firefox
 `pnpm ext:zip:firefox` runs exactly:
 
 ```sh
-WXT_PUBLIC_LEON_URL=https://leonmemory.com wxt zip extension -b firefox
+WXT_PUBLIC_LEON_URL=https://leonmemory.com LEON_EXTENSION_STORE=1 wxt zip extension -b firefox
 ```
 
 ## Output

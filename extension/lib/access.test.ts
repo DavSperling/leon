@@ -14,6 +14,8 @@ const ALL: Access = { server: true, claude_ai: true, chatgpt: true };
 
 const CONFIGURED: Settings = {
   token: 'leon_jeton-invente',
+  account: null,
+  signedIn: false,
   consentAt: '2026-11-24T09:00:00.000Z',
   consentVersion: CONSENT_VERSION,
   sites: { claude_ai: true, chatgpt: true },
@@ -54,10 +56,10 @@ describe('checkAccess', () => {
     ).toEqual({ server: true, claude_ai: true, chatgpt: false });
   });
 
-  it('suit le serveur de la version', async () => {
+  it('suit le serveur de la version, par le motif sans port du manifeste', async () => {
     const access = await checkAccess(
       'http://localhost:3000',
-      async ({ origins }) => origins[0] !== 'http://localhost:3000/*',
+      async ({ origins }) => origins[0] !== 'http://localhost/*',
     );
     expect(access.server).toBe(false);
   });

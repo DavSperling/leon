@@ -3,6 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
 import {
   API_TOKEN_PATTERN,
+  EXTENSION_TOKEN_NAME,
   USAGES_BODY_MAX_BYTES,
   UsagesRequestSchema,
 } from '@/capture/api-contract';
@@ -32,8 +33,6 @@ import {
 const BODY_MAX_BYTES = 2 * 1024;
 const NAME_MAX_CHARS = 60;
 const NAME_FALLBACK = 'ordinateur';
-// X5 du plan de l'extension : le nom de la ligne d'un code `k: 'extension'`, quel que soit le `nom` envoyé.
-const EXTENSION_NAME = 'Extension';
 
 const BodySchema = z.strictObject({ code: z.string(), nom: z.string() });
 
@@ -78,13 +77,13 @@ export const computerRoutes = new Hono<ComputerEnv>()
 
       // La sorte vient du code signé, jamais du corps : une extension n'a ni nom choisi ni case (X5).
       const extension = claims.k === 'extension';
-      const ordinateur = extension ? EXTENSION_NAME : cleanName(nom);
+      const ordinateur = extension ? EXTENSION_TOKEN_NAME : cleanName(nom);
       const { organizationName, email } = await getViewerProfile(ctx);
       let registered: Awaited<ReturnType<typeof registerApiToken>>;
       try {
         registered = await registerApiToken(
           ctx,
-          extension ? EXTENSION_NAME : `${COMPUTER_TOKEN_PREFIX}${ordinateur}`,
+          extension ? EXTENSION_TOKEN_NAME : `${COMPUTER_TOKEN_PREFIX}${ordinateur}`,
           c.var.token,
           extension ? 'extension' : 'ordinateur',
         );

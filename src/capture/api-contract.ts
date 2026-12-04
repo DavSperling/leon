@@ -41,6 +41,9 @@ export const ComputerResponseSchema = z.object({
   refus: z.array(z.string()).catch([]),
 });
 export type ComputerResponse = z.infer<typeof ComputerResponseSchema>;
+// X5 du plan de l'extension : `ordinateur` dans la 201 d'un code d'extension, quel que soit le `nom` envoyé. L'extension
+// refuse toute autre valeur.
+export const EXTENSION_TOKEN_NAME = 'Extension';
 
 export const ViewerProfileSchema = z.object({
   userId: z.uuid(),

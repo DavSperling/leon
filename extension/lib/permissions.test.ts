@@ -1,12 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { hostPermissionsFor, serverUrlFromEnv } from './permissions';
+import { hostPermissionsFor, serverHostPattern, serverUrlFromEnv } from './permissions';
+
+describe('serverHostPattern', () => {
+  it('rend le motif sans le port, que Firefox ne lit pas', () => {
+    expect(serverHostPattern('http://localhost:3104')).toBe('http://localhost/*');
+    expect(serverHostPattern('http://127.0.0.1:3000')).toBe('http://127.0.0.1/*');
+  });
+
+  it('laisse la production telle quelle : le manifeste des magasins ne change pas', () => {
+    expect(serverHostPattern('https://leonmemory.com')).toBe('https://leonmemory.com/*');
+  });
+});
 
 describe('hostPermissionsFor', () => {
-  it('liste les sites captés puis le serveur', () => {
-    expect(hostPermissionsFor('http://localhost:3000')).toEqual([
+  it('liste les sites captés puis le serveur, sans port', () => {
+    expect(hostPermissionsFor('http://localhost:3104')).toEqual([
       'https://claude.ai/*',
       'https://chatgpt.com/*',
-      'http://localhost:3000/*',
+      'http://localhost/*',
     ]);
   });
 });

@@ -181,8 +181,8 @@ export default async function SettingsPage({
             instructions={claudeCodeInstructions(claude)}
             address={RESOURCE}
             serverUrl={serverUrl}
-            // La demande à coller dans Claude Code : il construit l'extension et la charge dans Chrome ; le jeton
-            // reste à l'utilisateur, qui le colle lui-même.
+            // La demande à coller dans Claude Code : il construit l'extension et la charge dans Chrome ; la
+            // connexion (« Se connecter », ou un jeton collé) reste à l'utilisateur.
             extensionPrompt={t('extensionPrompt', { serverUrl })}
           />
         ),

@@ -263,7 +263,8 @@ const SECTIONS: LegalSection[] = [
         </List>
         <p>
           Each message is cut at 20,000 characters. The extension never sends the address of the
-          page, attachments, or the reasoning and tool calls of the AI model. Before an exchange is
+          page, attachments, or the reasoning and tool calls of the AI model; the conversation
+          identifier it sends can also appear in the conversation’s address. Before an exchange is
           stored in the extension or sent, the API keys and tokens it recognizes are masked, in the
           messages and in the title, and Leon masks them again when it receives them; a secret
           written in ordinary words may not be recognized. Until they are sent, captured exchanges
@@ -273,17 +274,18 @@ const SECTIONS: LegalSection[] = [
         <p>
           <strong>How it reads them.</strong> A script of the extension runs in the claude.ai and
           chatgpt.com pages. It reads the messages you send and the replies the site sends back to
-          your browser, as they arrive in the tab, and changes nothing on the page. All of the
-          extension’s code is in the package you install: it loads no code from elsewhere, and it
-          calls no server other than leonmemory.com.
+          your browser, as they arrive in the tab, and changes nothing that the page shows, sends or
+          receives. All of the extension’s code is in the package you install: it loads no code from
+          elsewhere, and it calls no server other than leonmemory.com.
         </p>
         <p>
           <strong>Why, and who can read them.</strong> Leon stores and indexes your conversations so
           you can find them through search in Leon and get answers that use them. A captured
           conversation can be read by you, by the people you open your conversations to and, on the
-          Leon website, by the managers above you: it isn’t shared with your team. To answer your
-          questions and theirs, Leon may send relevant passages to the provider of its AI model, as
-          described in <A href="#ai">AI processing</A>. <A href="#sharing">Who receives data</A>,{' '}
+          Leon website, by the managers above you: it isn’t shared with your team. To make them
+          searchable, Leon sends passages of them to a search model, and to answer your questions
+          and theirs, it may send relevant passages to the provider of its AI model, as described in{' '}
+          <A href="#ai">AI processing</A>. <A href="#sharing">Who receives data</A>,{' '}
           <A href="#retention">How long we keep data</A> and <A href="#rights">Your rights</A> apply
           to these conversations as to the rest of your data.
         </p>
@@ -292,9 +294,9 @@ const SECTIONS: LegalSection[] = [
           window of your browser opens on leonmemory.com, where you sign in if needed and click
           “Authorize”. The extension creates its own token, and the page sees only a fingerprint of
           it. This token lets the extension do three things only: send your claude.ai and ChatGPT
-          conversations to Leon, read the name and email address of your account and the name of
-          your workspace, which it shows you, and disconnect itself. It cannot read anything else in
-          Leon.
+          conversations to Leon, read your account’s name, email address and identifier and your
+          workspace’s name and identifier (it shows you the workspace and the email address), and
+          disconnect itself. It cannot read anything else in Leon.
         </p>
         <p>
           You can instead paste a personal token, created in Leon’s Settings, into the extension’s
@@ -305,13 +307,14 @@ const SECTIONS: LegalSection[] = [
         <p>
           Either token is kept in the extension’s storage in your browser and sent to leonmemory.com
           with each call. Leon keeps only a hash of it (SHA-256) and its last four characters, which
-          help you recognize it in Settings. Neither token expires: it works until it is revoked.
+          help you recognize it in Settings. Neither token expires: it works until it is revoked, or
+          until you leave the workspace or delete your account.
         </p>
         <p>
           <strong>Your controls.</strong> In the extension, you can turn capture off for each site
           and pause it at any time: while a site is off or capture is paused, nothing is captured
           there and the exchanges already waiting are not sent. After “Sign in”, “Sign out” asks
-          Leon to revoke the extension’s token, then deletes the token, your account details and the
+          Leon to revoke the extension’s token, then deletes the token, the account it shows and the
           exchanges not yet sent from the extension, even if Leon does not answer; if Leon does not
           confirm, the extension tells you to disconnect it in Leon’s Settings. A pasted token is
           removed by emptying its field and saving; the extension never revokes it, so revoke it in
@@ -331,9 +334,9 @@ const SECTIONS: LegalSection[] = [
           <strong>Firefox.</strong> When you install the extension, Firefox lists the data the
           extension requires in three categories, in Firefox’s words: “personal communications”, the
           text of your messages and of the replies; “website content”, what the extension reads from
-          the claude.ai and chatgpt.com replies, such as the identifiers and titles of
-          conversations; and “authentication information”, your Leon token, sent to leonmemory.com
-          with each call.
+          the two sites’ conversation calls (the page’s requests and the site’s replies), such as
+          the identifiers and titles of conversations; and “authentication information”, your Leon
+          token, sent to leonmemory.com with each call.
         </p>
       </>
     ),

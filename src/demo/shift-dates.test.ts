@@ -34,6 +34,12 @@ describe('shiftDates', () => {
     expect(shiftDates('2026-03-01T09:00:00+01:00', -1)).toBe('2026-02-28T09:00:00+01:00');
   });
 
+  it('garde l’heure de Paris par-delà un changement d’heure, pas celle des autres fuseaux', () => {
+    expect(shiftDates('2026-12-04T15:00:00+01:00', 210)).toBe('2027-07-02T15:00:00+02:00');
+    expect(shiftDates('2026-10-21T16:40:00+02:00', 30)).toBe('2026-11-20T16:40:00+01:00');
+    expect(shiftDates('2026-12-03T17:20:00-05:00', 210)).toBe('2027-07-01T17:20:00-05:00');
+  });
+
   it('ne touche ni aux textes, ni à un jour sans heure, ni à ce qui n’est pas une chaîne', () => {
     const data = {
       reference_day: '2026-12-04',

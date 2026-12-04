@@ -33,7 +33,9 @@ function deployedCommit(hostname: string): string | null {
   let onMain: boolean;
   try {
     clean = git('status', '--porcelain') === '';
-    onMain = git('rev-parse', 'HEAD') === git('rev-parse', 'origin/main');
+    // Le main de GitHub lu à l'instant, pas la référence locale `origin/main`, qui peut dater du dernier fetch.
+    const remoteMain = git('ls-remote', 'origin', 'refs/heads/main').split(/\s/)[0];
+    onMain = git('rev-parse', 'HEAD') === remoteMain;
   } catch {
     throw new Error(`${ON_MAIN} (git could not be read here.)`);
   }

@@ -1,0 +1,10 @@
+{
+  "name": "nouchka-storefront",
+  "version": "0.4.0",
+  "private": true,
+  "description": "Checkout service of the Nouchka online shop: order totals and VAT.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  }
+}

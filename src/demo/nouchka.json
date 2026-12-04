@@ -1,0 +1,456 @@
+{
+  "workspace": {
+    "name": "Nouchka",
+    "domain": "nouchka.com",
+    "language": "en",
+    "fictional": true,
+    "note": "Demo workspace. All people, companies, orders and figures are made up."
+  },
+  "members": [
+    {
+      "name": "Riemann Poincaré",
+      "email": "riemann.poincare@nouchka.com",
+      "role": "admin",
+      "title": "Co-founder & CEO",
+      "department": "leadership",
+      "job": "ceo",
+      "demo_login": true
+    },
+    {
+      "name": "Sophie Germain",
+      "email": "sophie.germain@nouchka.com",
+      "role": "member",
+      "title": "Operations & Wholesale",
+      "department": "sales",
+      "job": "accountManager",
+      "manager": "riemann.poincare@nouchka.com"
+    },
+    {
+      "name": "Emmy Noether",
+      "email": "emmy.noether@nouchka.com",
+      "role": "member",
+      "title": "Studio Lead",
+      "department": "operations",
+      "job": "other",
+      "manager": "riemann.poincare@nouchka.com"
+    },
+    {
+      "name": "Évariste Galois",
+      "email": "evariste.galois@nouchka.com",
+      "role": "member",
+      "title": "Growth & E-commerce",
+      "department": "marketing",
+      "job": "growth",
+      "manager": "riemann.poincare@nouchka.com"
+    },
+    {
+      "name": "Kurt Gödel",
+      "email": "kurt.godel@nouchka.com",
+      "role": "member",
+      "title": "Finance (part-time)",
+      "department": "operations",
+      "job": "financialController",
+      "manager": "riemann.poincare@nouchka.com"
+    },
+    {
+      "name": "Ada Lovelace",
+      "email": "ada.lovelace@nouchka.com",
+      "role": "member",
+      "title": "Web & Shopify",
+      "department": "engineering",
+      "job": "fullstack",
+      "manager": "evariste.galois@nouchka.com"
+    }
+  ],
+  "contacts": [
+    { "email": "grace.holloway@thehalden.example", "name": "Grace Holloway" },
+    { "email": "exhibitors@brooklyndesignmarket.example", "name": "Brooklyn Design Market" },
+    { "email": "commercial@argilesmartel.example", "name": "Argiles Martel" }
+  ],
+  "items": [
+    {
+      "id": "linear-NOU-142",
+      "source": "linear",
+      "kind": "issue",
+      "title": "NOU-142 Kiln #2 thermocouple failure",
+      "author": "emmy.noether@nouchka.com",
+      "created_at": "2026-11-12T09:14:00+01:00",
+      "status": "Done",
+      "assignee": "emmy.noether@nouchka.com",
+      "body": "Kiln #2 stopped mid-firing last night at 1,040°C. Error E-07, thermocouple reading drops to zero.\nThe whole load is lost (about 180 dinner plates, glaze test batch for the Halden order).\nKilnworks can send a technician on Nov 24 at the earliest. Replacement part ordered today.\nUntil then we only have kiln #1, which halves our firing capacity.",
+      "comments": [
+        {
+          "author": "emmy.noether@nouchka.com",
+          "created_at": "2026-11-24T16:40:00+01:00",
+          "body": "Technician came this morning. New thermocouple installed, test firing to 1,240°C OK. Kiln #2 back in production tomorrow."
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "slack-studio-001",
+      "source": "slack",
+      "kind": "message",
+      "channel": "#studio",
+      "author": "emmy.noether@nouchka.com",
+      "created_at": "2026-11-13T08:52:00+01:00",
+      "title": "Kiln #2 down",
+      "body": "Heads up: kiln #2 is down until at least Nov 24 (see NOU-142). We lost last night's load.\nWith one kiln we can do roughly 300 plates a week instead of 600. Halden is the order I'm worried about.",
+      "replies": [
+        {
+          "author": "sophie.germain@nouchka.com",
+          "created_at": "2026-11-13T09:05:00+01:00",
+          "body": "Ok. How many of the 1,200 Halden pieces can we realistically finish by Jan 15 ?"
+        },
+        {
+          "author": "emmy.noether@nouchka.com",
+          "created_at": "2026-11-13T09:31:00+01:00",
+          "body": "600 for sure. All 1,200 only if nothing else breaks, and I would not bet on it."
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "slack-ops-001",
+      "source": "slack",
+      "kind": "message",
+      "channel": "#ops",
+      "author": "sophie.germain@nouchka.com",
+      "created_at": "2026-11-14T11:20:00+01:00",
+      "title": "Halden order at risk",
+      "body": "The Halden order (H-2291, 1,200 pieces, due Jan 15) is at risk because of kiln #2.\nMy plan: tell Grace now rather than in January. Offer a split shipment, 600 on Jan 15 and the rest two weeks later, plus a discount. Thinking 10% on the full order. @Riemann ok for 10% ?",
+      "replies": [
+        {
+          "author": "riemann.poincare@nouchka.com",
+          "created_at": "2026-11-14T11:48:00+01:00",
+          "body": "Yes, 10% is fine. Better to lose a bit of margin than the client. Send it today or Monday."
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "gmail-halden-001",
+      "source": "gmail",
+      "kind": "email_thread",
+      "title": "Order H-2291: update on your delivery",
+      "author": "sophie.germain@nouchka.com",
+      "participants": [
+        "sophie.germain@nouchka.com",
+        "grace.holloway@thehalden.example",
+        "riemann.poincare@nouchka.com"
+      ],
+      "created_at": "2026-11-17T10:02:00+01:00",
+      "messages": [
+        {
+          "from": "sophie.germain@nouchka.com",
+          "to": ["grace.holloway@thehalden.example"],
+          "cc": ["riemann.poincare@nouchka.com"],
+          "date": "2026-11-17T10:02:00+01:00",
+          "body": "Hi Grace,\n\nI'd rather tell you now than in January: one of our two kilns broke down last week, and it puts the Jan 15 delivery of order H-2291 at risk.\n\nHere is what we propose:\n1. 600 pieces delivered on Jan 15 as planned.\n2. The remaining 600 delivered on Jan 29.\n3. 10% off the full order, to thank you for your patience.\n\nThe kiln is being repaired on Nov 24 and we'll confirm the dates right after.\n\nSorry for the trouble,\nSophie Germain\nOperations, Nouchka"
+        },
+        {
+          "from": "grace.holloway@thehalden.example",
+          "to": ["sophie.germain@nouchka.com"],
+          "cc": ["riemann.poincare@nouchka.com"],
+          "date": "2026-11-18T15:37:00-05:00",
+          "body": "Hi Sophie,\n\nThanks for the heads up, appreciated.\nThe split works for us. Two requests:\n1. The first batch on Jan 15 should be all 600 dinner plates (12 in). We open the new restaurant floor on Jan 20 and need those first. Side plates can come on the 29th.\n2. Please apply the 10% on the final invoice rather than splitting it across two invoices.\n\nBest,\nGrace Holloway\nPurchasing, The Halden Hotel"
+        },
+        {
+          "from": "sophie.germain@nouchka.com",
+          "to": ["grace.holloway@thehalden.example"],
+          "cc": ["riemann.poincare@nouchka.com"],
+          "date": "2026-11-19T09:10:00+01:00",
+          "body": "Hi Grace,\n\nConfirmed on both points: all 600 dinner plates on Jan 15, the 600 side plates on Jan 29, and the 10% on the final invoice.\n\nSophie"
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "slack-ops-002",
+      "source": "slack",
+      "kind": "message",
+      "channel": "#ops",
+      "author": "sophie.germain@nouchka.com",
+      "created_at": "2026-11-19T09:15:00+01:00",
+      "title": "Halden accepted",
+      "body": "Halden accepted the split 🙌\nJan 15: all 600 dinner plates (12 in). Jan 29: the 600 side plates. 10% on the final invoice only.\n@Emmy can you plan production in that order ?",
+      "replies": [
+        {
+          "author": "emmy.noether@nouchka.com",
+          "created_at": "2026-11-19T09:40:00+01:00",
+          "body": "Yes. Dinner plates first, starting as soon as kiln #2 is back."
+        },
+        {
+          "author": "riemann.poincare@nouchka.com",
+          "created_at": "2026-11-19T10:02:00+01:00",
+          "body": "Great job Sophie. Log it in Linear so finance sees the discount."
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "linear-NOU-148",
+      "source": "linear",
+      "kind": "issue",
+      "title": "NOU-148 Halden H-2291 split shipment",
+      "author": "sophie.germain@nouchka.com",
+      "assignee": "emmy.noether@nouchka.com",
+      "created_at": "2026-11-19T10:20:00+01:00",
+      "status": "In Progress",
+      "body": "Client accepted a split shipment (see email thread Nov 17 to 19).\n- Batch 1, due Jan 15: 600 dinner plates, 12 in, Sable glaze\n- Batch 2, due Jan 29: 600 side plates, 8 in, Sable glaze\n- 10% discount on the full order, applied on the final invoice only (@Kurt)",
+      "comments": [
+        {
+          "author": "kurt.godel@nouchka.com",
+          "created_at": "2026-11-19T14:02:00+01:00",
+          "body": "Noted. Final invoice will be $37,200 minus 10% = $33,480."
+        },
+        {
+          "author": "emmy.noether@nouchka.com",
+          "created_at": "2026-12-01T17:30:00+01:00",
+          "body": "Batch 1 progress: 410 of 600 dinner plates fired and glazed. On track for Jan 15."
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "drive-halden-order",
+      "source": "drive",
+      "kind": "document",
+      "title": "The Halden Hotel, order H-2291",
+      "author": "sophie.germain@nouchka.com",
+      "created_at": "2026-10-02T14:00:00+02:00",
+      "body": "Client: The Halden Hotel, Brooklyn NY. Contact: Grace Holloway, Purchasing.\nOrder date: Oct 2, 2026. Original delivery date: Jan 15, 2027.\n\n| Item | Qty | Unit price | Total |\n| Dinner plate 12 in, Sable glaze | 600 | $38 | $22,800 |\n| Side plate 8 in, Sable glaze | 600 | $24 | $14,400 |\n| Total | 1,200 | | $37,200 |\n\nTerms: 30% deposit paid Oct 9. Balance on delivery. Shipping by sea to Port Newark, then truck.\nUpdate Nov 19: split shipment agreed, see NOU-148.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "drive-pricing-review",
+      "source": "drive",
+      "kind": "document",
+      "title": "Q1 2027 pricing review",
+      "author": "kurt.godel@nouchka.com",
+      "created_at": "2026-11-20T18:05:00+01:00",
+      "body": "Why we need to look at prices\n\nOur costs moved a lot since July:\n- Clay from Argiles Martel: +14% (two increases, July and October)\n- Shipping, EU and US: +6%\n- Glaze pigments: flat\n\nGross margin on tableware went from 61% (H1 2026) to 54% (October and November).\n\nOptions\n\nA. +8% on all prices, retail and wholesale, from Jan 6. Margin back to about 59%.\nB. +12% on wholesale only, retail unchanged. Margin about 57%, but our wholesale contracts are fixed until March 31.\nC. No price change. Raise the free shipping threshold from $150 to $200. Margin about 56%.\n\nMy recommendation: a mix. Retail +8% from Jan 6, wholesale +10% on new contracts from April 1, free shipping threshold to $175.\n\nRetail prices today: dinner plate $42, side plate $28, bowl $32, mug $26.\nWholesale prices today: dinner plate $38, side plate $24, bowl $27, mug $21.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "slack-pricing-001",
+      "source": "slack",
+      "kind": "message",
+      "channel": "#pricing",
+      "author": "evariste.galois@nouchka.com",
+      "created_at": "2026-11-21T10:12:00+01:00",
+      "title": "Retail price increase timing",
+      "body": "Read Kurt's doc. I'm fine with +8% on retail, but not before the holidays. November and December are 41% of our yearly retail revenue. Raising prices on Black Friday week would be a mistake.\nJan 6 works for me.",
+      "replies": [
+        {
+          "author": "sophie.germain@nouchka.com",
+          "created_at": "2026-11-21T10:40:00+01:00",
+          "body": "On wholesale: all our contracts are fixed until March 31, so nothing can change before April 1 anyway. Halden, Ostra Group and the two Paris restaurants renew in April."
+        },
+        {
+          "author": "kurt.godel@nouchka.com",
+          "created_at": "2026-11-21T11:02:00+01:00",
+          "body": "Agreed. Then the real question is whether we warn wholesale clients now or in January."
+        },
+        {
+          "author": "sophie.germain@nouchka.com",
+          "created_at": "2026-11-21T11:15:00+01:00",
+          "body": "I'd rather warn them in January, once Halden has received batch 1. Not while they're waiting on a late order."
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "drive-pricing-sync-notes",
+      "source": "drive",
+      "kind": "document",
+      "title": "Meeting notes: pricing sync, Nov 25",
+      "author": "riemann.poincare@nouchka.com",
+      "created_at": "2026-11-25T16:30:00+01:00",
+      "body": "Attendees: Riemann, Kurt, Évariste, Sophie\n\nDecided\n- No price change before Jan 6, 2027 (holiday season).\n- Retail: +8% on Jan 6.\n- Free shipping threshold: from $150 to $175 on Jan 6.\n\nLeaning, not final\n- Wholesale: +10% on new and renewed contracts from April 1.\n\nOpen question\n- When to tell wholesale clients. Sophie wants January, after Halden batch 1. Kurt wants December so they can budget.\n\nActions\n- Riemann: write the pricing note to the whole team by Dec 5.\n- Kurt: update the cost sheet with option retail +8%.\n- Ada: prepare new prices in Shopify, scheduled for Jan 6.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "slack-dm-kurt-001",
+      "source": "slack",
+      "kind": "message",
+      "channel": "DM Kurt Gödel",
+      "author": "kurt.godel@nouchka.com",
+      "created_at": "2026-12-01T09:20:00+01:00",
+      "title": "Cost sheet updated",
+      "visible_to": ["riemann.poincare@nouchka.com", "kurt.godel@nouchka.com"],
+      "body": "Updated the cost sheet. With retail +8% on Jan 6 and the $175 shipping threshold, tableware margin goes back to 58% in Q1. With wholesale +10% from April, 60% in Q2.",
+      "url": null
+    },
+    {
+      "id": "linear-NOU-155",
+      "source": "linear",
+      "kind": "issue",
+      "title": "NOU-155 Schedule Jan 6 price update in Shopify",
+      "author": "riemann.poincare@nouchka.com",
+      "assignee": "ada.lovelace@nouchka.com",
+      "created_at": "2026-11-26T09:00:00+01:00",
+      "status": "Todo",
+      "body": "From the pricing sync on Nov 25.\n- Retail +8% on all tableware, live Jan 6 at 00:01 CET\n- Free shipping threshold $150 → $175\n- Do not touch wholesale price lists\nWait for the final team note before scheduling.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "gmail-bdm-001",
+      "source": "gmail",
+      "kind": "email_thread",
+      "title": "Brooklyn Design Market 2027: booth B14 confirmed",
+      "author": "exhibitors@brooklyndesignmarket.example",
+      "participants": [
+        "exhibitors@brooklyndesignmarket.example",
+        "evariste.galois@nouchka.com",
+        "riemann.poincare@nouchka.com"
+      ],
+      "created_at": "2026-11-10T16:00:00-05:00",
+      "messages": [
+        {
+          "from": "exhibitors@brooklyndesignmarket.example",
+          "to": ["evariste.galois@nouchka.com"],
+          "cc": ["riemann.poincare@nouchka.com"],
+          "date": "2026-11-10T16:00:00-05:00",
+          "body": "Hello Évariste,\n\nWe're happy to confirm booth B14 (10 x 10 ft) for Nouchka at Brooklyn Design Market 2027.\n\nShow dates: Feb 19 to 21, 2027. Setup: Feb 18, 8am to 6pm.\nInvoice: $4,200, due by Dec 15, 2026, to keep the booth.\nExhibitor guide attached.\n\nBrooklyn Design Market team"
+        },
+        {
+          "from": "evariste.galois@nouchka.com",
+          "to": ["exhibitors@brooklyndesignmarket.example"],
+          "cc": ["riemann.poincare@nouchka.com"],
+          "date": "2026-11-11T09:30:00+01:00",
+          "body": "Great news, thank you. We'll pay before Dec 15. Can we have one more badge for a fourth team member ?\n\nÉvariste"
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "slack-us-launch-001",
+      "source": "slack",
+      "kind": "message",
+      "channel": "#us-launch",
+      "author": "evariste.galois@nouchka.com",
+      "created_at": "2026-11-12T14:05:00+01:00",
+      "title": "Brooklyn Design Market plan",
+      "body": "We got booth B14 at Brooklyn Design Market, Feb 19 to 21 🎉\nPlan:\n- Samples ship from Montreuil by Feb 5 at the latest (sea is too slow, air freight)\n- Team on site: Riemann, Sophie, me, and Emmy if the studio can spare her\n- Goal: 25 qualified wholesale leads, restaurants and boutique hotels\n@Kurt invoice is $4,200, due Dec 15.",
+      "replies": [
+        {
+          "author": "kurt.godel@nouchka.com",
+          "created_at": "2026-11-12T15:00:00+01:00",
+          "body": "Will pay it the week of Dec 8."
+        },
+        {
+          "author": "emmy.noether@nouchka.com",
+          "created_at": "2026-11-12T15:20:00+01:00",
+          "body": "I can come if kiln #2 is back by then. Let's decide mid January."
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "linear-NOU-151",
+      "source": "linear",
+      "kind": "issue",
+      "title": "NOU-151 Ship trade show samples to Brooklyn",
+      "author": "evariste.galois@nouchka.com",
+      "assignee": "sophie.germain@nouchka.com",
+      "created_at": "2026-11-12T14:30:00+01:00",
+      "status": "Todo",
+      "body": "Due Feb 5, 2027. Air freight.\nSample set: 2 full place settings in each of the 4 glazes (Sable, Ardoise, Lait, Rouille), 6 mugs, 4 serving bowls.\nShip to Nouchka showroom, Brooklyn. Insurance required.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "linear-NOU-139",
+      "source": "linear",
+      "kind": "issue",
+      "title": "NOU-139 Checkout charges EU VAT to B2B customers with a valid VAT number",
+      "author": "ada.lovelace@nouchka.com",
+      "assignee": "riemann.poincare@nouchka.com",
+      "created_at": "2026-11-16T11:00:00+01:00",
+      "status": "In Progress",
+      "body": "Since the Shopify migration, business customers in Germany and Italy who enter a valid VAT number still get charged VAT at checkout. Two customers complained (orders #10482 and #10517).\nOnce fixed, refund the VAT on those two orders.",
+      "comments": [
+        {
+          "author": "ada.lovelace@nouchka.com",
+          "created_at": "2026-11-28T18:10:00+01:00",
+          "body": "Cause found: the VAT exemption check still reads the old field `vat_number`. The new checkout sends it as `buyer_vat_id`. Fix is in `src/checkout/vat.ts`, plus a test with a German and an Italian VAT number. I'm off until Dec 7, @Riemann can you take it ?"
+        },
+        {
+          "author": "riemann.poincare@nouchka.com",
+          "created_at": "2026-11-28T18:40:00+01:00",
+          "body": "Yes, I'll take it."
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "slack-web-001",
+      "source": "slack",
+      "kind": "message",
+      "channel": "#web",
+      "author": "riemann.poincare@nouchka.com",
+      "created_at": "2026-12-02T10:30:00+01:00",
+      "title": "Taking NOU-139",
+      "body": "Taking NOU-139 (VAT on B2B checkout) today since Ada is off. Will refund #10482 and #10517 once it's live.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "slack-studio-002",
+      "source": "slack",
+      "kind": "message",
+      "channel": "#studio",
+      "author": "emmy.noether@nouchka.com",
+      "created_at": "2026-11-27T12:00:00+01:00",
+      "title": "Hiring a second ceramicist",
+      "body": "We're hiring a second ceramicist for the studio. 3 candidates shortlisted, interviews Dec 8 to 10. Job description is in Drive. If you know someone great, send them my way.",
+      "visible_to": "workspace",
+      "url": null
+    },
+    {
+      "id": "drive-salary-bands",
+      "source": "drive",
+      "kind": "document",
+      "title": "Salary bands 2027 (confidential)",
+      "author": "kurt.godel@nouchka.com",
+      "created_at": "2026-11-29T10:00:00+01:00",
+      "visible_to": ["riemann.poincare@nouchka.com", "kurt.godel@nouchka.com"],
+      "body": "Confidential. Riemann and Kurt only.\nStudio ceramicist: €34k to €42k. Senior ceramicist: €42k to €52k. Ops coordinator: €38k to €46k.\nBudget for 2027 raises: 4% of payroll.",
+      "url": null
+    },
+    {
+      "id": "gmail-argiles-001",
+      "source": "gmail",
+      "kind": "email_thread",
+      "title": "Argiles Martel: price update January 2027",
+      "author": "commercial@argilesmartel.example",
+      "participants": ["commercial@argilesmartel.example", "kurt.godel@nouchka.com"],
+      "created_at": "2026-10-14T09:00:00+02:00",
+      "messages": [
+        {
+          "from": "commercial@argilesmartel.example",
+          "to": ["kurt.godel@nouchka.com"],
+          "date": "2026-10-14T09:00:00+02:00",
+          "body": "Bonjour Kurt,\n\nFollowing the energy cost increase, our stoneware clay price will rise by 6% on Nov 1, on top of the July increase.\nNew price: €1.42 per kg, delivered Montreuil.\n\nBest regards,\nArgiles Martel"
+        }
+      ],
+      "visible_to": "workspace",
+      "url": null
+    }
+  ]
+}

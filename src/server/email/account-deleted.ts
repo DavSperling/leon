@@ -1,6 +1,7 @@
 import { createTranslator } from 'next-intl';
 import type { Locale } from '@/i18n/request';
 import { env } from '@/server/env';
+import { postToResend } from './resend';
 
 // Le nom de l'organisation est choisi par chacun : il entre dans du HTML.
 const escapeHtml = (text: string) =>
@@ -38,15 +39,5 @@ export async function sendDeletionEmails(input: {
       .map((text) => `<p>${text}</p>`)
       .join(''),
   }));
-  const response = await fetch('https://api.resend.com/emails/batch', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${env.RESEND_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(emails),
-    // Un Resend qui ne répond pas ne doit pas retenir la redirection.
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) throw new Error(`Deletion email failed (${response.status})`);
+  await postToResend('/emails/batch', emails);
 }

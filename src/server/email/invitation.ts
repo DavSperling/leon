@@ -1,6 +1,7 @@
 import { createTranslator } from 'next-intl';
 import type { Locale } from '@/i18n/request';
 import { env } from '@/server/env';
+import { postToResend } from './resend';
 
 // Les noms (de l'organisation, de qui invite) sont choisis par chacun : ils entrent dans du HTML.
 const escapeHtml = (text: string) =>
@@ -31,23 +32,14 @@ export async function sendInvitationEmail(input: {
     organization: escapeHtml(input.organizationName),
     date: input.expiresAt.toLocaleDateString(input.locale, { dateStyle: 'long' }),
   };
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${env.RESEND_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from: env.LEON_EMAIL_FROM,
-      to: [input.to],
-      // Le sujet n'est pas du HTML : les noms tels quels.
-      subject: t('subject', {
-        inviter: input.inviterName,
-        organization: input.organizationName,
-      }),
-      html: `<p>${t('intro', values)}</p><p><a href="${escapeHtml(input.url)}">${t('action', values)}</a></p><p>${t('note', values)}</p>`,
+  await postToResend('/emails', {
+    from: env.LEON_EMAIL_FROM,
+    to: [input.to],
+    // Le sujet n'est pas du HTML : les noms tels quels.
+    subject: t('subject', {
+      inviter: input.inviterName,
+      organization: input.organizationName,
     }),
-    signal: AbortSignal.timeout(10_000),
+    html: `<p>${t('intro', values)}</p><p><a href="${escapeHtml(input.url)}">${t('action', values)}</a></p><p>${t('note', values)}</p>`,
   });
-  if (!response.ok) throw new Error(`Invitation email failed (${response.status})`);
 }

@@ -14,6 +14,7 @@ import { setFollowed, setSeeAll } from '@/server/auth/organisation';
 import { authAttemptAllowed } from '@/server/auth/rate-limit';
 import { getSession, requestHeaders, requireUserContext } from '@/server/auth/session';
 import { mailConfigured, sendInvitationEmail } from '@/server/email/invitation';
+import { isBlockedRecipient } from '@/server/email/resend';
 import { env } from '@/server/env';
 import { logError } from '@/server/log';
 
@@ -87,7 +88,8 @@ export async function sendInvitationEmailAction(
 ): Promise<{ ok: true } | { error: SendInvitationError }> {
   const ctx = await requireUserContext();
   const address = AddressSchema.safeParse(typeof email === 'string' ? email.trim() : email);
-  if (!address.success) return { error: 'address' };
+  // Une adresse de la démo (resend.ts) ne recevrait rien : le dire plutôt qu'afficher « Envoyé ».
+  if (!address.success || isBlockedRecipient(address.data)) return { error: 'address' };
   if (!mailConfigured()) return { error: 'unconfigured' };
   const token = typeof url === 'string' ? URL_TOKEN.exec(url)?.[1] : undefined;
   const invitation = token ? await invitationToSend(ctx, token) : null;

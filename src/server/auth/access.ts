@@ -4,6 +4,7 @@ import { localeOf } from '@/i18n/request';
 import { isAdmin } from '@/server/admin/stats';
 import { db } from '@/server/db/client';
 import { members, users } from '@/server/db/schema/auth';
+import { postToResend } from '@/server/email/resend';
 import { env } from '@/server/env';
 import { logError } from '@/server/log';
 
@@ -28,13 +29,7 @@ const escapeHtml = (text: string) =>
 
 async function sendEmail(to: string[], subject: string, html: string): Promise<void> {
   if (!env.RESEND_API_KEY || !env.LEON_EMAIL_FROM) return;
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ from: env.LEON_EMAIL_FROM, to, subject, html }),
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok) throw new Error(`Access email failed (${response.status})`);
+  await postToResend('/emails', { from: env.LEON_EMAIL_FROM, to, subject, html });
 }
 
 // La demande d'une personne qui veut créer son espace. Les admins sont prévenus la première fois seulement (le

@@ -65,6 +65,14 @@ describe('sendInvitationEmailAction', () => {
     },
   );
 
+  it.each(['riemann.poincare@nouchka.com', 'grace@thehalden.example'])(
+    'ne dit pas « envoyé » pour une adresse de la démo (%s), qui ne reçoit rien',
+    async (email) => {
+      expect(await sendInvitationEmailAction(URL, email)).toEqual({ error: 'address' });
+      expect(sendInvitationEmail).not.toHaveBeenCalled();
+    },
+  );
+
   it("dit qu'aucun service d'e-mail n'est configuré", async () => {
     vi.mocked(mailConfigured).mockReturnValue(false);
     expect(await sendInvitationEmailAction(URL, 'ines@example.com')).toEqual({

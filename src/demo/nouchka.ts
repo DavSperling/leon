@@ -6,19 +6,26 @@ import { DEPARTMENT_IDS, isJobOf } from '@/lib/onboarding';
 import { resolveTenantContext } from '@/server/auth/tenant-context';
 import { ingestConnectorItems } from '@/server/connectors/ingest-items';
 import { type NormalizedItem, normalizeItem } from '@/server/connectors/normalize';
+import { eventToItem } from '@/server/connectors/outlook/map';
 import type { ConnectorItem, ConnectorTurn } from '@/server/connectors/types';
 import { members, organizations, users } from '@/server/db/schema/auth';
 import { connections } from '@/server/db/schema/connections';
 import { reportingLines } from '@/server/db/schema/organisation';
 import raw from './nouchka.json' with { type: 'json' };
+import homeRaw from './nouchka-accueil.json' with { type: 'json' };
+import { daysBetween, shiftDates } from './shift-dates';
 
 // L'espace de démonstration « Nouchka » (une céramiste inventée), pour filmer Leon : tout ce qu'on y montre est en
-// anglais. Créer = effacer l'ancien puis tout refaire ; effacer ne touche qu'au slug et au domaine ci-dessous.
+// anglais. Créer = effacer l'ancien puis tout refaire ; effacer ne touche qu'au slug et au domaine ci-dessous. Deux
+// fichiers : l'espace (nouchka.json), puis ce qui remplit l'Accueil de Riemann (nouchka-accueil.json), écrit pour son
+// `reference_day` et décalé au jour de l'enregistrement.
 
 export const NOUCHKA_SLUG = 'nouchka';
 export const NOUCHKA_DOMAIN = 'nouchka.com';
 const IN_DOMAIN = `%@${NOUCHKA_DOMAIN}`;
-const PROVIDERS = ['gmail', 'slack', 'linear', 'drive'] as const;
+// Outlook : son agenda seulement, le seul que lit « Cette semaine » (agenda/agenda.ts).
+const PROVIDERS = ['gmail', 'slack', 'linear', 'drive', 'outlook'] as const;
+type Provider = (typeof PROVIDERS)[number];
 
 // Le rôle propriétaire, hors RLS.
 export type AdminDb = NodePgDatabase;
@@ -33,6 +40,40 @@ const Common = {
   created_at: z.string(),
   visible_to: z.union([z.literal('workspace'), z.array(Email).min(1)]),
 };
+const Contact = z.object({ email: Email, name: z.string() });
+const ItemSchema = z.discriminatedUnion('source', [
+  z.object({
+    ...Common,
+    source: z.literal('gmail'),
+    messages: z
+      .array(
+        z.object({
+          from: Email,
+          to: z.array(Email),
+          cc: z.array(Email).optional(),
+          date: z.string(),
+          body: z.string(),
+        }),
+      )
+      .min(1),
+  }),
+  z.object({
+    ...Common,
+    source: z.literal('slack'),
+    channel: z.string(),
+    body: z.string(),
+    replies: z.array(Said).optional(),
+  }),
+  z.object({
+    ...Common,
+    source: z.literal('linear'),
+    status: z.string(),
+    assignee: Email,
+    body: z.string(),
+    comments: z.array(Said).optional(),
+  }),
+  z.object({ ...Common, source: z.literal('drive'), body: z.string() }),
+]);
 const NouchkaSchema = z.object({
   workspace: z.object({ name: z.string(), domain: z.string() }),
   members: z.array(
@@ -52,69 +93,93 @@ const NouchkaSchema = z.object({
       }),
   ),
   // Les correspondants hors de Nouchka, nommés comme leur en-tête From le ferait.
-  contacts: z.array(z.object({ email: Email, name: z.string() })),
-  items: z.array(
-    z.discriminatedUnion('source', [
-      z.object({
-        ...Common,
-        source: z.literal('gmail'),
-        messages: z
-          .array(
-            z.object({
-              from: Email,
-              to: z.array(Email),
-              cc: z.array(Email).optional(),
-              date: z.string(),
-              body: z.string(),
-            }),
-          )
-          .min(1),
-      }),
-      z.object({
-        ...Common,
-        source: z.literal('slack'),
-        channel: z.string(),
-        body: z.string(),
-        replies: z.array(Said).optional(),
-      }),
-      z.object({
-        ...Common,
-        source: z.literal('linear'),
-        status: z.string(),
-        assignee: Email,
-        body: z.string(),
-        comments: z.array(Said).optional(),
-      }),
-      z.object({ ...Common, source: z.literal('drive'), body: z.string() }),
-    ]),
-  ),
+  contacts: z.array(Contact),
+  items: z.array(ItemSchema),
 });
 export type Nouchka = z.infer<typeof NouchkaSchema>;
 type Item = Nouchka['items'][number];
 export const NOUCHKA: Nouchka = NouchkaSchema.parse(raw);
+
+// Le second fichier : des éléments de plus, un commentaire à ajouter à un ticket du premier, et les réunions de la
+// semaine de Riemann, écrites dans son agenda Outlook.
+const EventSchema = z.object({
+  ...Common,
+  source: z.literal('google_calendar'),
+  start: z.string(),
+  end: z.string(),
+  attendees: z.array(Email).min(1),
+  body: z.string(),
+});
+type Event = z.infer<typeof EventSchema>;
+const HomeSchema = z.object({
+  reference_day: z.string(),
+  contacts: z.array(Contact),
+  items: z.array(
+    z.union([
+      ItemSchema,
+      z.object({
+        ...Said.shape,
+        id: z.string(),
+        source: z.literal('linear'),
+        kind: z.literal('comment'),
+        parent: z.string(),
+      }),
+      EventSchema,
+    ]),
+  ),
+});
+export type NouchkaHome = z.infer<typeof HomeSchema>;
+export const NOUCHKA_HOME: NouchkaHome = HomeSchema.parse(homeRaw);
+
+type Everything = Nouchka & { events: Event[] };
+
+// Les deux fichiers en un : le commentaire rejoint son ticket (le même élément, un tour de plus), les réunions vont à
+// part.
+function withHome(data: Nouchka, home: NouchkaHome): Everything {
+  const items = [...data.items];
+  const events: Event[] = [];
+  for (const item of home.items) {
+    if ('parent' in item) {
+      const index = items.findIndex((one) => one.id === item.parent);
+      const parent = items[index];
+      if (parent?.source !== 'linear')
+        throw new Error(`Refused: ${item.id} has no Linear issue ${item.parent}.`);
+      const { author, created_at, body } = item;
+      items[index] = {
+        ...parent,
+        comments: [...(parent.comments ?? []), { author, created_at, body }],
+      };
+    } else if (item.source === 'google_calendar') events.push(item);
+    else items.push(item);
+  }
+  return { ...data, contacts: [...data.contacts, ...home.contacts], items, events };
+}
 
 const sideOf = (email: string): AuthorSide =>
   email.endsWith(`@${NOUCHKA_DOMAIN}`) ? 'team' : 'external';
 const utcDay = (iso: string) => new Date(iso).toISOString().slice(0, 10);
 
 // Un élément comme le relèverait le connecteur de son outil (gmail/map.ts, slack/connector.ts, linear/map.ts,
-// drive/connector.ts), sans lien : le panneau de Leon l'ouvre. `team` : l'équipe Linear.
+// drive/connector.ts), sans lien : le panneau de Leon l'ouvre. `team` : l'équipe Linear. `owner` : à qui est la boîte
+// Gmail.
 function toConnectorItem(
   item: Item,
   person: (email: string) => ConnectorTurn['author'],
   team: string,
+  owner: string,
 ): ConnectorItem {
   const base = { title: item.title, url: null, origin: {} };
   switch (item.source) {
     case 'gmail': {
       const turns = item.messages.map(
         (message, index): ConnectorTurn => ({
-          externalId: `message:${item.id}:${index + 1}`,
+          // « message:<id> » sans « : » ni « # » : la forme que lit l'Accueil (portrait/sent-mails.ts, MESSAGE).
+          externalId: `message:${item.id}-${index + 1}`,
           role: 'participant',
           author: person(message.from),
-          side: sideOf(message.from),
-          // Un correspondant est une personne, pas un envoi automatique : ce que gmail/map.ts lirait.
-          ...(sideOf(message.from) === 'external' ? { automated: false } : {}),
+          // Comme gmail/map.ts : seul ce qu'envoie le propriétaire de la boîte est de l'équipe ; le reste vient d'une
+          // personne, pas d'un envoi automatique.
+          ...(message.from === owner ? { side: 'team' as const } : { automated: false }),
           recipients: { to: message.to, cc: message.cc ?? [] },
           text: message.body,
           ts: message.date,
@@ -197,10 +262,34 @@ function toConnectorItem(
   }
 }
 
-type Planned = { provider: Item['source']; item: NormalizedItem; readers: string[] | null };
+// Une réunion comme Graph la rendrait (outlook/schemas.ts, en UTC), passée par le connecteur Outlook lui-même.
+function toMeeting(
+  event: Event,
+  person: (email: string) => ConnectorTurn['author'],
+  owner: string,
+): ConnectorItem | null {
+  const contact = (email: string) => {
+    const { name, email: address } = person(email);
+    return { emailAddress: { name, address } };
+  };
+  const utc = (iso: string) => ({ dateTime: new Date(iso).toISOString(), timeZone: 'UTC' });
+  return eventToItem({
+    id: event.id,
+    subject: event.title,
+    lastModifiedDateTime: event.created_at,
+    start: utc(event.start),
+    end: utc(event.end),
+    organizer: contact(event.author),
+    isOrganizer: event.author === owner,
+    attendees: event.attendees.map(contact),
+    body: { contentType: 'text', content: event.body },
+  });
+}
+
+type Planned = { provider: Provider; item: NormalizedItem; readers: string[] | null };
 
 // Tout se vérifie et se construit avant la moindre écriture.
-function plan(data: Nouchka): { login: Nouchka['members'][number]; items: Planned[] } {
+function plan(data: Everything): { login: Nouchka['members'][number]; items: Planned[] } {
   if (
     data.workspace.domain !== NOUCHKA_DOMAIN ||
     data.members.some((member) => !member.email.endsWith(`@${NOUCHKA_DOMAIN}`))
@@ -218,17 +307,31 @@ function plan(data: Nouchka): { login: Nouchka['members'][number]; items: Planne
     if (!name) throw new Error(`Refused: unknown person ${email}.`);
     return { name, email };
   };
-  const items = data.items.map((item): Planned => {
-    const normalized = normalizeItem(
-      toConnectorItem(item, person, data.workspace.name),
-      item.source,
-    );
+  const all = [
+    ...data.items.map((item) => ({
+      item,
+      provider: item.source,
+      built: toConnectorItem(item, person, data.workspace.name, login.email),
+    })),
+    ...data.events.map((item) => ({
+      item,
+      provider: 'outlook' as const,
+      built: toMeeting(item, person, login.email),
+    })),
+  ];
+  const seen = new Set<string>();
+  const items = all.map(({ item, provider, built }): Planned => {
+    const normalized = built && normalizeItem(built, provider);
     if (!normalized) throw new Error(`Refused: item ${item.id} does not normalize.`);
+    // Deux éléments du même identifiant (deux messages Slack d'un canal le même jour) n'en feraient qu'un.
+    const key = `${provider}|${normalized.externalId}`;
+    if (seen.has(key)) throw new Error(`Refused: ${item.id} is a second ${normalized.externalId}.`);
+    seen.add(key);
     const readers = item.visible_to === 'workspace' ? null : item.visible_to;
     // Le créateur des connexions écrit chaque source : il doit en être lecteur (RLS).
     if (readers && (!readers.includes(login.email) || readers.some((email) => !names.has(email))))
       throw new Error(`Refused: ${item.id} must be readable by ${login.email} and members only.`);
-    return { provider: item.source, item: normalized, readers };
+    return { provider, item: normalized, readers };
   });
   return { login, items };
 }
@@ -307,21 +410,37 @@ export function deleteNouchka(admin: AdminDb): Promise<Deleted> {
 const setPartage = (admin: AdminDb, connectionId: string, acl: string[]) =>
   admin.update(connections).set({ partage: acl }).where(eq(connections.id, connectionId));
 
-// `passwordHash` : celui de hashPassword (better-auth/crypto), pour le seul compte qui se connecte. L'indexation n'est
+// Le libellé d'une connexion, dans la forme de son outil : l'adresse de la boîte Gmail ; « pseudo (espace) » pour Slack,
+// d'où Leon tire le nom des mentions « @Riemann » du point du matin (toolNames, search/people.ts).
+function labelOf(provider: Provider, login: Nouchka['members'][number], workspace: string): string {
+  const first = login.name.split(' ')[0];
+  if (provider === 'gmail') return login.email;
+  if (provider === 'slack') return `${first} (${workspace})`;
+  if (provider === 'outlook') return `${first}'s calendar`;
+  return `${login.name} (${workspace})`;
+}
+
+// `passwordHash` : celui de hashPassword (better-auth/crypto), pour le seul compte qui se connecte. `day` : le jour de
+// l'enregistrement (AAAA-MM-JJ), où les dates des deux fichiers sont décalées (`shift`, en jours). L'indexation n'est
 // que mise en file : c'est le serveur branché sur cette base qui la fait.
 export async function createNouchka(
   admin: AdminDb,
   passwordHash: string,
+  day: string,
   data: Nouchka = NOUCHKA,
+  home: NouchkaHome = NOUCHKA_HOME,
 ): Promise<{
   tenantId: string;
+  loginId: string;
   login: string;
   people: number;
   connections: number;
   sources: number;
   turns: number;
+  shift: number;
 }> {
-  const { login, items } = plan(data);
+  const shift = daysBetween(home.reference_day, day);
+  const { login, items } = plan(shiftDates(withHome(data, home), shift));
   const now = new Date();
   const { tenantId, loginId, userIds, connectionIds } = await admin.transaction(async (tx) => {
     await deleteIn(tx, emailsOf(data));
@@ -387,7 +506,7 @@ export async function createNouchka(
           tenantId: org.id,
           createdBy: loginId,
           provider,
-          label: provider === 'gmail' ? login.email : `${login.name} (${data.workspace.name})`,
+          label: labelOf(provider, login, data.workspace.name),
           config: {},
           // Aucune clé derrière : la connexion n'est jamais relevée (next_sync_at nul), son secret jamais lu.
           secret: 'v1:nouchka-demo',
@@ -436,11 +555,13 @@ export async function createNouchka(
   }
   return {
     tenantId,
+    loginId,
     login: login.email,
     people: data.members.length,
     connections: PROVIDERS.length,
     sources: items.length,
     turns,
+    shift,
   };
 }
 

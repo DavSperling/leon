@@ -1,15 +1,16 @@
 # Démo Nouchka
 
 Nouchka est une entreprise inventée (une marque de vaisselle en céramique à Montreuil ; six de ses membres) qui sert à
-filmer les vidéos de démonstration de Leon. Tout ce que la démo montre est en anglais. Les données sont dans
-`src/demo/nouchka.json`.
+filmer les vidéos de démonstration de Leon. Tout ce que la démo montre est en anglais. Les données sont dans deux
+fichiers : `src/demo/nouchka.json` (l'espace) et `src/demo/nouchka-accueil.json` (ce qui remplit l'Accueil de Riemann).
 
 ## Les deux commandes
 
-- `pnpm demo:nouchka create` efface l'espace Nouchka s'il existe, puis le recrée : l'organisation `nouchka`, ses six
-  personnes (`@nouchka.com`, e-mails vérifiés, langue anglaise, onboarding fait, managers rattachés), quatre connexions
-  de Riemann (Gmail, Slack, Linear, Drive, jamais relevées) et leurs 20 éléments, écrits comme une vraie relève. Deux
-  éléments ne sont lisibles que de Riemann et Kurt ; tout le reste l'est de toute l'équipe.
+- `pnpm demo:nouchka create [--date AAAA-MM-JJ] [--project-dir <dossier>]` efface l'espace Nouchka s'il existe, puis
+  le recrée : l'organisation `nouchka`, ses six personnes (`@nouchka.com`, e-mails vérifiés, langue anglaise, onboarding
+  fait, managers rattachés), cinq connexions de Riemann (Gmail, Slack, Linear, Drive et l'agenda Outlook, jamais
+  relevées) et leurs 41 éléments, écrits comme une vraie relève. Trois éléments ne sont lisibles que de Riemann et Kurt ;
+  tout le reste l'est de toute l'équipe. Puis il prépare l'Accueil de Riemann (plus bas).
 - `pnpm demo:nouchka delete` efface l'organisation `nouchka` (tout ce qui en dépend part en cascade), puis les comptes
   `@nouchka.com`.
 
@@ -26,6 +27,44 @@ fait. La commande attend jusqu'à 5 minutes, puis dit combien de passages existe
 serveur n'a pas de fournisseur de vecteurs : la recherche se fait alors par le texte). Si le serveur ne tourne pas, elle
 le dit et s'arrête : une fois démarré, le serveur indexe de lui-même ce qui attend. Si une indexation échoue, elle s'arrête
 aussitôt et donne l'erreur.
+
+## Le jour de l'enregistrement : `--date`
+
+Le second fichier est écrit pour le 4 décembre 2026 (`reference_day`). `--date` donne le jour de l'enregistrement
+(aujourd'hui à Paris par défaut) : toutes les dates des deux fichiers (mails, messages, commentaires, réunions) avancent
+du même nombre de jours entiers, l'heure gardée ; les dates écrites dans les textes ne bougent pas. La commande affiche
+ce décalage avant de demander `nouchka`. Deux conseils :
+
+- un vendredi garde la semaine telle qu'écrite (réunions du lundi au vendredi) ; un autre jour en envoie au week-end ou
+  hors de la semaine ;
+- les heures sont celles du 4 décembre : le dernier mail (Clara Mendes) arrive à 15 h 10, heure de Paris. Lancer
+  `create` et enregistrer après, sinon il est daté dans le futur.
+
+## L'Accueil de Riemann
+
+Une fois l'indexation faite, `create` prépare l'Accueil comme pour un vrai compte, puis dit ce qu'il montre (fiche,
+mails, réunions de la semaine, lignes du point) ; il attend le serveur jusqu'à 5 minutes.
+
+- « Your emails » : les cinq mails du second fichier qui attendent la réponse de Riemann (Grace Holloway, Ostra Group,
+  Clara Mendes, Kurt, Brooklyn Design Market). `create` demande la fiche de Riemann (`requestFicheBuild`), puis répond
+  « oui » pour lui à l'agent « Brouillons de réponse », qui demande un passage. La fiche part de ses mails envoyés : deux
+  anciens fils où il répond à un client (identifiants `added-…`) lui donnent son adresse et ses délais de réponse, sans
+  quoi l'agent ne lui serait pas proposé. Le passage trie chaque mail et écrit son brouillon (ou pose ses questions) par
+  le modèle du serveur. Le dépôt dans les brouillons Gmail est sauté : la connexion n'a pas de vraie clé.
+- « This week » : les huit réunions du second fichier, écrites dans l'agenda Outlook de Riemann (une connexion « Riemann's
+  calendar ») comme le connecteur Outlook les écrirait ; l'Accueil les lit sans modèle. Six tombent dans la semaine de
+  l'enregistrement, deux la semaine suivante.
+- « Morning briefing » : le point du dossier de la vidéo 2, `~/nouchka-storefront` par défaut (`--project-dir` pour un
+  autre), dont la clé se calcule comme le font les crochets de Leon. Ses mentions ne dépendent pas du projet : deux
+  messages Slack d'hier et d'aujourd'hui qui disent `@Riemann` (identifiants `added-…`). Une fois la session de la
+  vidéo 2 arrivée, le point se refait de lui-même s'il a été lu.
+
+Les brouillons et le point sont écrits par le vrai modèle du serveur, donc seulement en production : en local
+(`LEON_LLM=factice`), ils restent vides ou illisibles, et la commande le dit sans échouer. La fiche, les mails qui
+attendent et la semaine ne dépendent d'aucun modèle.
+
+Les messages Gmail ont maintenant un identifiant `message:<fil>-<n>`, la forme que lit l'Accueil : rien ne change à
+l'écran.
 
 ## Variables
 
@@ -80,7 +119,7 @@ point du matin et les alertes n'envoient pas de mail.
 
 ## À ne pas faire dans l'espace
 
-- Changer le partage d'une connexion Nouchka : les deux éléments réservés à Riemann et Kurt deviendraient visibles de
+- Changer le partage d'une connexion Nouchka : les trois éléments réservés à Riemann et Kurt deviendraient visibles de
   toute l'équipe, pour de bon.
 - Cliquer « Sync now » sur une connexion Nouchka : elle n'a pas de vrai jeton et passe en erreur.
 

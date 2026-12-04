@@ -1,13 +1,41 @@
 import { execFileSync } from 'node:child_process';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { parseArgs } from 'node:util';
 import { hashPassword } from 'better-auth/crypto';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
+import { gitInDirectory, projectKeyFor } from '@/cli/project-key';
+import { parisTime } from '@/lib/agenda';
+import { readWeek } from '@/server/agenda/agenda';
+import { resolveTenantContext, type TenantContext } from '@/server/auth/tenant-context';
+import { BRIEFING_QUEUES, briefingKey, requestBriefingRefreshNow } from '@/server/briefing/queue';
+import { homeBriefings } from '@/server/discussion/citation-sources';
 import { safeErrorSummary } from '@/server/log';
-import { type AdminDb, createNouchka, deleteNouchka, indexingState, NOUCHKA_SLUG } from './nouchka';
+import { getBoss } from '@/server/pipeline/queue';
+import { BROUILLONS_QUEUE } from '@/server/portrait/brouillons-queue';
+import { readFiche } from '@/server/portrait/fiche';
+import { answerProposal } from '@/server/portrait/propositions';
+import { FICHE_QUEUE } from '@/server/portrait/queue';
+import {
+  readHomeBrouillons,
+  readHomeSansReponse,
+  requestFicheBuild,
+} from '@/server/portrait/screen';
+import {
+  type AdminDb,
+  createNouchka,
+  deleteNouchka,
+  indexingState,
+  NOUCHKA_HOME,
+  NOUCHKA_SLUG,
+} from './nouchka';
+import { daysBetween } from './shift-dates';
 
-// pnpm demo:nouchka create|delete : l'espace de démonstration Nouchka, dans la base de DATABASE_URL_ADMIN.
+// pnpm demo:nouchka create [--date AAAA-MM-JJ] [--project-dir <dossier>] | delete : l'espace de démonstration
+// Nouchka, dans la base de DATABASE_URL_ADMIN.
 
 const WAIT_MS = 5 * 60_000;
 const POLL_MS = 2_000;
@@ -85,11 +113,67 @@ async function askPassword(): Promise<string> {
   throw new Error('No password set: aborted.');
 }
 
-async function create(admin: AdminDb): Promise<number> {
-  const passwordHash = await hashPassword(await askPassword());
-  const created = await createNouchka(admin, passwordHash);
+// Un travail de la file pour cette clé que le serveur n'a pas fini (en attente, à reprendre ou en cours).
+async function pending(queue: string, key: string): Promise<boolean> {
+  const jobs = await (await getBoss()).findJobs(queue, { key });
+  return jobs.some(({ state }) => state === 'created' || state === 'retry' || state === 'active');
+}
+
+// L'Accueil de Riemann, préparé par le serveur comme pour un vrai compte : sa fiche (ses mails envoyés), puis son
+// « oui » à l'agent « Brouillons de réponse », qui demande un passage (answerProposal) ; et le point du matin du
+// dossier de la vidéo 2. Rien ici n'appelle de modèle : ce que celui du serveur écrit, ou n'écrit pas, est compté.
+async function prepareHome(ctx: TenantContext, project: string): Promise<void> {
+  console.log('Preparing the Home of the demo login on the Leon server (up to 5 minutes)…');
+  const key = `${ctx.tenantId}:${ctx.userId}`;
+  const briefing = { tenantId: ctx.tenantId, userId: ctx.userId, project };
+  const until = Date.now() + WAIT_MS;
+  const wait = async (queue: string, jobKey: string) => {
+    while (Date.now() < until && (await pending(queue, jobKey))) await sleep(POLL_MS);
+  };
+  await requestFicheBuild(ctx);
+  await requestBriefingRefreshNow(briefing);
+  // Le « oui » n'est possible qu'une fois la fiche écrite : l'agent ne se propose qu'à qui répond à des mails.
+  await wait(FICHE_QUEUE, key);
+  const accepted = await answerProposal(ctx, 'brouillon-reponse', true);
+  if (accepted) await wait(BROUILLONS_QUEUE, key);
+  await wait(BRIEFING_QUEUES.refresh, briefingKey(briefing));
+  const running = [
+    ...((await pending(FICHE_QUEUE, key)) ? ['profile'] : []),
+    ...((await pending(BROUILLONS_QUEUE, key)) ? ['reply drafts'] : []),
+    ...((await pending(BRIEFING_QUEUES.refresh, briefingKey(briefing))) ? ['briefing'] : []),
+  ];
+  const lines = await readFiche(ctx);
+  const mails = await readHomeBrouillons(ctx);
+  const quiet = await readHomeSansReponse(ctx);
+  const week = await readWeek(ctx);
+  const points = (await homeBriefings(ctx)).filter((point) => point.project === project);
+  const pointLines = points.flatMap((point) => point.sections.flatMap((one) => one.lines)).length;
+  console.log(`- Profile: ${lines.length > 0 ? `built (${lines.length} lines)` : 'not built'}.`);
   console.log(
-    `Nouchka created: ${created.people} people, ${created.connections} connections, ${created.sources} items, ${created.turns} messages.`,
+    accepted
+      ? `- Your emails: ${mails.prets.length} drafts ready, ${mails.demandes.length} questions from Leon, ${quiet.length} mails judged without reply.`
+      : '- Your emails: empty, the reply drafts agent was not proposed (no reply of the demo login in his profile).',
+  );
+  console.log(`- This week: ${week.rendezVous.length} meetings.`);
+  console.log(
+    `- Morning briefing: ${pointLines > 0 ? `${pointLines} lines` : 'nothing to show (no material, or no model)'}.`,
+  );
+  if (running.length > 0)
+    console.log(
+      `Still running on the server: ${running.join(', ')}. Reload the Home in a few minutes.`,
+    );
+  if (mails.prets.length + mails.demandes.length === 0 || pointLines === 0)
+    console.log(
+      'Drafts and the briefing are written by the server model: with LEON_LLM=factice (local), expect them empty.',
+    );
+}
+
+async function create(admin: AdminDb, day: string, projectDir: string): Promise<number> {
+  const project = await projectKeyFor(projectDir, gitInDirectory);
+  const passwordHash = await hashPassword(await askPassword());
+  const created = await createNouchka(admin, passwordHash, day);
+  console.log(
+    `Nouchka created: ${created.people} people, ${created.connections} connections, ${created.sources} items, ${created.turns} messages, dates shifted by ${created.shift} days.`,
   );
   console.log('Waiting for the Leon server to index them (up to 5 minutes)…');
   const until = Date.now() + WAIT_MS;
@@ -112,16 +196,30 @@ async function create(admin: AdminDb): Promise<number> {
     return 1;
   }
   console.log(`Indexed: ${state.passages} passages, ${state.vectors} with a vector.`);
+  const ctx = await resolveTenantContext(created.loginId, created.tenantId);
+  if (!ctx) throw new Error('Demo login is not a member of the demo organization.');
+  console.log(`Morning briefing of the folder ${projectDir} (${project}).`);
+  await prepareHome(ctx, project);
   console.log(`Log in to Leon as ${created.login} with the password you just typed.`);
   return 0;
 }
 
 async function main(): Promise<number> {
-  const command = process.argv[2];
+  const { positionals, values } = parseArgs({
+    allowPositionals: true,
+    options: { date: { type: 'string' }, 'project-dir': { type: 'string' } },
+  });
+  const command = positionals[0];
   if (command !== 'create' && command !== 'delete') {
-    console.error('Usage: pnpm demo:nouchka create|delete');
+    console.error(
+      'Usage: pnpm demo:nouchka create [--date YYYY-MM-DD] [--project-dir <folder>] | delete',
+    );
     return 1;
   }
+  // Le jour de l'enregistrement, aujourd'hui à Paris par défaut ; le dossier du point du matin, celui de la vidéo 2.
+  const day = values.date ?? parisTime(new Date()).slice(0, 10);
+  const shift = daysBetween(NOUCHKA_HOME.reference_day, day);
+  const projectDir = resolve(values['project-dir'] ?? join(homedir(), 'nouchka-storefront'));
   // Les deux rôles doivent viser la même base : sinon l'espace se créerait dans l'une et s'indexerait dans l'autre.
   const target = databaseOf(process.env.DATABASE_URL_ADMIN, 'DATABASE_URL_ADMIN');
   if (databaseOf(process.env.DATABASE_URL, 'DATABASE_URL').label !== target.label)
@@ -130,6 +228,10 @@ async function main(): Promise<number> {
   if (command === 'create' && !process.stdin.isTTY)
     throw new Error('create asks for a password: run it in a terminal.');
   console.log(`Target database: ${target.label}${commit ? ` (code: main at ${commit})` : ''}`);
+  if (command === 'create')
+    console.log(
+      `Recording day: ${day} (the data was written for ${NOUCHKA_HOME.reference_day}: dates shifted by ${shift} days).`,
+    );
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   // Une entrée fermée (EOF) ne répond jamais : sans ce repli, le processus finissait en silence, code 0.
   const closed = new Promise<null>((resolve) => rl.once('close', () => resolve(null)));
@@ -140,7 +242,7 @@ async function main(): Promise<number> {
     return 1;
   }
   const admin = drizzle({ client: new Pool({ connectionString: process.env.DATABASE_URL_ADMIN }) });
-  if (command === 'create') return create(admin);
+  if (command === 'create') return create(admin, day, projectDir);
   const deleted = await deleteNouchka(admin);
   console.log(
     deleted.organizations === 0 && deleted.users === 0

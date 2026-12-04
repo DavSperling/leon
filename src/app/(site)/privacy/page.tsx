@@ -320,7 +320,8 @@ const SECTIONS: LegalSection[] = [
           removed by emptying its field and saving; the extension never revokes it, so revoke it in
           Leon’s Settings if you no longer use it. In Leon’s Settings, under Assistants, the
           extension appears as “Browser extension”, and “Disconnect” revokes its token. Removing the
-          extension from your browser does not revoke its token.
+          extension from your browser does not revoke its token. None of this deletes what the
+          extension already sent: it stays in Leon until it is deleted.
         </p>
         <p>
           <strong>Chrome Web Store.</strong> The use of information received from Leon’s browser

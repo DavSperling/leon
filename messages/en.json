@@ -3016,7 +3016,7 @@
     "tokenName": "Device or script name",
     "tokenPlaceholder": "E.g. invoice export",
     "extensionLead": "The extension keeps your claude.ai and ChatGPT conversations. Copy the request and paste it into Claude Code, opened in the Leon repository: it builds and installs the extension.",
-    "extensionToken": "It signs in with",
+    "extensionToken": "In the extension options, click “Sign in”, or paste",
     "ssoActive": "Active",
     "ssoProve": "Domain to verify",
     "ssoNone": "Not set up",

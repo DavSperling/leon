@@ -70,7 +70,7 @@ describe('« Se connecter » et la page d’autorisation du serveur', () => {
   });
 });
 
-// W14, D4 : cinq textes du site citent le bouton « Se connecter » des options de l'extension mot pour mot, entre
+// W14, D4 : six textes du site citent le bouton « Se connecter » des options de l'extension mot pour mot, entre
 // guillemets. Renommer le bouton oblige à les changer.
 describe('les textes du site citent le vrai nom du bouton « Se connecter »', () => {
   const [, english = '', french = ''] =
@@ -78,11 +78,13 @@ describe('les textes du site citent le vrai nom du bouton « Se connecter »', (
       readText('extension/entrypoints/options/index.html'),
     ) ?? [];
   const citing = (messages: typeof en) => ({
-    step3: messages.settings.step3,
+    extensionToken: messages.reglages.extensionToken,
     extensionPrompt: messages.settings.extensionPrompt,
-    extensionRevokeDescription: messages.settings.extensionRevokeDescription,
     warning: messages.computer.authorize.extension.warning,
     invalidText: messages.computer.authorize.extension.invalidText,
+    // plus affichés depuis la refonte des Réglages (#301) ; cités tant que leurs clés restent dans les fichiers
+    step3: messages.settings.step3,
+    extensionRevokeDescription: messages.settings.extensionRevokeDescription,
   });
 
   it('lit le nom du bouton dans la page d’options', () => {

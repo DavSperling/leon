@@ -9,7 +9,7 @@ import { createTokenAction, revokeTokenAction } from '@/app/(app)/settings/actio
 import { toast } from '@/components/verre';
 import { DotPattern } from '@/components/verre/motion';
 import { Logo } from '@/components/verre/shell/brand';
-import { cn, formatDate, formatRelative } from '@/lib/verre';
+import { cn, formatDate, formatRelative, nb } from '@/lib/verre';
 import type { ApiTokenRow } from '@/server/auth/api-tokens';
 import {
   AppLogo,
@@ -602,7 +602,7 @@ function AddSheet({
             <CopyField mono={false} value={extensionPrompt} />
           </div>
           <p className="mt-4 text-[13px] text-muted">
-            {r('extensionToken')}{' '}
+            {nb(r('extensionToken'))}{' '}
             <button
               type="button"
               onClick={onToken}

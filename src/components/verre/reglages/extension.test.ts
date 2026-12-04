@@ -1,49 +1,26 @@
-import { NextIntlClientProvider } from 'next-intl';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { nb } from '@/lib/verre/nb';
 import en from '../../../../messages/en.json';
 import fr from '../../../../messages/fr.json';
-import { ExtensionSetup } from './extension';
 
 const NNBSP = '\u202f';
 
-// Les étapes à la main du panneau de la tuile « Extension navigateur », rendues sans balises.
-const steps = (locale: 'en' | 'fr') =>
-  renderToStaticMarkup(
-    createElement(NextIntlClientProvider, {
-      locale,
-      messages: locale === 'en' ? en : fr,
-      // biome-ignore lint/correctness/noChildrenProp: createElement(Fournisseur, props, enfant) ne type pas ses enfants
-      children: createElement(ExtensionSetup, {
-        prompt: 'prompt',
-        serverUrl: 'https://leon.example',
-        onToken: () => {},
-      }),
-    }),
-  ).replace(/<[^>]+>/g, '');
+// La ligne sous la demande, dans le panneau de la tuile « Extension navigateur » (rendu par integrations.tsx depuis
+// la refonte des Réglages) : la phrase, le lien qui ouvre la création d'un jeton, puis le point.
+const line = (messages: typeof en | typeof fr) =>
+  `${nb(messages.reglages.extensionToken)} ${messages.settings.tokenLink}.`;
 
 // W15 : « Se connecter » dans les options de l'extension (la petite fenêtre n'a ni ce bouton ni le champ), le jeton
 // collé à côté (P3 : rien ne disparaît).
 describe('le panneau de la tuile « Extension navigateur »', () => {
   it('en anglais, dit de cliquer “Sign in” ou de coller un jeton personnel', () => {
-    const text = steps('en');
-    expect(text).toContain('In the extension options, click “Sign in”, or paste a personal token.');
+    expect(line(en)).toBe('In the extension options, click “Sign in”, or paste a personal token.');
   });
 
   it('en français, dit de cliquer « Se connecter » ou de coller un jeton personnel', () => {
-    const text = steps('fr');
-    expect(text).toContain(
+    expect(line(fr)).toBe(
       `Dans les options de l’extension, cliquez sur «${NNBSP}Se connecter${NNBSP}», ou collez un jeton personnel.`,
     );
-  });
-
-  it('garde les étapes 1 et 2 et l’adresse du serveur', () => {
-    const text = steps('en');
-    expect(text).toContain('Build the extension with pnpm ext:build.');
-    expect(text).toContain('In Chrome, open chrome://extensions');
-    expect(text).toContain('WXT_PUBLIC_LEON_URL');
-    expect(text).toContain('https://leon.example');
   });
 });
 

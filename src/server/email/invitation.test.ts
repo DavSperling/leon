@@ -67,6 +67,14 @@ describe("l'e-mail d'invitation", () => {
     expect(html).toContain(date);
   });
 
+  it.each(['riemann@nouchka.com', 'grace@thehalden.example'])(
+    'n’envoie rien à %s, adresse de démonstration, sans lever',
+    async (to) => {
+      await expect(sendInvitationEmail({ ...input, to, locale: 'fr' })).resolves.toBeUndefined();
+      expect(sent).not.toHaveBeenCalled();
+    },
+  );
+
   it('lève quand Resend refuse', async () => {
     sent.mockResolvedValue(new Response('{}', { status: 422 }));
     await expect(sendInvitationEmail({ ...input, locale: 'en' })).rejects.toThrow('422');

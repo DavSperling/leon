@@ -19,6 +19,7 @@ import type { TenantContext } from '@/server/auth/tenant-context';
 import { users } from '@/server/db/schema/auth';
 import { connections } from '@/server/db/schema/connections';
 import { withTenant } from '@/server/db/with-tenant';
+import { logError } from '@/server/log';
 import { decryptSecret, encryptSecret } from './crypto';
 import type { ConnectionRef } from './ingest-items';
 
@@ -367,8 +368,9 @@ export async function loadManageableConfig(
 
 // Les connexions d'un outil que l'utilisateur a branchées lui-même, secrets compris : un outil de la
 // discussion lit en direct avec SON compte, jamais avec celui d'un autre membre (spec GitHub, décision 3).
-// Une connexion en pause est écartée : la pause vaut aussi pour la lecture en direct. Un secret
-// illisible lève, sans le secret.
+// Une connexion en pause est écartée : la pause vaut aussi pour la lecture en direct. Une connexion au
+// secret illisible (clé changée, connexion de démo sans jeton) est écartée seule et journalisée, sans le
+// secret : sinon elle retirait l'outil entier, et toute la discussion tombait (agent.ts liste les outils).
 export async function loadMyConnections(
   ctx: TenantContext,
   provider: ProviderId,
@@ -392,10 +394,16 @@ export async function loadMyConnections(
       )
       .orderBy(asc(connections.createdAt)),
   );
-  return rows.map(({ secret, config, ...row }) => ({
-    ...row,
-    config: { ...config, ...parseSecrets(decryptSecret(secret, aadOf(ctx.tenantId, row.id))) },
-  }));
+  return rows.flatMap(({ secret, config, ...row }) => {
+    try {
+      const secrets = parseSecrets(decryptSecret(secret, aadOf(ctx.tenantId, row.id)));
+      return [{ ...row, config: { ...config, ...secrets } }];
+    } catch (error) {
+      if (!(error instanceof Error && error.message === 'Secret illisible')) throw error;
+      logError('connector.unreadable_secret', error, { provider, connectionId: row.id });
+      return [];
+    }
+  });
 }
 
 // Réservées à la relève ------------------------------------------------------------------------

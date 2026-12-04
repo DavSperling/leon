@@ -9,7 +9,8 @@ import { createTranslator } from 'next-intl';
 import { getLocale } from 'next-intl/server';
 import { DEFAULT_LOCALE, type Locale, localeOf } from '@/i18n/request';
 import { db, pool } from '@/server/db/client';
-import { ssoProviders } from '@/server/db/schema/auth';
+import { ssoProviders, users } from '@/server/db/schema/auth';
+import { isBlockedRecipient, postToResend } from '@/server/email/resend';
 import { env } from '@/server/env';
 import { logError } from '@/server/log';
 import { firstOrganizationId } from './tenant-context';
@@ -81,20 +82,12 @@ async function sendAuthEmail(
   }
   const messages = (await import(`../../../messages/${locale}.json`)).default;
   const t = createTranslator({ locale, messages, namespace: 'auth' });
-  const response = await fetch('https://api.resend.com/emails', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${env.RESEND_API_KEY}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      from: env.LEON_EMAIL_FROM,
-      to: [email],
-      subject: t(copy.subject),
-      html: `<p>${t(copy.intro)}</p><p><a href="${url}">${t(copy.action)}</a></p><p>${t(copy.ignore)}</p>`,
-    }),
+  await postToResend('/emails', {
+    from: env.LEON_EMAIL_FROM,
+    to: [email],
+    subject: t(copy.subject),
+    html: `<p>${t(copy.intro)}</p><p><a href="${url}">${t(copy.action)}</a></p><p>${t(copy.ignore)}</p>`,
   });
-  if (!response.ok) throw new Error(`Auth email failed (${response.status})`);
 }
 
 // Envoi détaché : la réponse met le même temps que le compte existe ou non (Leon tourne en continu, l'envoi finit
@@ -244,7 +237,25 @@ export const auth = betterAuth({
       : { disableIpTracking: true },
   },
   telemetry: { enabled: false },
+  // Les domaines de la démo (resend.ts) sont réservés : le vrai titulaire de nouchka.com ne s'inscrit pas, et son
+  // Google, Microsoft, One Tap ou SSO ne se relie pas au compte de démo de même adresse (Better Auth relie d'office
+  // deux adresses vérifiées). Renvoyer false annule la création. La démo écrit ses comptes en base, sans ces crochets.
   databaseHooks: {
+    user: {
+      create: { before: async (user) => !isBlockedRecipient(user.email) },
+    },
+    account: {
+      create: {
+        before: async (account) => {
+          if (account.providerId === 'credential') return { data: account };
+          const [owner] = await db
+            .select({ email: users.email })
+            .from(users)
+            .where(eq(users.id, account.userId));
+          return owner && isBlockedRecipient(owner.email) ? false : { data: account };
+        },
+      },
+    },
     session: {
       create: {
         // La session porte l'organisation de l'utilisateur dès sa création.

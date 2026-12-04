@@ -42,9 +42,13 @@ describe('privilèges', () => {
     expect(offenders(/\badmin(?:Db|Pool)\b/, isTestSupport)).toEqual([]);
   });
 
-  it('limite DATABASE_URL_ADMIN aux migrations, aux tests et à .env.example', () => {
+  // La démo Nouchka crée et efface une organisation entière et ses comptes : hors RLS, comme les migrations.
+  it('limite DATABASE_URL_ADMIN aux migrations, à la démo Nouchka, aux tests et à .env.example', () => {
     const allowed = (path: string) =>
-      isTestSupport(path) || path === 'src/server/db/migrate-cli.ts' || path === '.env.example';
+      isTestSupport(path) ||
+      path === 'src/server/db/migrate-cli.ts' ||
+      path === 'src/demo/nouchka-cli.ts' ||
+      path === '.env.example';
     expect(offenders(/DATABASE_URL_ADMIN/, allowed)).toEqual([]);
   });
 });

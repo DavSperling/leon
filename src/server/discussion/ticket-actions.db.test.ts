@@ -112,6 +112,26 @@ async function propose(tool: string, input: Record<string, unknown>, routes: Fak
   return { text, action: proposed[0] as ActionView, fetchImpl };
 }
 
+// Une clé changée, une connexion de démo sans jeton : seule la connexion illisible est écartée (loadMyConnections),
+// sans faire tomber la discussion.
+it('une connexion au secret illisible est écartée seule, pas l’outil entier', async () => {
+  const unreadable = async (ctx: TenantContext) => {
+    const { rows } = await adminPool.query<{ id: string }>(
+      `insert into connections (tenant_id, created_by, provider, label, config, secret, secret_hint, status, since, acl)
+       values ($1, $2, 'linear', 'linear', '{}', 'v1:illisible', '', 'active', now(), array[$1]::uuid[]) returning id`,
+      [ctx.tenantId, ctx.userId],
+    );
+    return rows[0]?.id;
+  };
+  const ids = [await unreadable(alice), await unreadable(bob)];
+  try {
+    expect(await myTicketProviders(alice)).toContain('linear');
+    expect(await myTicketProviders(bob)).toEqual([]);
+  } finally {
+    await adminPool.query('delete from connections where id = any($1::uuid[])', [ids]);
+  }
+});
+
 describe('les outils de création', () => {
   it('ne sont offerts qu’à qui a branché l’outil lui-même, jamais avec la connexion d’un collègue', async () => {
     const deps = { budget: { chars: 40_000 } };

@@ -6,6 +6,7 @@
       "**",
       "!docs/etudes",
       "!prototypes",
+      "!demo/nouchka/storefront",
       "!extension/.output",
       "!extension/.wxt",
       "!.next",

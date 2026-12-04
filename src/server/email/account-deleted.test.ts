@@ -111,6 +111,27 @@ describe('sendDeletionEmails', () => {
     ]);
   });
 
+  it('ne met dans le lot aucune adresse de démonstration, et n’envoie rien s’il ne reste personne', async () => {
+    await sendDeletionEmails({
+      ...input,
+      locale: 'fr',
+      recipients: [
+        { email: 'riemann@nouchka.com', kind: 'account' },
+        { email: 'paul@example.com', kind: 'organization' },
+      ],
+    });
+    expect(batch()).toHaveLength(1);
+    expect(payload()).toMatchObject({ to: ['paul@example.com'] });
+
+    sent.mockClear();
+    await sendDeletionEmails({
+      ...input,
+      locale: 'fr',
+      recipients: [{ email: 'grace@thehalden.example', kind: 'account' }],
+    });
+    expect(sent).not.toHaveBeenCalled();
+  });
+
   it('lève quand Resend refuse', async () => {
     sent.mockResolvedValue(new Response('{}', { status: 422 }));
 

@@ -20,6 +20,7 @@
     "test:db": "vitest run --project db --project db-seul",
     "db:migrate": "node --env-file-if-exists=.env.local --import tsx src/server/db/migrate-cli.ts",
     "leon": "node --env-file-if-exists=.env.local --import tsx src/cli/leon.ts",
+    "demo:nouchka": "node --env-file-if-exists=.env.local --import tsx src/demo/nouchka-cli.ts",
     "ext:dev": "wxt extension",
     "ext:build": "wxt build extension",
     "ext:zip": "WXT_PUBLIC_LEON_URL=https://leonmemory.com LEON_EXTENSION_STORE=1 wxt zip extension && pnpm ext:zip:firefox",

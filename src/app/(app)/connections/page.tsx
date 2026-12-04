@@ -8,6 +8,7 @@ import { listGroups } from '@/server/auth/groupes';
 import { canInvite } from '@/server/auth/members';
 import { readOnboardingMember } from '@/server/auth/onboarding';
 import { requireUserContext } from '@/server/auth/session';
+import { getViewerProfile } from '@/server/auth/viewer';
 import { listCatalog } from '@/server/connectors/catalog';
 import { listConnections } from '@/server/connectors/connections';
 import { connectorsKey } from '@/server/connectors/crypto';
@@ -26,12 +27,13 @@ export default async function ConnectionsPage({
   const params = await searchParams;
   const back = setupReturn(params);
   if (back) redirect(back);
-  const [connections, channels, member, groups, mayInvite] = await Promise.all([
+  const [connections, channels, member, groups, mayInvite, profile] = await Promise.all([
     listConnections(ctx),
     channelHealth(ctx),
     readOnboardingMember(ctx),
     listGroups(ctx),
     canInvite(ctx),
+    getViewerProfile(ctx),
   ]);
   const locale = await getLocale();
   const catalog = listCatalog(locale);
@@ -53,6 +55,7 @@ export default async function ConnectionsPage({
   return (
     <Connexions
       catalog={catalog}
+      organization={profile.organizationName}
       recommended={recommended}
       connections={connections}
       viewerId={ctx.userId}

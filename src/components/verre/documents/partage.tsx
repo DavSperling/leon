@@ -1,10 +1,11 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useEffect, useState, useTransition } from 'react';
-import { DoneMark, Select, type SelectOption } from '@/components/verre';
+import { useState } from 'react';
+import type { SelectOption } from '@/components/verre';
 import { departmentLabelKey } from '@/lib/onboarding';
 import { cn } from '@/lib/verre/cn';
+import { Segmented } from './look';
 
 // Un groupe tel que la page des documents le reçoit (listGroups) : un service, ou un groupe libre et son nom.
 export type GroupOption = { id: string; service: string | null; nom: string | null };
@@ -31,77 +32,85 @@ export function usePartageLabel(groups: GroupOption[]): (partage: string) => str
   return (partage) => options.find((o) => o.value === partage)?.label ?? t('shareGroup');
 }
 
-// La légende d'un rectangle (« Équipe », « Vous et vos managers », le nom du groupe) et la promesse qui va avec, dans le panneau.
-export function usePartageWords(groups: GroupOption[]) {
+// Ce qu'écrit la colonne « Visible par » d'une ligne : « Toute l'équipe », « Vous et vos managers », le nom du groupe.
+export function usePartageCaption(groups: GroupOption[]): (partage: string) => string {
   const t = useTranslations('documents');
   const label = usePartageLabel(groups);
-  return {
-    caption: (partage: string) =>
-      partage === 'equipe' ? t('captionTeam') : partage === 'moi' ? t('captionMe') : label(partage),
-    // `count` : combien de fichiers la phrase couvre (« le » ou « les »)
-    says: (partage: string, count: number) =>
-      partage === 'equipe'
-        ? t('sayTeam', { count })
-        : partage === 'moi'
-          ? t('sayMe', { count })
-          : t('sayGroup', { group: label(partage), count }),
-  };
+  return (partage) => (partage === 'moi' ? t('captionMe') : label(partage));
 }
 
-const SAID_MS = 1600;
+type Choice = 'equipe' | 'moi' | 'groupe';
+const choiceOf = (partage: string): Choice =>
+  partage === 'equipe' || partage === 'moi' ? partage : 'groupe';
 
-// L'auteur change qui voit un document, ou tous ceux d'un de ses dossiers : enregistré tout de suite, « Enregistré »
-// dit sur place (et un refus aussi), comme le reste du panneau.
-export function ShareSelect({
-  share,
+/**
+ * « Visible par » : les trois segments de la maquette. « Un groupe » ouvre, dessous, les groupes de l'espace (un seul :
+ * il est pris tout de suite) ; sans groupe, le segment n'est pas proposé. `disabled` : seul l'auteur change le partage.
+ */
+export function ShareChoice({
+  id,
   value,
   groups,
-  label,
-  id,
-  className,
+  onChange,
+  disabled,
 }: {
-  share: (partage: string) => Promise<{ ok: boolean }>;
+  id: string;
   value: string;
   groups: GroupOption[];
-  label: string;
-  id?: string;
-  className?: string;
+  onChange: (partage: string) => void;
+  disabled?: boolean;
 }) {
   const t = useTranslations('documents');
-  const options = usePartageOptions(groups);
-  const [pending, startTransition] = useTransition();
-  const [said, setSaid] = useState<'saved' | 'failed' | null>(null);
-  useEffect(() => {
-    if (said !== 'saved') return;
-    const timer = setTimeout(() => setSaid(null), SAID_MS);
-    return () => clearTimeout(timer);
-  }, [said]);
-  const change = (partage: string) =>
-    startTransition(async () => {
-      setSaid(null);
-      try {
-        const { ok } = await share(partage);
-        setSaid(ok ? 'saved' : 'failed');
-      } catch {
-        setSaid('failed');
-      }
-    });
+  const options = usePartageOptions(groups).slice(2);
+  // « Un groupe » choisi, le groupe pas encore : les groupes s'affichent, rien n'est enregistré
+  const [picking, setPicking] = useState(false);
+  const choice = picking ? 'groupe' : choiceOf(value);
   return (
-    <span className={cn('flex flex-wrap items-center gap-x-3 gap-y-1', className)}>
-      <Select
+    <>
+      <Segmented<Choice>
         id={id}
-        aria-label={label}
-        value={options.some((o) => o.value === value) ? value : undefined}
-        placeholder={t('shareGroup')}
-        onValueChange={change}
-        disabled={pending}
-        options={options}
-        className="h-auto min-h-9 w-full max-w-[340px] py-1.5 max-shell:h-auto max-shell:min-h-11"
+        label={t('shareWith')}
+        value={choice}
+        disabled={disabled}
+        onChange={(next) => {
+          if (next !== 'groupe') {
+            setPicking(false);
+            onChange(next);
+          } else if (options.length === 1 && options[0]) onChange(options[0].value);
+          else setPicking(true);
+        }}
+        options={[
+          { v: 'equipe', label: t('shareTeam') },
+          { v: 'moi', label: t('shareMe') },
+          ...(groups.length > 0 ? [{ v: 'groupe' as const, label: t('shareGroup') }] : []),
+        ]}
       />
-      <span aria-live="polite" className="text-label">
-        {said === 'saved' && <DoneMark>{t('saved')}</DoneMark>}
-        {said === 'failed' && <span className="text-destructive">{t('shareFailed')}</span>}
-      </span>
-    </span>
+      {choice === 'groupe' && options.length > 1 && !disabled && (
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {options.map((g) => {
+            const on = g.value === value;
+            return (
+              <button
+                key={g.value}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  setPicking(false);
+                  if (!on) onChange(g.value);
+                }}
+                className={cn(
+                  'flex h-8 items-center rounded-full border px-3 text-[13px] font-medium transition-colors',
+                  on
+                    ? 'border-ink bg-ink text-on-ink'
+                    : 'border-line bg-sheet text-muted hover:border-line-strong',
+                )}
+              >
+                {g.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </>
   );
 }

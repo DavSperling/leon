@@ -1,27 +1,26 @@
-import { Puzzle } from 'lucide-react';
 import { NextIntlClientProvider } from 'next-intl';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import en from '../../../../messages/en.json';
 import fr from '../../../../messages/fr.json';
-import { IntegrationsSettings } from './integrations';
-import { captionOf, GLYPHS, type Token, TokenFacts } from './tokens';
+import { assistantLogo, IntegrationsSettings, lastLine, type Token } from './integrations';
 
-// Les actions importent Better Auth : seul le dessin de la section se teste ici.
+// Les actions importent Better Auth : seul le dessin de l'onglet se teste ici.
 vi.mock('@/app/(app)/settings/actions', () => ({
   revokeTokenAction: vi.fn(),
   createTokenAction: vi.fn(),
 }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
-// Une extension branchée par « Se connecter » : la page lui a déjà donné le titre traduit du panneau de la tuile,
-// `extensionTitle` (W11).
+const NOW = new Date('2026-12-03T10:00:00Z');
+// Une extension branchée par « Se connecter » : la page lui a déjà donné le titre traduit du panneau de la tuile.
 const CHROME: Token = {
   id: 'e1',
   name: 'Browser extension',
   hint: 'wxyz',
   createdAt: new Date('2026-11-01T10:00:00Z'),
-  lastUsedAt: new Date('2026-11-02T10:00:00Z'),
+  lastUsedAt: new Date('2026-12-03T08:00:00Z'),
   kind: 'extension',
   clientName: null,
   clientHost: null,
@@ -38,7 +37,7 @@ const wrap = (child: ReturnType<typeof createElement>, locale: 'en' | 'fr' = 'en
     }),
   );
 
-const render = (extensions: Token[]) =>
+const render = (extensions: Token[], locale: 'en' | 'fr' = 'en') =>
   wrap(
     createElement(IntegrationsSettings, {
       computers: [],
@@ -51,74 +50,57 @@ const render = (extensions: Token[]) =>
       serverUrl: 'https://leon.example',
       extensionPrompt: 'prompt',
     }),
+    locale,
   );
 
-// W11 : la carte « Extension navigateur » parmi les choses connectées.
-describe('IntegrationsSettings, avec une extension branchée', () => {
-  it('montre une carte par extension, comptée parmi les connectés, légendée par l’indice de son jeton', () => {
-    const html = render([CHROME, ZEN]);
-
-    expect(html).toContain('>Connected<');
-    // deux cartes, chacune un bouton dont le nom accessible porte l’indice : deux navigateurs se distinguent aussi à l’oreille
-    expect(html).toMatch(/<button[^>]*aria-label="Manage Browser extension leon_…wxyz"/);
-    expect(html).toMatch(/<button[^>]*aria-label="Manage Browser extension leon_…k9q2"/);
-    expect(html).toContain('>leon_…wxyz<');
-    expect(html).toContain('>leon_…k9q2<');
-    expect(html).not.toContain('Nothing connected yet');
-  });
-
-  it('sans extension, aucune carte : seule la tuile pour en installer une', () => {
-    const html = render([]);
-
-    expect(html).not.toContain('Manage Browser extension');
-    expect(html).toContain('aria-label="Install the browser extension"');
-  });
-
-  it('prend l’icône de la tuile, légende par l’indice, et dit la connexion et la dernière utilisation', () => {
-    expect(GLYPHS.extension).toBe(Puzzle);
-    expect(captionOf(CHROME, 'Computer')).toBe('leon_…wxyz');
-
-    const facts = wrap(createElement(TokenFacts, { token: CHROME }));
-    expect(facts).toContain('>Connected<');
-    expect(facts).toContain('>Last used<');
-    // une extension est féminine ; un ordinateur garde « Connecté le » et « Jamais utilisé »
-    const french = wrap(createElement(TokenFacts, { token: ZEN }), 'fr');
-    expect(french).toContain('>Connectée le<');
-    expect(french).toContain('>Jamais utilisée<');
-    const computer = wrap(
-      createElement(TokenFacts, { token: { ...ZEN, kind: 'ordinateur' } }),
-      'fr',
+describe('lastLine', () => {
+  it('dit l’indice d’un jeton ou d’une extension, l’hôte d’un assistant, rien pour un ordinateur', () => {
+    expect(lastLine(CHROME, NOW, 'fr').who).toBe('leon_…wxyz');
+    expect(lastLine({ ...CHROME, kind: 'manuel' }, NOW, 'fr').who).toBe('leon_…wxyz');
+    expect(lastLine({ ...CHROME, kind: 'assistant', clientHost: 'claude.ai' }, NOW, 'fr').who).toBe(
+      'claude.ai',
     );
-    expect(computer).toContain('>Connecté le<');
-    expect(computer).toContain('>Jamais utilisé<');
+    expect(lastLine({ ...CHROME, kind: 'ordinateur' }, NOW, 'fr').who).toBeNull();
+  });
+
+  it('dit « il y a » sous deux jours, la date au-delà, et accorde l’extension', () => {
+    expect(lastLine(CHROME, NOW, 'fr').when?.key).toBe('usedAgoF');
+    const old = {
+      ...CHROME,
+      kind: 'manuel' as const,
+      lastUsedAt: new Date('2026-11-20T10:00:00Z'),
+    };
+    expect(lastLine(old, NOW, 'fr').when?.key).toBe('usedOn');
+    expect(lastLine(ZEN, NOW, 'fr')).toMatchObject({ when: null, never: 'neverUsedF' });
+    expect(lastLine({ ...ZEN, kind: 'ordinateur' }, NOW, 'fr').never).toBe('neverUsed');
   });
 });
 
-// Les mots de la carte, décidés pour W11 ; la déconnexion suit la forme de l'ordinateur et de l'assistant.
-describe('les textes de la carte de l’extension', () => {
-  it('nomme la carte et dit ce qu’elle envoie, dans les deux langues', () => {
-    // le nom de la carte est le titre du panneau de la tuile ; le mot de la tuile reste court, pour ne pas y être coupé
-    expect(en.settings.extensionTitle).toBe('Browser extension');
-    expect(fr.settings.extensionTitle).toBe('Extension navigateur');
-    expect(fr.settings.kindExtension).toBe('Extension');
-    expect(en.settings.extensionsDescription).toBe(
-      'Sends the conversations captured on claude.ai and ChatGPT to Leon.',
-    );
-    expect(fr.settings.extensionsDescription).toBe(
-      'Envoie à Leon les conversations captées sur claude.ai et ChatGPT.',
-    );
+describe('assistantLogo', () => {
+  it('reconnaît Cursor, Codex et Claude, et rien d’autre', () => {
+    const base = { name: 'x', clientName: null, clientHost: null };
+    expect(assistantLogo({ ...base, clientName: 'Cursor' })).toBe('/logos/cursor.svg');
+    expect(assistantLogo({ ...base, name: 'Codex CLI' })).toBe('/logos/codex.png');
+    expect(assistantLogo({ ...base, clientHost: 'claude.ai' })).toBe('/logos/claude-code.svg');
+    expect(assistantLogo({ ...base, clientName: 'ChatGPT' })).toBeNull();
+  });
+});
+
+describe('IntegrationsSettings', () => {
+  it('montre une carte par extension, nommée avec l’indice de son jeton', () => {
+    const html = render([CHROME, ZEN]);
+    expect(html).toContain('aria-label="Disconnect · Browser extension leon_…wxyz"');
+    expect(html).toContain('aria-label="Disconnect · Browser extension leon_…k9q2"');
+    expect(html).not.toContain('Nothing connected');
   });
 
-  it('se déconnecte avec ses propres mots, qui disent comment la reconnecter', () => {
-    expect(en.settings.extensionRevoked).toBe('Extension disconnected.');
-    expect(fr.settings.extensionRevoked).toBe('Extension déconnectée.');
-    expect(en.settings.extensionRevokeDescription).toMatch(
-      /click “Sign in” in the Leon extension options/,
-    );
-    expect(fr.settings.extensionRevokeDescription).toMatch(
-      /cliquez sur « Se connecter » dans les options de l’extension Leon/,
-    );
-    expect(en.settings.disconnect).toBe('Disconnect');
-    expect(fr.settings.disconnect).toBe('Déconnecter');
+  it('sans rien de connecté, le dit, et garde les tuiles pour ajouter', () => {
+    const html = render([], 'fr');
+    expect(html).toContain('Rien de connecté');
+    expect(html).toContain('id="assistants"');
+    expect(html).toContain('id="jetons"');
+    expect(html).toContain('id="extension"');
+    // sans commande d'installation, pas de tuile ordinateur
+    expect(html).not.toContain('id="ordinateurs"');
   });
 });

@@ -53,6 +53,9 @@ export async function startNodeInstrumentation() {
   // Le rêve (T60) : chaque nuit, des propositions tirées de la mémoire de chacun, par des règles ; ni modèle ni vecteur.
   const { startDreamWorker } = await import('@/server/memory/dream-worker');
   await startDreamWorker();
+  // La lecture du site d'une entreprise, donné à l'onboarding : rangé en documents, indexé comme eux ; sans modèle.
+  const { startWebsiteWorker } = await import('@/server/website/worker');
+  await startWebsiteWorker();
   // La relève des connecteurs a besoin de sa propre clé, celle qui déchiffre les clés des outils.
   if (env.LEON_CONNECTORS_KEY) {
     const { startConnectorWorker } = await import('@/server/connectors/worker');

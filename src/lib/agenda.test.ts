@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildAgendaPrompt } from '@/server/agenda/agenda-prompt';
-import { parisTime, weekDays } from './agenda';
+import { parisTime, shownDays, weekDays } from './agenda';
 
 describe('la semaine de Paris', () => {
   it('va du lundi au dimanche, à l’heure de Paris et non du serveur', () => {
@@ -20,6 +20,21 @@ describe('la semaine de Paris', () => {
   it('écrit l’heure de Paris, heure d’été comprise', () => {
     expect(parisTime(new Date('2026-11-17T09:00:00Z'))).toBe('2026-11-17T10:00');
     expect(parisTime(new Date('2026-07-01T22:30:00Z'))).toBe('2026-07-02T00:30');
+  });
+});
+
+describe('les cinq jours de « Cette semaine »', () => {
+  const days = weekDays(new Date('2026-11-25T12:00:00Z'));
+  it('du lundi au vendredi en semaine', () => {
+    expect(shownDays(days, '2026-11-25')).toEqual(days.slice(0, 5));
+    expect(shownDays(days, '2026-11-27')).toEqual(days.slice(0, 5));
+  });
+  it('le week-end, les cinq jours qui finissent aujourd’hui', () => {
+    expect(shownDays(days, '2026-11-28')).toEqual(days.slice(1, 6));
+    expect(shownDays(days, '2026-11-29')).toEqual(days.slice(2, 7));
+  });
+  it('un jour hors de la semaine : du lundi au vendredi', () => {
+    expect(shownDays(days, '2026-12-05')).toEqual(days.slice(0, 5));
   });
 });
 

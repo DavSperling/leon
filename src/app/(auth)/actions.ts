@@ -16,8 +16,8 @@ import {
   signInWithPassword,
 } from '@/server/auth/session';
 import {
+  createUser,
   createUserWithInvitation,
-  createUserWithOrganization,
   JoinInputSchema,
   SignUpInputSchema,
 } from '@/server/auth/sign-up';
@@ -37,10 +37,6 @@ type Translator = ReturnType<typeof useTranslations<'auth'>>;
 
 // Les schémas ne portent aucun message : fieldErrors() pose celui de chaque champ, dans la langue de la requête.
 const SignInSchema = z.object({ email: z.email(), password: z.string().min(1) });
-const SignUpFormSchema = SignUpInputSchema.extend({ confirmation: z.string() }).refine(
-  ({ password, confirmation }) => password === confirmation,
-  { path: ['confirmation'] },
-);
 const JoinFormSchema = JoinInputSchema.extend({ confirmation: z.string() }).refine(
   ({ password, confirmation }) => password === confirmation,
   { path: ['confirmation'] },
@@ -55,7 +51,6 @@ const signUpMessages = (t: Translator) => ({
   email: t('invalidEmail'),
   password: t('passwordLength'),
   confirmation: t('passwordsMismatch'),
-  organizationName: t('companyInvalid'),
 });
 
 function readFields(formData: FormData, names: string[]): Record<string, string> {
@@ -208,15 +203,9 @@ export async function signUpAction(
   formData: FormData,
 ): Promise<AuthFormState> {
   const t = await getTranslations('auth');
-  const fields = readFields(formData, [
-    'name',
-    'email',
-    'password',
-    'confirmation',
-    'organizationName',
-  ]);
+  const fields = readFields(formData, ['name', 'email', 'password']);
   const values = withoutPassword(fields);
-  const parsed = SignUpFormSchema.safeParse(fields);
+  const parsed = SignUpInputSchema.safeParse(fields);
   if (!parsed.success) {
     return { errors: fieldErrors(parsed.error, signUpMessages(t), t), values };
   }
@@ -224,10 +213,9 @@ export async function signUpAction(
     return { errors: { form: t('tooManyAttempts') }, values };
   }
 
-  const { confirmation: _confirmation, ...input } = parsed.data;
-  const created = await createUserWithOrganization(input);
-  // En attente d'accord, le compte existe : on poursuit comme une inscription, l'accueil dira d'attendre.
-  if (!created.ok && created.error !== 'en_attente') {
+  // Le compte seul : l'espace se nomme à l'accueil (/welcome), qui dit aussi d'attendre l'accord d'un admin.
+  const created = await createUser(parsed.data);
+  if (!created.ok) {
     const errors: Record<string, string> =
       created.error === 'email_pris' ? { email: t('emailTaken') } : { form: t('signUpFailed') };
     return { errors, values };

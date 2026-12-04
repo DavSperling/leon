@@ -7,8 +7,8 @@ import type { ConnectionView } from '@/server/connectors/connections';
 import en from '../../../../messages/en.json';
 import { Catalogue } from './catalogue';
 
-// Le bureau de Connexions rendu côté serveur : une carte par outil branché (un nom, une légende), une tuile par outil
-// libre, une seule pastille d'encre, et rien qui compte, date ou décrit sur un rectangle.
+// Le bureau de Connexions rendu côté serveur : une carte par outil branché (un nom, une légende, son état), une tuile
+// par outil libre, « Reconnecter » quand la personne peut réparer, et rien qui compte, date ou décrit sur un rectangle.
 const h = createElement as unknown as (type: unknown, props?: object | null) => ReactElement;
 const html = (node: ReactNode) =>
   renderToStaticMarkup(h(NextIntlClientProvider, { locale: 'en', messages: en, children: node }));
@@ -63,6 +63,12 @@ const render = (conns: ConnectionView[], canConnect = true, recommended: string[
     }),
   );
 
+// une carte branchée (118 px) ou une tuile (96 px), avec ce qu'elle contient
+const cardsOf = (out: string) =>
+  out.match(/<button[^>]*data-outil="[^"]*"[^>]*h-\[118px\][\s\S]*?<\/button>/g) ?? [];
+const tilesOf = (out: string) =>
+  out.match(/<button[^>]*data-outil="[^"]*"[^>]*h-\[96px\][\s\S]*?<\/button>/g) ?? [];
+
 describe('Connexions : le bureau', () => {
   const conns = [
     conn('gmail'),
@@ -71,88 +77,73 @@ describe('Connexions : le bureau', () => {
     conn('github', { creatorLeft: true, isCreator: false, createdBy: { id: 'x', name: 'Ana' } }),
   ];
   const out = render(conns);
-  const cards = out.match(/<button[^>]*class="tl card[^"]*"[\s\S]*?<\/button>/g) ?? [];
+  const cards = cardsOf(out);
 
   it('une carte par outil branché, les problèmes d’abord ; une tuile par outil libre ; « Bientôt » n’est pas un bouton', () => {
     expect(cards).toHaveLength(4);
     // en panne d'abord (dans l'ordre du catalogue), puis le reste
-    expect(cards.map((c) => /aria-label="(\w+ \w+)"/.exec(c)?.[1])).toEqual([
+    expect(cards.map((c) => /aria-label="(\w+ \w+)/.exec(c)?.[1])).toEqual([
       'Manage Github',
       'Reconnect Linear',
       'Reconnect Intercom',
       'Manage Gmail',
     ]);
-    expect(out.match(/<button[^>]*class="tl tile[ "]/g)).toHaveLength(1);
+    expect(tilesOf(out)).toHaveLength(1);
     expect(out).toContain('aria-label="Connect Slack"');
-    expect(out).toMatch(/<div class="tl tile[^"]*"[\s\S]*Jira[\s\S]*Coming soon/);
+    expect(out).toMatch(/<div class="[^"]*h-\[96px\][^"]*"[^>]*>[\s\S]*Coming soon[\s\S]*Jira/);
+    expect(out).not.toMatch(/<button[^>]*>(?:(?!<\/button>)[\s\S])*Jira/);
   });
 
-  it('une seule pastille d’encre : la première carte que la personne peut reconnecter', () => {
-    expect(out.match(/tl__pill--ink/g)).toHaveLength(1);
-    expect(cards[1]).toContain('tl__pill--ink');
+  it('« Reconnecter » sur chaque carte que la personne peut réparer, un point rouge sur les autres pannes', () => {
+    expect(cards[1]).toContain('>Reconnect</span>');
     expect(cards[2]).toContain('>Reconnect</span>');
-    expect(cards[2]).not.toContain('tl__pill--ink');
+    expect(cards[0]).not.toContain('>Reconnect</span>');
+    expect(cards[0]).toContain('bg-destructive');
+    expect(cards[3]).not.toContain('>Reconnect</span>');
   });
 
   it('la légende dit qui voit, ou ce qui ne va pas ; jamais un compte, une date ni la raison', () => {
-    expect(cards.find((c) => c.includes('Gmail'))).toContain(
-      '<span class="tl__sub" title="You, your managers and the people you open it to">You, your managers and the people you open it to</span>',
-    );
-    expect(cards.find((c) => c.includes('Github'))).toContain('Stopped');
-    expect(cards.find((c) => c.includes('Github'))).toContain('is-err');
+    expect(cards[3]).toContain('You, your managers and the people you open it to');
+    expect(cards[0]).toContain('Stopped');
+    expect(cards[0]).toContain('border-destructive-line');
     const words = cards.join('').replace(/<[^>]*>/g, ' ');
     expect(words).not.toMatch(/\d|rejected|ago|items/i);
   });
 
   it('sans clé de chiffrement sur le serveur, aucune carte ne propose de reconnecter', () => {
-    expect(render(conns, false)).not.toContain('tl__pill--ink');
+    expect(render(conns, false)).not.toContain('>Reconnect</span>');
   });
 
-  it('les conseillés ouvrent « Ajouter un outil », légendés, sans section à eux', () => {
-    const out = render([conn('gmail')], true, ['slack']);
-    const tiles = out.match(/<button[^>]*class="tl tile[^"]*"[\s\S]*?<\/button>/g) ?? [];
+  it('les conseillés ouvrent « Ajouter un outil », marqués « Conseillé »', () => {
+    const tiles = tilesOf(render([conn('gmail')], true, ['slack']));
     expect(tiles[0]).toContain('aria-label="Connect Slack"');
-    expect(tiles[0]).toContain('<span class="tl__sub" title="Recommended">Recommended</span>');
+    expect(tiles[0]).toContain('>Recommended</span>');
     expect(tiles.slice(1).join('')).not.toContain('Recommended');
-    expect(out.match(/<section/g)).toHaveLength(2);
   });
 
-  it('sans outil branché : des places libres à la taille des cartes, la première porte la pastille d’encre', () => {
+  it('sans outil branché : une phrase, et chaque outil libre une seule fois en tuile', () => {
     const out = render([], true, ['slack']);
     expect(out).toContain('No tool connected yet');
-    const slots =
-      out.match(/<button[^>]*class="tl card[^"]*cx-slot[^"]*"[\s\S]*?<\/button>/g) ?? [];
-    // les conseillés d'abord ; « Bientôt » (Jira) n'a pas de place
-    expect(slots.map((c) => /aria-label="(\w+ \w+)"/.exec(c)?.[1])).toEqual([
-      'Connect Slack',
-      'Connect Github',
-      'Connect Linear',
-      'Connect Intercom',
-    ]);
-    expect(out.match(/tl__pill--ink/g)).toHaveLength(1);
-    expect(slots[0]).toContain('tl__pill--ink');
-    // une place n'est pas répétée en tuile dessous
+    expect(cardsOf(out)).toHaveLength(0);
     expect(out.match(/aria-label="Connect Slack"/g)).toHaveLength(1);
     expect(out).toContain('aria-label="Connect Gmail"');
-    expect(render([], false)).not.toContain('tl__pill--ink');
   });
 
-  it('l’état se dessine : un point sur une carte saine, un anneau et un logo éteint en pause, rien de plus en panne', () => {
-    const out = render([
-      conn('gmail'),
-      conn('slack', { status: 'paused' }),
-      conn('linear', { status: 'error' }),
-    ]);
-    const card = (name: string) =>
-      (out.match(/<button[^>]*class="tl card[^"]*"[\s\S]*?<\/button>/g) ?? []).find((c) =>
-        c.includes(name),
-      ) ?? '';
-    expect(card('Gmail')).toContain('cx-dot');
-    expect(card('Gmail')).not.toContain('is-paused');
-    expect(card('Slack')).toMatch(/class="tl card[^"]*is-paused/);
-    expect(card('Slack')).toContain('<span class="tl__sub" title="Paused">Paused</span>');
-    expect(card('Linear')).not.toContain('cx-dot');
-    expect(card('Linear')).toContain('tl__dot');
+  it('l’état se dessine : un point vert qui bat sur une carte saine, gris en pause, rouge en panne', () => {
+    const cards = cardsOf(
+      render([
+        conn('gmail'),
+        conn('slack', { status: 'paused' }),
+        conn('linear', { status: 'error' }),
+      ]),
+    );
+    const card = (name: string) => cards.find((c) => c.includes(name)) ?? '';
+    expect(card('Gmail')).toContain('animate-ping');
+    expect(card('Gmail')).toContain('Active');
+    expect(card('Slack')).not.toContain('animate-ping');
+    expect(card('Slack')).toContain('Paused');
+    expect(card('Linear')).not.toContain('animate-ping');
+    expect(card('Linear')).toContain('bg-destructive');
   });
 
   it('une connexion toute neuve, pas encore relevée, dit « Reading… » ; passé dix minutes, elle dit qui voit', () => {
@@ -176,11 +167,11 @@ describe('Connexions : le bureau', () => {
           onOpen: () => {},
         }),
       );
-    expect(at(1)).toContain('<span class="mark is-working">Reading…</span>');
-    expect(at(1)).toMatch(/class="tl card[^"]*cx-fresh/);
+    expect(at(1)).toContain('>Reading…</span>');
+    // le trait qui fait le tour d'une carte toute neuve, et « Tout neuf »
+    expect(at(1)).toContain('--border-beam-width');
+    expect(at(1)).toContain('Brand new');
     expect(at(30)).not.toContain('Reading…');
-    expect(at(30)).toContain(
-      '<span class="tl__sub" title="You, your managers and the people you open it to">You, your managers and the people you open it to</span>',
-    );
+    expect(at(30)).toContain('You, your managers and the people you open it to');
   });
 });

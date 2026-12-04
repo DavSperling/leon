@@ -1,30 +1,18 @@
 'use client';
 
-import { ImagePlus } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { useLocale, useTranslations } from 'next-intl';
-import {
-  type ChangeEvent,
-  type FormEvent,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useTransition,
-} from 'react';
-import { createPortal } from 'react-dom';
+import { type ChangeEvent, useId, useRef, useState, useTransition } from 'react';
 import {
   setLocaleAction,
   updateAboutAction,
   updateProfileAction,
   updateProfileImageAction,
 } from '@/app/(app)/settings/actions';
-import { Avatar, Button, Input, Select, Switch, Textarea } from '@/components/verre';
+import { Avatar, toast } from '@/components/verre';
 import { PROFILE_AVATARS } from '@/lib/profile-avatars';
 import { cn, nb, useTheme } from '@/lib/verre';
-import { Row, RowError, Rows, RowsHead } from './reglages';
-import { useHeadSlot } from './settings-tabs';
-
-type Membership = { role: string; organizationName: string; since: Date } | null;
+import { Btn, Card, Field, inputCls, Segmented, SPRING, Spinner } from './bits';
 
 // Better Auth peut ranger plusieurs rôles séparés par des virgules.
 export const roleLabel = (role: string, labels: Record<string, string>) =>
@@ -91,120 +79,89 @@ async function compactPhoto(file: File): Promise<string> {
   throw new Error('image too large');
 }
 
+/** Le visage : la photo ou l'avatar pixelisé choisi, sinon les initiales. */
+function Face({ src, name, size }: { src: string | null; name: string; size: 76 | 38 }) {
+  return (
+    <Avatar
+      name={name}
+      src={src}
+      className={size === 76 ? 'size-[76px] text-[26px]' : 'size-[38px] text-[13px]'}
+    />
+  );
+}
+
 /**
- * Le groupe Profil : photo, nom, adresse, « À propos de vous », langue et thème. Le nom et « À propos » s'enregistrent
- * ensemble par la pastille « Enregistrer » du titre ; la photo, la langue et le thème s'appliquent dès qu'on les choisit.
+ * L'onglet Profil, dessin de la maquette du 02/12 : à gauche le nom, l'adresse, « À propos de vous », la langue et le
+ * thème, avec « Enregistrer » au pied (le nom et « À propos » ; la langue et le thème s'appliquent dès qu'on les
+ * choisit) ; à droite la photo et les avatars à choisir, enregistrés tout de suite.
  */
 export function ProfileSettings({
   name,
   email,
   image,
-  membership,
   about,
   aboutMax,
 }: {
   name: string;
   email: string;
   image?: string | null;
-  membership: Membership;
   about: string;
   aboutMax: number;
 }) {
   const t = useTranslations('security');
   const a = useTranslations('about');
-  const s = useTranslations('settings');
   const p = useTranslations('preferences');
+  const r = useTranslations('reglages');
   const locale = useLocale();
   const { theme, setTheme } = useTheme();
-  const slot = useHeadSlot();
   const ids = useId();
-  const aboutRef = useRef<HTMLTextAreaElement>(null);
-  const photoRef = useRef<HTMLInputElement>(null);
+  const file = useRef<HTMLInputElement>(null);
   // ce que le serveur tient, et ce qui est tapé
   const [saved, setSaved] = useState({ name, about });
   const [draft, setDraft] = useState({ name, about });
   const [errors, setErrors] = useState<{ name?: string; about?: string }>({});
-  const [done, setDone] = useState(false);
-  const [profileImage, setProfileImage] = useState(image ?? null);
+  const [pic, setPic] = useState(image ?? null);
   const [photoError, setPhotoError] = useState<string>();
-  const [photoDone, setPhotoDone] = useState(false);
-  const [pending, startTransition] = useTransition();
-  const [photoPending, startPhotoTransition] = useTransition();
+  const [lang, setLang] = useState(locale === 'en' ? 'en' : 'fr');
+  const [saving, startSaving] = useTransition();
+  const [loading, startLoading] = useTransition();
   const [, startLocale] = useTransition();
   const dirty = draft.name !== saved.name || draft.about !== saved.about;
 
-  // « Enregistré » reste un instant, puis la pastille s'en va
-  useEffect(() => {
-    if (!done) return;
-    const timer = setTimeout(() => setDone(false), 2400);
-    return () => clearTimeout(timer);
-  }, [done]);
-
-  // arrivée par /settings#profil (la suggestion « Dites à Leon qui vous êtes ») : le curseur va à « À propos »
-  useEffect(() => {
-    if (window.location.hash === '#profil') aboutRef.current?.focus({ preventScroll: true });
-  }, []);
-
-  const edit = (patch: Partial<typeof draft>) => {
-    setDone(false);
-    setDraft((d) => ({ ...d, ...patch }));
-  };
-
-  const savePhoto = (next: string | null) => {
-    if (photoPending) return;
+  const savePhoto = (next: string | null, work?: () => Promise<string>) => {
+    if (loading) return;
     setPhotoError(undefined);
-    setPhotoDone(false);
-    startPhotoTransition(async () => {
-      const result = await updateProfileImageAction(next).catch(() => ({
-        error: t('photoFailed'),
-      }));
-      if ('error' in result) {
-        setPhotoError(result.error);
-        return;
-      }
-      setProfileImage(next);
-      setPhotoDone(true);
-    });
-  };
-
-  const uploadPhoto = (event: ChangeEvent<HTMLInputElement>) => {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file) return;
-    setPhotoError(undefined);
-    setPhotoDone(false);
-    if (
-      !['image/jpeg', 'image/png', 'image/webp'].includes(file.type) ||
-      file.size > MAX_PHOTO_BYTES
-    ) {
-      setPhotoError(t('photoInvalid'));
-      return;
-    }
-    startPhotoTransition(async () => {
+    startLoading(async () => {
       try {
-        const next = await compactPhoto(file);
-        const result = await updateProfileImageAction(next);
-        if ('error' in result) {
-          setPhotoError(result.error);
-          return;
-        }
-        setProfileImage(next);
-        setPhotoDone(true);
+        const value = work ? await work() : next;
+        const result = await updateProfileImageAction(value);
+        if ('error' in result) return setPhotoError(result.error);
+        setPic(value);
       } catch {
-        setPhotoError(t('photoInvalid'));
+        setPhotoError(work ? t('photoInvalid') : t('photoFailed'));
       }
     });
   };
 
-  const save = (event: FormEvent) => {
-    event.preventDefault();
-    if (!dirty || pending) return;
+  const upload = (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const f = input.files?.[0];
+    input.value = '';
+    if (!f) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(f.type) || f.size > MAX_PHOTO_BYTES)
+      return setPhotoError(t('photoInvalid'));
+    savePhoto(null, () => compactPhoto(f));
+  };
+
+  const save = () => {
+    if (saving) return;
+    // rien de changé : déjà enregistré
+    if (!dirty) return toast.success(r('saved'));
     const next = draft;
     const trimmed = next.name.trim();
     if (!trimmed || trimmed.length > 100) return setErrors({ name: t('nameInvalid') });
     setErrors({});
-    startTransition(async () => {
+    startSaving(async () => {
       const [named, told] = await Promise.all([
         next.name === saved.name
           ? null
@@ -222,176 +179,165 @@ export function ProfileSettings({
         name: named && !failed.name ? next.name : was.name,
         about: told && !failed.about ? next.about : was.about,
       }));
-      if (!failed.name && !failed.about) setDone(true);
+      if (!failed.name && !failed.about) toast.success(r('saved'));
     });
   };
 
-  const role =
-    membership &&
-    roleLabel(membership.role, { owner: s('owner'), admin: s('admin'), member: s('member') });
   const near = draft.about.length >= aboutMax - NEAR;
+  const choices: (string | null)[] = [null, ...PROFILE_AVATARS];
 
   return (
-    <>
-      {slot &&
-        (dirty || pending || done) &&
-        createPortal(
-          <Button
-            type="submit"
-            form="profile-form"
-            variant="primary"
-            loading={pending}
-            loadingLabel={s('saving')}
-          >
-            {done && !dirty ? s('saved') : t('save')}
-          </Button>,
-          slot,
-        )}
-      <form id="profile-form" noValidate onSubmit={save}>
-        <Rows>
-          <RowsHead
-            picture={<Avatar name={saved.name} src={profileImage ?? undefined} size={44} />}
-            name={<span className={cn('mark', done && 'is-on')}>{saved.name}</span>}
-            caption={membership && `${role} · ${membership.organizationName}`}
-          />
-          <Row label={t('photo')} top>
-            <div className="grid max-w-[440px] gap-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <input
-                  ref={photoRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  hidden
-                  onChange={uploadPhoto}
-                  aria-label={t('uploadPhoto')}
-                />
-                <Button
-                  size="sm"
-                  icon={ImagePlus}
-                  loading={photoPending}
-                  loadingLabel={t('photoSaving')}
-                  onClick={() => photoRef.current?.click()}
-                >
-                  {t('uploadPhoto')}
-                </Button>
-                {profileImage && (
-                  <Button
-                    size="sm"
-                    variant="quiet"
-                    disabled={photoPending}
-                    onClick={() => savePhoto(null)}
-                  >
-                    {t('useInitials')}
-                  </Button>
-                )}
-              </div>
-              <fieldset className="m-0 grid gap-2 border-0 p-0">
-                <legend className="text-label text-muted">{t('chooseAvatar')}</legend>
-                <div className="flex flex-wrap gap-2">
-                  {PROFILE_AVATARS.map((avatar, index) => (
-                    <button
-                      key={avatar}
-                      type="button"
-                      aria-label={t('pixelAvatar', { number: index + 1 })}
-                      aria-pressed={profileImage === avatar}
-                      disabled={photoPending}
-                      onClick={() => savePhoto(avatar)}
-                      className={cn(
-                        'rounded-full border-2 p-0.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg disabled:opacity-60',
-                        profileImage === avatar
-                          ? 'border-ink'
-                          : 'border-line hover:border-line-strong',
-                      )}
-                    >
-                      <Avatar name={saved.name} src={avatar} size={32} />
-                    </button>
-                  ))}
-                </div>
-              </fieldset>
-              {photoError ? (
-                <RowError id={`${ids}-photo-e`}>{nb(photoError)}</RowError>
-              ) : photoDone ? (
-                <p role="status" className="text-label text-muted">
-                  {t('photoSaved')}
-                </p>
-              ) : (
-                <p className="text-label text-muted">{t('photoDescription')}</p>
-              )}
-            </div>
-          </Row>
-          <Row label={t('name')} htmlFor={`${ids}-name`}>
-            <Input
-              id={`${ids}-name`}
+    <div className="grid grid-cols-[minmax(0,1fr)_360px] items-start gap-4 max-lg:grid-cols-1">
+      <Card i={0} className="p-6">
+        <div className="grid grid-cols-2 gap-4 max-sm:grid-cols-1">
+          <Field label={t('name')} hint={errors.name && nb(errors.name)} bad={Boolean(errors.name)}>
+            <input
               value={draft.name}
-              onChange={(e) => edit({ name: e.target.value })}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               autoComplete="name"
               maxLength={100}
               aria-invalid={errors.name ? true : undefined}
-              aria-describedby={errors.name ? `${ids}-name-e` : undefined}
-              className="max-w-[440px]"
+              className={inputCls}
             />
-            <RowError id={`${ids}-name-e`}>{errors.name && nb(errors.name)}</RowError>
-          </Row>
-          <Row label={t('email')}>
-            <span className="text-lead [overflow-wrap:anywhere]">{email}</span>
-          </Row>
-          <Row label={a('title')} htmlFor={`${ids}-about`} top>
-            <Textarea
-              ref={aboutRef}
-              id={`${ids}-about`}
+          </Field>
+          <Field label={r('email')}>
+            <input value={email} disabled className={inputCls} />
+          </Field>
+        </div>
+        <div className="mt-4">
+          <Field
+            label={a('title')}
+            hint={
+              errors.about
+                ? nb(errors.about)
+                : near
+                  ? `${draft.about.length} / ${aboutMax}`
+                  : r('aboutHint')
+            }
+            bad={Boolean(errors.about)}
+          >
+            <textarea
               value={draft.about}
-              onChange={(e) => edit({ about: e.target.value })}
+              onChange={(e) => setDraft({ ...draft, about: e.target.value })}
               maxLength={aboutMax}
               rows={3}
-              autoGrow
               placeholder={nb(a('placeholder'))}
               aria-invalid={errors.about ? true : undefined}
-              aria-describedby={`${ids}-about-h`}
-              className="max-w-[440px]"
+              className={cn(inputCls, 'h-auto resize-none py-2.5 leading-[1.5]')}
             />
-            {errors.about ? (
-              <RowError id={`${ids}-about-h`}>{nb(errors.about)}</RowError>
-            ) : (
-              <p
-                id={`${ids}-about-h`}
-                className="mt-1.5 flex max-w-[440px] justify-between gap-4 text-label text-muted"
-              >
-                <span>{nb(a('description'))}</span>
-                {near && (
-                  <span className="shrink-0 tabular-nums">
-                    {draft.about.length} / {aboutMax}
-                  </span>
-                )}
-              </p>
-            )}
-          </Row>
-          <Row label={p('language')} htmlFor={`${ids}-language`}>
-            <Select
-              id={`${ids}-language`}
-              aria-label={p('language')}
-              className="max-w-[440px]"
-              defaultValue={locale}
-              onValueChange={(value) => startLocale(() => setLocaleAction(localeForm(value)))}
+          </Field>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-4 max-sm:grid-cols-1">
+          <div>
+            <div className="mb-1.5 text-[13px] font-medium">{r('language')}</div>
+            <Segmented
+              id="profil-lang"
+              label={r('language')}
+              value={lang}
+              onChange={(value) => {
+                setLang(value);
+                startLocale(() => setLocaleAction(localeForm(value)));
+              }}
               options={[
-                { value: 'en', label: p('english') },
-                { value: 'fr', label: p('french') },
+                { v: 'fr', label: p('french') },
+                { v: 'en', label: p('english') },
               ]}
             />
-          </Row>
-          <Row label={p('theme')} htmlFor={`${ids}-theme`}>
-            <div className="flex items-center gap-3">
-              <Switch
-                id={`${ids}-theme`}
-                checked={theme === 'dark'}
-                onCheckedChange={(checked) => setTheme(checked ? 'dark' : 'light')}
-              />
-              <span className="text-label text-muted">
-                {theme === 'dark' ? p('dark') : p('light')}
+          </div>
+          <div>
+            <div className="mb-1.5 text-[13px] font-medium">{p('theme')}</div>
+            <Segmented
+              id="profil-theme"
+              label={p('theme')}
+              value={theme === 'dark' ? 'sombre' : 'clair'}
+              onChange={(value) => setTheme(value === 'sombre' ? 'dark' : 'light')}
+              options={[
+                { v: 'clair', label: p('light') },
+                { v: 'sombre', label: p('dark') },
+              ]}
+            />
+          </div>
+        </div>
+        <div className="mt-6 flex justify-end border-t border-line pt-5">
+          <Btn kind="primary" busy={saving} onClick={save}>
+            {t('save')}
+          </Btn>
+        </div>
+      </Card>
+
+      <Card i={1} className="p-6">
+        <div className="flex items-center gap-4">
+          <div className="relative">
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.div
+                key={pic ?? 'initiales'}
+                initial={{ opacity: 0, scale: 0.7, rotate: -8 }}
+                animate={{ opacity: 1, scale: 1, rotate: 0 }}
+                exit={{ opacity: 0, scale: 0.7 }}
+                transition={SPRING}
+              >
+                <Face src={pic} name={saved.name} size={76} />
+              </motion.div>
+            </AnimatePresence>
+            {loading && (
+              <span className="absolute inset-0 flex items-center justify-center rounded-full bg-sheet/70">
+                <Spinner className="size-5 text-fg" />
               </span>
-            </div>
-          </Row>
-        </Rows>
-      </form>
-    </>
+            )}
+          </div>
+          <div className="flex flex-col items-start gap-1.5">
+            <Btn onClick={() => file.current?.click()} disabled={loading}>
+              {r('changePhoto')}
+            </Btn>
+            {pic && (
+              <Btn kind="quiet" disabled={loading} onClick={() => savePhoto(null)}>
+                {r('removePhoto')}
+              </Btn>
+            )}
+          </div>
+          <input
+            ref={file}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            hidden
+            aria-label={r('changePhoto')}
+            onChange={upload}
+          />
+        </div>
+        {photoError && (
+          <p role="alert" className="mt-3 text-[12px] text-destructive">
+            {nb(photoError)}
+          </p>
+        )}
+        <div id={`${ids}-pick`} className="mt-6 text-[13px] font-medium">
+          {r('orChoose')}
+        </div>
+        {/* biome-ignore lint/a11y/useSemanticElements: un groupe de boutons bascule, pas un formulaire (fieldset) */}
+        <div role="group" aria-labelledby={`${ids}-pick`} className="mt-2.5 flex flex-wrap gap-1.5">
+          {choices.map((choice, i) => (
+            <motion.button
+              key={choice ?? 'initiales'}
+              type="button"
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.94 }}
+              disabled={loading}
+              aria-pressed={pic === choice}
+              aria-label={choice ? t('pixelAvatar', { number: i }) : t('useInitials')}
+              onClick={() => pic !== choice && savePhoto(choice)}
+              className="relative rounded-full p-1"
+            >
+              {pic === choice && (
+                <motion.span
+                  layoutId="pic-ring"
+                  className="absolute inset-0 rounded-full ring-2 ring-ink"
+                  transition={SPRING}
+                />
+              )}
+              <Face src={choice} name={saved.name} size={38} />
+            </motion.button>
+          ))}
+        </div>
+      </Card>
+    </div>
   );
 }

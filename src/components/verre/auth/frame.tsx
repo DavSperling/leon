@@ -24,10 +24,14 @@ export function AuthSheet({
 }) {
   return (
     <div className={cn('w-full min-w-0', wide && 'max-w-[560px] justify-self-center')}>
-      <div className="rounded-card border border-line bg-sheet p-8 shadow-lift max-[599px]:px-5 max-[599px]:py-6">
+      <div className="door-sheet rounded-card border border-line bg-sheet p-8 shadow-lift max-[599px]:px-5 max-[599px]:py-6">
         {children}
       </div>
-      {alt && <p className="mt-4 pl-8 text-ui text-muted max-[899px]:pl-0">{alt}</p>}
+      {alt && (
+        <p className="door-in mt-4 pl-8 text-ui text-muted [--base:360ms] max-[899px]:pl-0">
+          {alt}
+        </p>
+      )}
     </div>
   );
 }

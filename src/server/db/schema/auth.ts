@@ -31,6 +31,8 @@ export const organizations = pgTable('organization', {
   createdAt: timestamp('createdAt', { withTimezone: true }).notNull(),
   metadata: text('metadata'),
   size: text('size', { enum: COMPANY_SIZES }), // onboarding (0043)
+  // Le site de l'entreprise, normalisé en https (0109, website/address.ts) ; ses pages sont des documents.
+  website: text('website'),
 });
 
 export const members = pgTable('member', {

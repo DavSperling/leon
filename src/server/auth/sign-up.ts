@@ -16,19 +16,17 @@ export const SignUpInputSchema = z.object({
   // `.invalid` est réservé aux adresses de l'ancien membre (delete-account.ts) : personne ne s'y inscrit.
   email: z.email().refine((email) => !email.toLowerCase().endsWith('.invalid')),
   password: z.string().min(8).max(128),
-  organizationName: z.string().trim().min(2).max(100),
 });
 export type SignUpInput = z.infer<typeof SignUpInputSchema>;
-
 export type SignUpResult =
-  | { ok: true; userId: string; tenantId: string }
-  // `en_attente` : le compte est créé, mais son espace attend l'accord d'un admin (access.ts).
-  | { ok: false; error: 'email_pris' | 'invalide' | 'en_attente' };
+  | { ok: true; userId: string }
+  | { ok: false; error: 'email_pris' | 'invalide' };
 
-// L'inscription par un lien d'invitation : pas d'organisation à créer, on rejoint celle du lien.
-export const JoinInputSchema = SignUpInputSchema.omit({ organizationName: true }).extend({
-  token: z.string(),
-});
+// Le nom de l'espace, saisi à l'accueil (/welcome) : l'inscription ne crée plus d'organisation.
+export const OrganizationNameSchema = z.string().trim().min(2).max(100);
+
+// L'inscription par un lien d'invitation : on rejoint l'organisation du lien.
+export const JoinInputSchema = SignUpInputSchema.extend({ token: z.string() });
 export type JoinInput = z.infer<typeof JoinInputSchema>;
 export type JoinResult =
   | { ok: true; userId: string; tenantId: string }
@@ -79,7 +77,7 @@ export async function createOrganizationForUser(
   userId: string,
   organizationName: string,
 ): Promise<CreateOrganizationResult> {
-  const name = SignUpInputSchema.shape.organizationName.safeParse(organizationName);
+  const name = OrganizationNameSchema.safeParse(organizationName);
   if (!name.success) return { ok: false, error: 'invalide' };
   // Pendant les essais, un nouvel espace attend l'accord d'un admin : la demande est notée, rien n'est créé.
   if (!(await accessGranted(userId))) {
@@ -114,33 +112,20 @@ export async function createOrganizationForUser(
   });
 }
 
-// L'inscription crée l'utilisateur et son organisation (il en est propriétaire), ou rien.
-export async function createUserWithOrganization(input: SignUpInput): Promise<SignUpResult> {
+// L'inscription crée le compte seul, comme Google ou Microsoft : l'espace se crée ensuite à l'accueil (/welcome),
+// qui fait aussi attendre l'accord d'un admin (access.ts).
+export async function createUser(input: SignUpInput): Promise<SignUpResult> {
   const parsed = SignUpInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: 'invalide' };
-  const { organizationName, ...body } = parsed.data;
   // Avec autoSignIn: false, Better Auth répond à un e-mail déjà pris par un faux utilisateur
   // au lieu d'une erreur (anti-énumération) : on vérifie donc nous-mêmes.
-  if (await emailTaken(body.email)) return { ok: false, error: 'email_pris' };
-
-  let userId: string;
+  if (await emailTaken(parsed.data.email)) return { ok: false, error: 'email_pris' };
   try {
-    userId = (await auth.api.signUpEmail({ body })).user.id;
+    return { ok: true, userId: (await auth.api.signUpEmail({ body: parsed.data })).user.id };
   } catch (error) {
     if (error instanceof APIError) return { ok: false, error: 'invalide' };
     throw error;
   }
-
-  const created = await createOrganizationForUser(userId, organizationName).catch((error) => {
-    logError('auth.sign_up.organization', error);
-    return null;
-  });
-  if (created?.ok) return { ok: true, userId, tenantId: created.tenantId };
-  // Le compte reste : la personne se connecte et attend l'accord à l'accueil (/welcome).
-  if (created?.error === 'en_attente') return { ok: false, error: 'en_attente' };
-  // Pas de compte sans organisation : on le supprime (sessions et comptes suivent en cascade).
-  await db.delete(users).where(eq(users.id, userId));
-  return { ok: false, error: 'invalide' };
 }
 
 // L'inscription par un lien d'invitation crée l'utilisateur, membre de l'organisation du lien, ou rien.

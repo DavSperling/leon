@@ -70,7 +70,8 @@ describe('clés de traduction lues par le code', () => {
       expect.arrayContaining([
         'oauth.authorize.title',
         'settings.connectedTitle',
-        `settings.client\${id}Name`,
+        'reglages.ssoActive',
+        `settings.client\${x.id}Name`,
       ]),
     );
   });

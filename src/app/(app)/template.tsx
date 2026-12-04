@@ -14,7 +14,12 @@ export default function Template({ children }: { children: ReactNode }) {
   }, []);
   return (
     // L'ossature fige la largeur de cet élément pendant le repli de la barre latérale (app-shell.tsx).
-    <motion.div variants={pageVariants} initial={booted ? 'initial' : false} animate="animate">
+    <motion.div
+      variants={pageVariants}
+      initial={booted ? 'initial' : false}
+      animate="animate"
+      className="has-[[data-page=pleine]]:h-full"
+    >
       {children}
     </motion.div>
   );

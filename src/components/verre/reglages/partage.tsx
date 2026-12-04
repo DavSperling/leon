@@ -1,20 +1,12 @@
 'use client';
 
+import { AnimatePresence, motion } from 'motion/react';
 import { useLocale, useTranslations } from 'next-intl';
 import { type RefObject, useId, useRef, useState, useTransition } from 'react';
 import { closeShareAction, openShareAction } from '@/app/(app)/settings/actions';
-import {
-  Button,
-  EmptyState,
-  Field,
-  GlassCard,
-  Notice,
-  PanelNote,
-  Select,
-  SidePanel,
-  toast,
-} from '@/components/verre';
+import { Select, toast } from '@/components/verre';
 import { usePartageLabel } from '@/components/verre/documents/partage';
+import { DotPattern } from '@/components/verre/motion';
 import { SOURCE_KIND_LABELS } from '@/lib/labels';
 import { FAMILLES_PARTAGE, type FamillePartage } from '@/lib/partage';
 import { formatDateTime } from '@/lib/verre';
@@ -23,10 +15,12 @@ import type { Groupe } from '@/server/auth/groupes';
 import type { MemberRow } from '@/server/auth/members';
 import type { PartageRow, SharingData } from '@/server/memory/partages';
 import type { Lecture } from '@/server/memory/read-log';
+import { Btn, Card, Field, rise, Sheet } from './bits';
 
 // L'onglet Partage des réglages (0109, docs/specs/2026-12-01-partage-memoire.md) : ce que la personne a ouvert de sa
 // mémoire, à qui, « Refermer », et sous chaque destinataire ses dernières lectures ; « Ouvrir autre chose » choisit une
-// famille, un dépôt pour le code, une personne ou un groupe.
+// famille, un dépôt pour le code, une personne ou un groupe. Dessin de la maquette du 02/12 (cartes, panneau de droite,
+// boutons de bits.tsx), comme Mémoire et Assistants.
 
 // Ce que l'auteur peut ouvrir : les familles dans leur ordre, le code seulement s'il a un dépôt GitHub (ses fils de
 // code ne s'ouvrent que dépôt par dépôt). Teams et Teams Chat n'ont pas de famille (familleDe) : jamais proposés.
@@ -81,9 +75,9 @@ export function SharingSection({
   const opener = useRef<HTMLButtonElement>(null);
   if (!data) {
     return (
-      <Notice tone="error" live="alert">
+      <p role="alert" className="text-[14px] text-destructive">
         {nb(t('sharingUnavailable'))}
-      </Notice>
+      </p>
     );
   }
   // une ligne par destinataire, dans l'ordre où la liste les rencontre (par famille)
@@ -95,53 +89,77 @@ export function SharingSection({
     ]);
 
   return (
-    <div className="grid gap-6">
-      <p className="max-w-[70ch] text-body text-muted">{nb(t('sharingIntro'))}</p>
+    <div className="grid gap-4">
+      <motion.p {...rise(0)} className="max-w-[70ch] text-[15px] leading-[1.55] text-muted">
+        {nb(t('sharingIntro'))}
+      </motion.p>
       {byRecipient.size > 0 ? (
-        <GlassCard className="p-1.5">
+        <Card i={1} className="p-0">
           <div
             aria-hidden="true"
-            className="grid grid-cols-[minmax(0,1fr)_10rem_6.5rem] gap-x-4 px-3 pt-2 pb-1 text-label text-muted max-sm:hidden"
+            className="grid grid-cols-[minmax(0,1fr)_10rem_6.5rem] gap-x-4 border-b border-line px-5 pt-4 pb-2.5 text-[12px] font-medium text-muted max-sm:hidden"
           >
             <span>{t('sharingWhat')}</span>
             <span>{t('sharingWho')}</span>
           </div>
           <ul aria-label={t('sharingWhat')} className="divide-y divide-line">
-            {[...byRecipient].map(([destinataire, rows]) => (
-              <li key={destinataire}>
-                <ul>
-                  {rows.map((partage) => (
-                    <SharedRow
-                      key={partage.cleId}
-                      partage={partage}
-                      words={words}
-                      opener={opener}
-                    />
-                  ))}
-                </ul>
-                <Reads
-                  name={words.who(destinataire)}
-                  group={words.isGroup(destinataire)}
-                  reads={data.lectures[destinataire] ?? []}
-                  members={members}
-                />
-              </li>
-            ))}
+            <AnimatePresence initial={false}>
+              {[...byRecipient].map(([destinataire, rows]) => (
+                <motion.li
+                  key={destinataire}
+                  layout="position"
+                  exit={{ opacity: 0, x: 24, transition: { duration: 0.2 } }}
+                >
+                  <ul>
+                    {rows.map((partage) => (
+                      <SharedRow
+                        key={partage.cleId}
+                        partage={partage}
+                        words={words}
+                        opener={opener}
+                      />
+                    ))}
+                  </ul>
+                  <Reads
+                    name={words.who(destinataire)}
+                    group={words.isGroup(destinataire)}
+                    reads={data.lectures[destinataire] ?? []}
+                    members={members}
+                  />
+                </motion.li>
+              ))}
+            </AnimatePresence>
           </ul>
-        </GlassCard>
+        </Card>
       ) : (
-        <EmptyState title={t('sharingEmptyTitle')} description={t('sharingEmpty')} />
+        <motion.div
+          {...rise(1)}
+          className="relative flex min-h-[132px] flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-line-strong bg-selected px-6 py-6 text-center"
+        >
+          <DotPattern
+            width={18}
+            height={18}
+            className="text-line-strong/70 [mask-image:radial-gradient(260px_circle_at_50%_50%,white,transparent)]"
+          />
+          <h3 className="relative text-[15px] font-semibold">{t('sharingEmptyTitle')}</h3>
+          <p className="relative mt-1 max-w-[52ch] text-[13px] leading-[1.5] text-muted">
+            {nb(t('sharingEmpty'))}
+          </p>
+        </motion.div>
       )}
-      <Button
-        ref={opener}
-        className="w-fit"
-        onClick={() => {
-          setSession((n) => n + 1);
-          setOpen(true);
-        }}
-      >
-        {t('sharingOpen')}
-      </Button>
+      <motion.div {...rise(2)}>
+        <Btn
+          ref={opener}
+          kind="primary"
+          className="w-fit"
+          onClick={() => {
+            setSession((n) => n + 1);
+            setOpen(true);
+          }}
+        >
+          {t('sharingOpen')}
+        </Btn>
+      </motion.div>
       <OpenPanel
         key={session}
         open={open}
@@ -186,24 +204,22 @@ function SharedRow({
       }
     });
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-3 py-2.5 sm:grid-cols-[minmax(0,1fr)_10rem_6.5rem]">
-      <span className="col-span-2 text-body [overflow-wrap:anywhere] text-fg sm:col-span-1">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3 sm:grid-cols-[minmax(0,1fr)_10rem_6.5rem]">
+      <span className="col-span-2 text-[14px] font-medium [overflow-wrap:anywhere] sm:col-span-1">
         {what}
       </span>
-      <span className="min-w-0 truncate text-body text-fg-2">
+      <span className="min-w-0 truncate text-[14px] text-muted">
         <span className="sr-only">{t('sharingWho')} </span>
         {who}
       </span>
-      <Button
-        size="sm"
+      <Btn
         className="justify-self-end"
-        loading={pending}
-        loadingLabel={t('sharingClosing')}
+        busy={pending}
         aria-label={`${t('sharingClose')} · ${what} · ${who}`}
         onClick={close}
       >
-        {t('sharingClose')}
-      </Button>
+        {pending ? t('sharingClosing') : t('sharingClose')}
+      </Btn>
     </li>
   );
 }
@@ -225,12 +241,15 @@ function Reads({
   const locale = useLocale();
   const id = useId();
   return (
-    <div className="px-3 pt-1 pb-3">
-      <p id={id} className="text-label font-medium text-muted">
+    <div className="px-5 pt-0.5 pb-4">
+      <p id={id} className="text-[12px] font-medium text-muted">
         {group ? t('sharingReadGroup', { name }) : t('sharingRead', { name })}
       </p>
       {reads.length > 0 ? (
-        <ol aria-labelledby={id} className="mt-1.5 grid gap-1 text-label text-fg-2">
+        <ol
+          aria-labelledby={id}
+          className="mt-2 grid gap-1 border-l border-line pl-3 text-[13px] leading-[1.5]"
+        >
           {reads.map((read, i) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: une liste figée du journal, dans son ordre
             <li key={i} className="[overflow-wrap:anywhere]">
@@ -245,7 +264,7 @@ function Reads({
           ))}
         </ol>
       ) : (
-        <p className="mt-1 text-label text-muted">{t('sharingReadEmpty')}</p>
+        <p className="mt-1 text-[13px] text-muted">{t('sharingReadEmpty')}</p>
       )}
     </div>
   );
@@ -288,46 +307,42 @@ function OpenPanel({
     });
 
   return (
-    <SidePanel
+    <Sheet
       open={open}
       onOpenChange={onOpenChange}
       title={t('sharingOpen')}
       busy={pending}
-      foot={
-        <>
-          <Button
-            variant="primary"
-            loading={pending}
-            loadingLabel={t('sending')}
-            disabled={destinataire === ''}
-            onClick={submit}
-          >
-            {t('sharingSubmit')}
-          </Button>
-          <Button variant="secondary" className="ml-auto" onClick={() => onOpenChange(false)}>
-            {t('cancel')}
-          </Button>
-        </>
-      }
+      locked={pending}
     >
-      <div className="grid gap-4">
-        {error && (
-          <Notice tone="error" live="alert">
-            {nb(error)}
-          </Notice>
-        )}
-        <Field label={t('sharingFamily')} help={t('sharingTeams')}>
-          <Select
-            className="w-full"
-            value={famille}
-            onValueChange={setFamille}
-            options={families.map((f) => ({ value: f, label: words.what(f, null) }))}
-          />
-        </Field>
+      <div className="grid gap-5">
+        <AnimatePresence>
+          {error && (
+            <motion.p
+              role="alert"
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="rounded-xl bg-destructive/5 p-3 text-[13px] leading-[1.5] text-destructive"
+            >
+              {nb(error)}
+            </motion.p>
+          )}
+        </AnimatePresence>
+        <div>
+          <Field label={t('sharingFamily')}>
+            <Select
+              className="h-10 w-full rounded-xl"
+              value={famille}
+              onValueChange={setFamille}
+              options={families.map((f) => ({ value: f, label: words.what(f, null) }))}
+            />
+          </Field>
+          <p className="mt-1.5 text-[12px] leading-[1.5] text-muted">{nb(t('sharingTeams'))}</p>
+        </div>
         {famille === 'code' && (
           <Field label={t('sharingRepo')}>
             <Select
-              className="w-full"
+              className="h-10 w-full rounded-xl"
               value={repo}
               onValueChange={setRepo}
               options={repos.map((r) => ({ value: r, label: r }))}
@@ -336,7 +351,7 @@ function OpenPanel({
         )}
         <Field label={t('sharingRecipient')}>
           <Select
-            className="w-full"
+            className="h-10 w-full rounded-xl"
             value={destinataire}
             onValueChange={setDestinataire}
             placeholder={t('sharingChoose')}
@@ -346,8 +361,18 @@ function OpenPanel({
             ]}
           />
         </Field>
-        <PanelNote>{nb(t('sharingIntro'))}</PanelNote>
+        <p className="rounded-xl bg-selected p-3.5 text-[13px] leading-[1.55] text-muted">
+          {nb(t('sharingIntro'))}
+        </p>
+        <div className="flex gap-2">
+          <Btn kind="primary" busy={pending} disabled={destinataire === ''} onClick={submit}>
+            {pending ? t('sending') : t('sharingSubmit')}
+          </Btn>
+          <Btn kind="quiet" className="ml-auto" onClick={() => onOpenChange(false)}>
+            {t('cancel')}
+          </Btn>
+        </div>
       </div>
-    </SidePanel>
+    </Sheet>
   );
 }

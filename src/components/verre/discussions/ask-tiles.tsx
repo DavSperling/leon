@@ -1,29 +1,19 @@
 'use client';
 
-import { ArrowUp } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { startTransition, useActionState } from 'react';
 import { type NewDiscussionState, newDiscussionAction } from '@/app/(app)/discussions/actions';
 import { cn, nb } from '@/lib/verre';
 
 // « Essayez de demander » : trois questions, en puces sous le champ de l'Accueil, en lignes sous celui d'une nouvelle
-// discussion. Un clic ouvre la discussion et Leon y répond tout de suite (comme le champ : une discussion gardée, une
+// discussion (maquette du 02/12 : des puces centrées). Un clic ouvre la discussion et Leon y répond tout de suite (comme le champ : une discussion gardée, une
 // réponse du modèle). Toutes se figent pendant l'envoi : un double clic ne crée pas deux discussions.
-// Le trait qui passe sous la question pointée : rose, vert, bleu, dans l'ordre des trois traits du champ.
-const STROKES = ['before:bg-m1', 'before:bg-m2', 'before:bg-m3'] as const;
-// Devant chaque question, un des trois traits du champ, à sa longueur : la liste est signée comme lui.
-const BULLETS = [
-  'w-[22px] bg-[var(--stroke-1)]',
-  'w-[14px] bg-[var(--stroke-2)]',
-  'w-[18px] bg-[var(--stroke-3)]',
-] as const;
-
 export function AskTiles({
   questions,
   stacked,
 }: {
   questions: string[];
-  /** Sous le champ d'une nouvelle discussion : l'une sous l'autre, dans la colonne du fil. */
+  /** Sous le champ d'une nouvelle discussion : centrées, plus fines. */
   stacked?: boolean;
 }) {
   const t = useTranslations('discussions');
@@ -40,40 +30,17 @@ export function AskTiles({
   return (
     <div aria-busy={pending || undefined}>
       {stacked ? (
-        // sous le champ : des lignes posées sur le bureau, pas trois champs de plus ; le surligneur passe sous la
-        // question qu'on pointe, dans les trois couleurs des traits du champ
-        <ul className="border-t border-line">
-          {questions.map((question, i) => (
-            <li key={question} className="border-b border-line">
+        // sous le champ d'une nouvelle discussion (maquette du 02/12) : des puces fines, centrées
+        <ul aria-label={t('examplesLabel')} className="flex flex-wrap justify-center gap-2">
+          {questions.map((question) => (
+            <li key={question}>
               <button
                 type="button"
                 onClick={() => ask(question)}
                 disabled={pending}
-                className="group/ask flex min-h-12 w-full items-center gap-4 py-2.5 text-left text-lead text-fg transition-opacity duration-150 disabled:opacity-60"
+                className="min-h-8 rounded-full border border-line px-3.5 py-1.5 text-left text-[13px] leading-[1.3] text-muted transition-colors duration-150 hover:border-line-strong hover:text-fg disabled:opacity-60 max-shell:min-h-11"
               >
-                <span aria-hidden="true" className="flex w-[22px] shrink-0 -rotate-[5deg]">
-                  <i
-                    className={cn(
-                      'h-[5px] origin-left rounded-[2px] transition-transform duration-[220ms] ease-out group-hover/ask:scale-x-[1.25] group-focus-visible/ask:scale-x-[1.25]',
-                      BULLETS[i % 3],
-                    )}
-                  />
-                </span>
-                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                  <span
-                    className={cn(
-                      'relative z-0 before:absolute before:-inset-x-1 before:inset-y-0 before:-z-10 before:origin-left before:scale-x-0 before:rounded-mark before:transition-transform before:duration-[220ms] before:ease-out group-hover/ask:before:scale-x-100 group-focus-visible/ask:before:scale-x-100',
-                      STROKES[i % 3],
-                    )}
-                  >
-                    {nb(question)}
-                  </span>
-                </span>
-                <ArrowUp
-                  aria-hidden="true"
-                  strokeWidth={1.8}
-                  className="size-4 shrink-0 rotate-45 text-fg opacity-0 transition-[opacity,translate] duration-150 group-hover/ask:translate-x-0.5 group-hover/ask:-translate-y-0.5 group-hover/ask:opacity-100 group-focus-visible/ask:opacity-100 max-shell:hidden"
-                />
+                {nb(question)}
               </button>
             </li>
           ))}

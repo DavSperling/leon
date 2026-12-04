@@ -1835,7 +1835,7 @@
       "extensionChoice": "Opt in, site by site.",
       "site1": "AI assistant, site 1",
       "site2": "AI assistant, site 2",
-      "extensionNever": "Pauses in private windows and skips attachments.",
+      "extensionNever": "Never in private windows. No attachments.",
       "codingAssistant": "Coding assistant",
       "sessionEnd": "$ session end",
       "sent": "conversation sent",
@@ -1931,7 +1931,7 @@
         "extension": {
           "title": "Browser extension",
           "text": "Captures conversations from two web-based AI assistants. Explicit consent, a per-site toggle and a pause button.",
-          "p1": "Paused in private windows",
+          "p1": "Never in private windows",
           "p2": "Attachments are skipped",
           "p3": "Can be read by the author, their managers and the people the author opens them to"
         },

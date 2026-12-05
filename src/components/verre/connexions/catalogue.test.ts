@@ -67,7 +67,7 @@ const render = (conns: ConnectionView[], canConnect = true, recommended: string[
 const cardsOf = (out: string) =>
   out.match(/<button[^>]*data-outil="[^"]*"[^>]*h-\[118px\][\s\S]*?<\/button>/g) ?? [];
 const tilesOf = (out: string) =>
-  out.match(/<button[^>]*data-outil="[^"]*"[^>]*h-\[96px\][\s\S]*?<\/button>/g) ?? [];
+  out.match(/<button[^>]*data-outil="[^"]*"[^>]*h-\[104px\][\s\S]*?<\/button>/g) ?? [];
 
 describe('Connexions : le bureau', () => {
   const conns = [
@@ -90,7 +90,7 @@ describe('Connexions : le bureau', () => {
     ]);
     expect(tilesOf(out)).toHaveLength(1);
     expect(out).toContain('aria-label="Connect Slack"');
-    expect(out).toMatch(/<div class="[^"]*h-\[96px\][^"]*"[^>]*>[\s\S]*Coming soon[\s\S]*Jira/);
+    expect(out).toMatch(/<div class="[^"]*h-\[104px\][^"]*"[^>]*>[\s\S]*Coming soon[\s\S]*Jira/);
     expect(out).not.toMatch(/<button[^>]*>(?:(?!<\/button>)[\s\S])*Jira/);
   });
 

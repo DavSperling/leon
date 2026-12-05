@@ -27,8 +27,10 @@ const FIRST_READ_MS = 10 * 60_000;
 const CARD =
   'group relative flex min-h-[118px] flex-col rounded-2xl border bg-sheet p-4 text-left transition-[box-shadow,border-color] hover:shadow-[0_14px_30px_-20px_rgba(15,15,13,0.35)]';
 const TILE =
-  'relative flex h-[96px] flex-col items-center justify-center gap-2.5 rounded-2xl border border-line bg-sheet text-[13px] font-medium';
-const BADGE = 'absolute top-2 left-2 rounded-full px-2 py-0.5 text-[10px] font-semibold';
+  'relative flex h-[104px] flex-col items-center justify-center gap-2.5 rounded-2xl border border-line bg-sheet pt-3 text-[13px] font-medium';
+// Le badge garde sa bande en haut de la tuile : le logo commence sous lui, quelle que soit la largeur.
+const BADGE =
+  'absolute top-1.5 left-1.5 rounded-full px-2 py-[3px] text-[10px] leading-none font-semibold';
 
 /** Le logo d'une carte, sur sa pastille blanche (dans les deux thèmes : les logos sont dessinés pour elle). */
 const Well = ({ id }: { id: string }) => (

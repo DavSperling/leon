@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { AdminDashboard } from '@/components/verre/admin';
-import { adminStats, isAdmin } from '@/server/admin/stats';
+import { adminStats, isAdmin, pilots } from '@/server/admin/stats';
 import { pendingAccessRequests } from '@/server/auth/access';
 import { getSession } from '@/server/auth/session';
 import { approveAccessAction } from './actions';
@@ -19,10 +19,15 @@ export async function generateMetadata(): Promise<Metadata> {
 // Réservée aux e-mails de LEON_ADMINS ; les autres voient une page introuvable, pas un refus.
 export default async function AdminPage() {
   if (!(await allowed())) notFound();
-  const [stats, requests] = await Promise.all([adminStats(), pendingAccessRequests()]);
+  const [stats, pilotNames, requests] = await Promise.all([
+    adminStats(),
+    pilots(),
+    pendingAccessRequests(),
+  ]);
   return (
     <AdminDashboard
       stats={stats}
+      pilots={pilotNames}
       requests={requests}
       approve={approveAccessAction}
       now={new Date()}

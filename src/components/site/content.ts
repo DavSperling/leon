@@ -1248,7 +1248,7 @@ const PILLARS_EN: Pillar[] = [
     text: `${TOOL_COUNT} connectors over OAuth or an API key, synced incrementally every 15 minutes. AI conversations arrive through the browser extension and a coding-assistant hook.`,
     points: [
       'Polls each tool every 15 minutes; nothing to set up on the vendor side',
-      'Extension: explicit consent, per-site toggle, paused in private windows',
+      'Extension: explicit consent, per-site toggle, never in private windows',
       'Coding assistant: each session captured when it ends',
     ],
   },

@@ -1,8 +1,10 @@
 import type { Metadata } from 'next';
 import { A, Contact, LegalPage, type LegalSection, List } from '@/components/site/pages/legal';
 
-// La politique de confidentialité, publique (pied du site ; lien exigé par Google pour l'appli OAuth). Chaque phrase
-// décrit le code en production : relire cette page quand on change un fournisseur, un droit ou une durée de garde.
+// La politique de confidentialité, publique (pied du site ; lien exigé par Google pour l'appli OAuth, et par le Chrome
+// Web Store et addons.mozilla.org pour l'extension). Chaque phrase décrit le code en production : relire cette page quand
+// on change un fournisseur, un droit, une durée de garde, ou ce que l'extension lit et envoie (page.test.ts épingle ce
+// que les deux magasins exigent).
 
 export const metadata: Metadata = {
   title: 'Privacy Policy',
@@ -53,10 +55,11 @@ const SECTIONS: LegalSection[] = [
           save and your settings.
         </li>
         <li>
-          <strong>Optional capture tools.</strong> If you install Leon’s command-line tool or
-          browser extension and agree to it, they send Leon the AI conversations and coding sessions
-          you choose to share. Secrets such as passwords and keys are masked before anything is
-          sent.
+          <strong>Optional capture tools.</strong> If you install Leon’s command-line tool and agree
+          to it, it sends Leon the coding sessions you choose to share, with the secrets it
+          recognizes, such as API keys and tokens, masked before anything is sent. If you install
+          Leon’s browser extension and agree to it, it sends Leon your claude.ai and ChatGPT
+          conversations, as described in <A href="#browser-extension">Browser extension</A> below.
         </li>
         <li>
           <strong>Technical data.</strong> The IP address, browser and time of each request in our
@@ -230,6 +233,111 @@ const SECTIONS: LegalSection[] = [
           read by the managers above them. Leon uses them in the same way and within the same limits
           as data from Google, described above. You can disconnect WhatsApp at any time in Leon, and
           remove Leon from your WhatsApp Business account in Meta Business Suite.
+        </p>
+      </>
+    ),
+  },
+  {
+    id: 'browser-extension',
+    title: 'Browser extension',
+    body: (
+      <>
+        <p>
+          Leon’s browser extension saves your conversations on claude.ai and chatgpt.com to your
+          Leon account. It works only on these two sites and reads nothing on other websites.
+          Nothing it reads leaves the page until you have accepted its consent screen (“I agree and
+          continue”) and connected it to your Leon account.
+        </p>
+        <p>
+          For each message you send on one of these sites, the extension sends Leon, at
+          leonmemory.com:
+        </p>
+        <List>
+          <li>the text of your message and of the reply;</li>
+          <li>
+            the identifiers the site gives the conversation and the two messages, so that an
+            exchange is stored once and stays with its conversation;
+          </li>
+          <li>on ChatGPT, the title of the conversation, when ChatGPT sends one;</li>
+          <li>which of the two sites it comes from, and the time it was captured.</li>
+        </List>
+        <p>
+          Each message is cut at 20,000 characters. The extension never sends the address of the
+          page, attachments, or the reasoning and tool calls of the AI model; the conversation
+          identifier it sends can also appear in the conversation’s address. Before an exchange is
+          stored in the extension or sent, the API keys and tokens it recognizes are masked, in the
+          messages and in the title, and Leon masks them again when it receives them; a secret
+          written in ordinary words may not be recognized. Until they are sent, captured exchanges
+          wait in the extension’s storage in your browser. The extension never runs in private
+          windows.
+        </p>
+        <p>
+          <strong>How it reads them.</strong> A script of the extension runs in the claude.ai and
+          chatgpt.com pages. It reads the messages you send and the replies the site sends back to
+          your browser, as they arrive in the tab, and changes nothing that the page shows, sends or
+          receives. All of the extension’s code is in the package you install: it loads no code from
+          elsewhere, and it calls no server other than leonmemory.com.
+        </p>
+        <p>
+          <strong>Why, and who can read them.</strong> Leon stores and indexes your conversations so
+          you can find them through search in Leon and get answers that use them. A captured
+          conversation can be read by you, by the people you open your conversations to and, on the
+          Leon website, by the managers above you: it isn’t shared with your team. To make them
+          searchable, Leon sends passages of them to a search model, and to answer your questions
+          and theirs, it may send relevant passages to the provider of its AI model, as described in{' '}
+          <A href="#ai">AI processing</A>. <A href="#sharing">Who receives data</A>,{' '}
+          <A href="#retention">How long we keep data</A> and <A href="#rights">Your rights</A> apply
+          to these conversations as to the rest of your data.
+        </p>
+        <p>
+          <strong>Connecting the extension.</strong> With “Sign in”, in the extension’s options, a
+          window of your browser opens on leonmemory.com, where you sign in if needed and click
+          “Authorize”. The extension creates its own token, and the page sees only a fingerprint of
+          it. This token lets the extension do three things only: send your claude.ai and ChatGPT
+          conversations to Leon, read your account’s name, email address and identifier and your
+          workspace’s name and identifier (it shows you the workspace and the email address), and
+          disconnect itself. It cannot read anything else in Leon.
+        </p>
+        <p>
+          You can instead paste a personal token, created in Leon’s Settings, into the extension’s
+          “Personal token” field. That token opens much more: almost all of Leon’s programming
+          interface for your account, including reading what your account can see in Leon and
+          writing notes.
+        </p>
+        <p>
+          Either token is kept in the extension’s storage in your browser and sent to leonmemory.com
+          with each call. Leon keeps only a hash of it (SHA-256) and its last four characters, which
+          help you recognize it in Settings. Neither token expires: it works until it is revoked, or
+          until you leave the workspace or delete your account.
+        </p>
+        <p>
+          <strong>Your controls.</strong> In the extension, you can turn capture off for each site
+          and pause it at any time: while a site is off or capture is paused, nothing is captured
+          there and the exchanges already waiting are not sent. After “Sign in”, “Sign out” asks
+          Leon to revoke the extension’s token, then deletes the token, the account it shows and the
+          exchanges not yet sent from the extension, even if Leon does not answer; if Leon does not
+          confirm, the extension tells you to disconnect it in Leon’s Settings. A pasted token is
+          removed by emptying its field and saving; the extension never revokes it, so revoke it in
+          Leon’s Settings if you no longer use it. In Leon’s Settings, under Assistants, the
+          extension appears as “Browser extension”, and “Disconnect” revokes its token. Removing the
+          extension from your browser does not revoke its token. None of this deletes what the
+          extension already sent: it stays in Leon until it is deleted.
+        </p>
+        <p>
+          <strong>Chrome Web Store.</strong> The use of information received from Leon’s browser
+          extension will adhere to the{' '}
+          <A href="https://developer.chrome.com/docs/webstore/program-policies/limited-use">
+            Chrome Web Store User Data Policy
+          </A>
+          , including the Limited Use requirements.
+        </p>
+        <p>
+          <strong>Firefox.</strong> When you install the extension, Firefox lists the data the
+          extension requires in three categories, in Firefox’s words: “personal communications”, the
+          text of your messages and of the replies; “website content”, what the extension reads from
+          the two sites’ conversation calls (the page’s requests and the site’s replies), such as
+          the identifiers and titles of conversations; and “authentication information”, your Leon
+          token, sent to leonmemory.com with each call.
         </p>
       </>
     ),
@@ -435,7 +543,7 @@ export default function Page() {
   return (
     <LegalPage
       title="Privacy Policy"
-      lead="How Leon collects, uses and protects your data, including the data you connect from Google and Microsoft. Last updated November 29, 2026."
+      lead="How Leon collects, uses and protects your data, including the data you connect from Google and Microsoft. Last updated December 4, 2026."
       sections={SECTIONS}
     />
   );

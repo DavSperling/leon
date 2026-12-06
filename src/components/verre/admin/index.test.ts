@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AdminStats } from '@/server/admin/stats';
 import fr from '../../../../messages/fr.json';
-import { AdminDashboard, timeFigure } from '.';
+import { AdminDashboard, goalLeft, timeFigure } from '.';
 
 const day = (jour: string, n: number) => ({
   jour,
@@ -61,6 +61,7 @@ const render = (requests: Parameters<typeof AdminDashboard>[0]['requests'] = [])
       // biome-ignore lint/correctness/noChildrenProp: createElement(Fournisseur, props, enfant) ne type pas ses enfants
       children: createElement(AdminDashboard, {
         stats,
+        pilots: ['Atelier', 'Dupont SA'],
         requests,
         approve: async () => {},
         now: new Date('2026-11-12T08:00:00Z'),
@@ -91,8 +92,8 @@ describe('AdminDashboard', () => {
       'Derniers inscrits',
     ])
       expect(text(html)).toContain(label.replace('’', "'").replace("'", '&#x27;'));
-    // les quatre séries par jour du relevé
-    expect(html.match(/role="img"/g)).toHaveLength(4);
+    // l'objectif des pilotes, puis les quatre séries par jour du relevé
+    expect(html.match(/role="img"/g)).toHaveLength(5);
     for (const series of [
       'Questions par jour',
       'Inscriptions par jour',
@@ -117,6 +118,15 @@ describe('AdminDashboard', () => {
     expect(shown).toContain('+12 en 7 jours');
   });
 
+  it('montre l’objectif des pilotes : le compte, l’échéance et leurs noms', () => {
+    const shown = text(html);
+    expect(shown).toContain('Objectif : 10 pilotes d&#x27;ici dimanche 13 décembre');
+    expect(shown).toContain('sur 10');
+    expect(html).toContain('aria-label="2 pilotes sur 10"');
+    expect(shown).toContain('Atelier · Dupont SA');
+    expect(shown).toContain('Encore 31 jours');
+  });
+
   it('sans demande, pas de section « En attente d’accord »', () => {
     expect(text(html)).not.toContain('En attente');
   });
@@ -135,6 +145,16 @@ describe('AdminDashboard', () => {
     expect(text(page)).toContain('marc@example.test');
     expect(page).toContain('name="userId" value="u1"');
     expect(page).toMatch(/<button type="submit"[^>]*>(<[^>]+>)*Accepter/);
+  });
+});
+
+describe('goalLeft', () => {
+  it('compte les jours jusqu’au dimanche 13 décembre au soir, heure de Paris', () => {
+    expect(goalLeft(3, new Date('2026-12-05T21:00:00Z'))).toBe('Encore 8 jours');
+    expect(goalLeft(3, new Date('2026-12-12T21:00:00Z'))).toBe('Encore 1 jour');
+    expect(goalLeft(3, new Date('2026-12-13T10:00:00Z'))).toBe('Dernier jour');
+    expect(goalLeft(3, new Date('2026-12-14T08:00:00Z'))).toBe('Échéance passée');
+    expect(goalLeft(10, new Date('2026-12-05T21:00:00Z'))).toBe('Objectif atteint');
   });
 });
 

@@ -25,6 +25,25 @@ const STEPS: Record<string, string> = {
   brouillon: 'Brouillons de réponse',
   tri: 'Tri des mails',
 };
+// L'objectif de la semaine, fixé par David le 05/12/2026 : 10 pilotes d'ici le dimanche 13 décembre au soir.
+// shortcut: objectif écrit dans le code, à mettre en base si l'équipe veut le changer depuis l'écran.
+const PILOT_GOAL = { count: 10, until: new Date('2026-12-13T23:59:59+01:00') };
+const goalDay = new Intl.DateTimeFormat('fr-FR', {
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+  timeZone: 'Europe/Paris',
+}).format(PILOT_GOAL.until);
+
+/** Ce qui reste avant l'échéance, en jours entiers. */
+export function goalLeft(count: number, now: Date): string {
+  if (count >= PILOT_GOAL.count) return 'Objectif atteint';
+  const days = Math.floor((PILOT_GOAL.until.getTime() - now.getTime()) / 86_400_000);
+  if (days < 0) return 'Échéance passée';
+  if (days === 0) return 'Dernier jour';
+  return `Encore ${days} jour${days > 1 ? 's' : ''}`;
+}
+
 // Les couleurs de « Où va l'argent », dans l'ordre de la maquette.
 const MODEL_COLORS = ['bg-f1', 'bg-f4', 'bg-f3', 'bg-f2'];
 
@@ -142,11 +161,14 @@ type Approve = (formData: FormData) => Promise<void>;
 
 export function AdminDashboard({
   stats,
+  pilots,
   requests,
   approve,
   now,
 }: {
   stats: AdminStats;
+  /** Les noms des espaces pilotes, du plus ancien au plus récent (server/admin/stats.ts). */
+  pilots: string[];
   requests: AccessRequest[];
   approve: Approve;
   now: Date;
@@ -162,6 +184,48 @@ export function AdminDashboard({
   return (
     <>
       <PageTitle title="Administration" sub="Réservé à l'équipe Leon" />
+
+      <motion.section
+        {...rise(0)}
+        aria-label="Objectif pilotes"
+        className="mt-8 rounded-2xl border border-line bg-sheet p-5"
+      >
+        <div className="flex items-end justify-between gap-6">
+          <div>
+            <h2 className="text-[15px] font-semibold">
+              Objectif : {PILOT_GOAL.count} pilotes d'ici {goalDay}
+            </h2>
+            <div className="mt-2 text-[30px] font-semibold tracking-[-0.02em]">
+              <NumberTicker value={pilots.length} className="tracking-[-0.02em] text-fg" />
+              <span className="ml-1.5 text-[17px] font-medium tracking-normal text-muted">
+                sur {PILOT_GOAL.count}
+              </span>
+            </div>
+          </div>
+          <div className="pb-1.5 text-[13px] text-muted">{goalLeft(pilots.length, now)}</div>
+        </div>
+        {/* un segment par pilote */}
+        <div
+          role="img"
+          aria-label={`${pilots.length} pilotes sur ${PILOT_GOAL.count}`}
+          className="mt-4 grid grid-cols-10 gap-1.5"
+        >
+          {Array.from({ length: PILOT_GOAL.count }, (_, k) => (
+            <motion.div
+              // biome-ignore lint/suspicious/noArrayIndexKey: dix cases fixes, jamais réordonnées
+              key={k}
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={{ delay: 0.3 + k * 0.05, duration: 0.5, ease: EASE }}
+              style={{ originX: 0 }}
+              className={cn('h-2 rounded-full', k < pilots.length ? 'bg-f2' : 'bg-selected')}
+            />
+          ))}
+        </div>
+        {pilots.length > 0 && (
+          <p className="mt-3 text-[13px] leading-[1.45] text-muted">{pilots.join(' · ')}</p>
+        )}
+      </motion.section>
 
       <AnimatePresence>
         {requests.length > 0 && (

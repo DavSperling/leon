@@ -23,12 +23,11 @@ import {
   panelReducer,
   quietMails,
   rememberSkip,
-  SKIP_SEND,
   SKIP_TRASH,
-  sendAlwaysAsks,
-  sendQuestion,
+  sendLater,
   shownIndex,
   skipsConfirm,
+  UNDO_MS,
 } from './reply-drafts';
 
 // Le panneau de l'agent « Brouillons de réponse », sans écran : le rendu de test n'a pas de clic. Données inventées.
@@ -283,52 +282,45 @@ describe('confirmsDiscard : « Écarter » demande d’abord', () => {
   });
 });
 
-describe('sendQuestion : la question avant « Envoyer »', () => {
-  // La question telle que la confirmation la pose, dans une langue.
-  const asked = (mail: PanelMail, locale: 'fr' | 'en') => {
-    const t = createTranslator({
-      locale,
-      messages: locale === 'fr' ? fr : en,
-      namespace: 'draftQuestions.sendDraft',
-    });
-    const { key, values } = sendQuestion(mail);
-    return t(key, values);
-  };
-  const [ready] = panelMails([], [{ ...pret(1, 10, true), from: 'Léa Roy' }], {});
-  const relance = (others: number) => {
-    const [mail] = panelMails(
-      [],
-      [{ ...pret(2, 10, true), from: 'Léa Roy', relance: true, others }],
-      {},
-    );
-    if (!mail) throw new Error('aucun mail');
-    return mail;
-  };
+describe('« Envoyer » : trois secondes pour annuler, puis le mail part', () => {
+  afterEach(() => vi.useRealTimers());
 
-  it('« Ne plus me demander » ne vaut pas pour une relance à plusieurs : elle demande toujours', () => {
-    expect(sendAlwaysAsks(relance(3))).toBe(true);
-    expect(sendAlwaysAsks(relance(1))).toBe(true);
-    expect(sendAlwaysAsks(relance(0))).toBe(false);
-    expect(ready && sendAlwaysAsks(ready)).toBe(false);
+  it('rien ne part avant trois secondes ; au bout, le mail part, une fois', () => {
+    vi.useFakeTimers();
+    const send = vi.fn();
+    sendLater(send);
+
+    vi.advanceTimersByTime(UNDO_MS - 1);
+    expect(send).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(send).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(UNDO_MS * 2);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(UNDO_MS).toBe(3_000);
   });
 
-  it('une relance nomme son premier destinataire, puis compte les autres, en « à » et en copie', () => {
-    expect(asked(relance(0), 'fr')).toBe('Envoyer cette relance à Léa Roy ?');
-    expect(asked(relance(1), 'fr')).toBe('Envoyer cette relance à Léa Roy et 1 autre personne ?');
-    expect(asked(relance(3), 'fr')).toBe('Envoyer cette relance à Léa Roy et 3 autres personnes ?');
-    expect(asked(relance(0), 'en')).toBe('Send this follow-up to Léa Roy?');
-    expect(asked(relance(1), 'en')).toBe('Send this follow-up to Léa Roy and 1 other person?');
-    expect(asked(relance(3), 'en')).toBe('Send this follow-up to Léa Roy and 3 other people?');
+  it('annulé à temps (« Appuyez ici pour annuler », le bandeau démonté, la page quittée) : rien ne part', () => {
+    vi.useFakeTimers();
+    const send = vi.fn();
+    const stop = sendLater(send);
+
+    vi.advanceTimersByTime(UNDO_MS - 1);
+    stop();
+    vi.advanceTimersByTime(UNDO_MS * 2);
+    expect(send).not.toHaveBeenCalled();
   });
 
-  it('une réponse, comme avant : son correspondant, ou personne sans son nom', () => {
-    if (!ready) throw new Error('aucun mail');
-    expect(asked(ready, 'fr')).toBe('Envoyer cette réponse à Léa Roy ?');
-    expect(asked(ready, 'en')).toBe('Send this reply to Léa Roy?');
-    const [anonymous] = panelMails([], [{ ...pret(1, 10, true), from: null }], {});
-    if (!anonymous) throw new Error('aucun mail');
-    expect(asked(anonymous, 'fr')).toBe('Envoyer cette réponse ?');
-    expect(asked(anonymous, 'en')).toBe('Send this reply?');
+  it('« Appuyez ici pour annuler », et son délai pour qui ne voit pas la barre', () => {
+    const said = (locale: 'fr' | 'en') => {
+      const t = createTranslator({
+        locale,
+        messages: locale === 'fr' ? fr : en,
+        namespace: 'draftQuestions.sendDraft',
+      });
+      return [t('undo'), t('undoHint', { seconds: UNDO_MS / 1000 })];
+    };
+    expect(said('fr')).toEqual(['Appuyez ici pour annuler', 'Le mail part dans 3 secondes.']);
+    expect(said('en')).toEqual(['Press here to cancel', 'The email will be sent in 3 seconds.']);
   });
 
   it('« Relance envoyée. », « Réponse envoyée. » : les mots qui suivent l’envoi', () => {
@@ -556,7 +548,7 @@ describe('quietMails : ses mails que Leon a jugés sans réponse à donner', () 
   });
 });
 
-describe('« Ne plus me demander » : retenu dans ce navigateur, geste par geste', () => {
+describe('« Ne plus me demander » : retenu dans ce navigateur, pour « Supprimer le mail »', () => {
   afterEach(() => vi.unstubAllGlobals());
   // Le stockage d'un navigateur, réduit à ce que le panneau en lit et y écrit.
   const storage = () => {
@@ -567,20 +559,13 @@ describe('« Ne plus me demander » : retenu dans ce navigateur, geste par geste
     };
   };
 
-  it('demande tant que rien n’est retenu, puis plus, pour ce geste seulement', () => {
+  it('demande tant que rien n’est retenu, puis plus', () => {
     vi.stubGlobal('localStorage', storage());
 
     expect(skipsConfirm(SKIP_TRASH)).toBe(false);
     rememberSkip(SKIP_TRASH);
 
     expect(skipsConfirm(SKIP_TRASH)).toBe(true);
-    // « Supprimer le mail » sans redemander ne vaut pas pour « Envoyer », qui garde sa question.
-    expect(skipsConfirm(SKIP_SEND)).toBe(false);
-  });
-
-  it('garde la clé d’avant pour « Envoyer » : un choix déjà fait dans ce navigateur reste retenu', () => {
-    expect(SKIP_SEND).toBe('leon-envoyer-sans-demander');
-    expect(SKIP_TRASH).not.toBe(SKIP_SEND);
   });
 
   it('un navigateur sans stockage, ou qui le refuse, demande toujours, sans lever', () => {

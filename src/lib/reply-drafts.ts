@@ -142,33 +142,15 @@ export const canTrash = (mail: PanelMail) =>
   !isRelance(mail) &&
   (mail.mail.source.kind === 'gmail' || mail.mail.source.kind === 'outlook');
 
-// La confirmation ouverte (« Écarter ce brouillon ? », « Envoyer … ? », « Supprimer ce mail ? ») ne vaut que pour le
-// mail qui l'a demandée : un autre mail montré (un clic dans la liste, un accueil relu), elle se ferme, et rien ne
+// La confirmation ouverte (« Écarter ce brouillon ? », « Supprimer ce mail ? »), ou les secondes où « Envoyer » s'annule,
+// ne valent que pour le mail qui les a demandées : un autre mail montré (un accueil relu), elles se ferment, et rien ne
 // tombe sur lui.
 export type Asking = { type: 'discard' | 'send' | 'trash'; key: string } | null;
 export const askingFor = (asking: Asking, shown: PanelMail | undefined) =>
   asking !== null && asking.key === shown?.key ? asking.type : false;
 
-// La question avant « Envoyer » un brouillon déposé (draftQuestions.sendDraft) : à qui il part, de la façon la plus
-// courte. Une réponse nomme son correspondant ; une relance, son premier destinataire, et compte les autres, en « à »
-// et en copie. Sans nom, la question ne nomme personne : une relance déposée en a toujours un (brouillon-depot.ts).
-export function sendQuestion(mail: PanelMail): {
-  key: 'confirm' | 'confirmAnon' | 'confirmRelance' | 'confirmRelanceMany';
-  values: Record<string, string | number>;
-} {
-  const { from } = mail.mail;
-  const others = mail.sorte === 'pret' ? mail.mail.others : 0;
-  if (from === null) return { key: 'confirmAnon', values: {} };
-  if (!isRelance(mail)) return { key: 'confirm', values: { name: from } };
-  return others > 0
-    ? { key: 'confirmRelanceMany', values: { name: from, count: others } }
-    : { key: 'confirmRelance', values: { name: from } };
-}
-
-// « Ne plus me demander », coché dans une confirmation (envoyer un brouillon, supprimer un mail) : retenu dans ce
-// navigateur seulement, geste par geste, et relu au moment du clic. Un navigateur sans stockage, ou qui le refuse,
-// demande toujours.
-export const SKIP_SEND = 'leon-envoyer-sans-demander';
+// « Ne plus me demander », coché dans la confirmation de « Supprimer le mail » : retenu dans ce navigateur seulement, et
+// relu au moment du clic. Un navigateur sans stockage, ou qui le refuse, demande toujours.
 export const SKIP_TRASH = 'leon-supprimer-sans-demander';
 export function skipsConfirm(key: string): boolean {
   try {
@@ -183,9 +165,13 @@ export function rememberSkip(key: string): void {
   } catch {}
 }
 
-// « Ne plus me demander » ne vaut pas pour une relance qui part à plusieurs : la question est le seul endroit qui dit
-// à combien de personnes elle part, et un mail envoyé ne se rattrape pas.
-export const sendAlwaysAsks = (mail: PanelMail) => sendQuestion(mail).key === 'confirmRelanceMany';
+// « Envoyer » ne demande rien : le mail attend UNDO_MS avant que Leon l'envoie, le temps d'« Appuyez ici pour annuler ».
+// `sendLater` rend de quoi l'arrêter ; arrêté à temps (annulé, le bandeau démonté, la page quittée), rien ne part.
+export const UNDO_MS = 3_000;
+export function sendLater(send: () => void, ms = UNDO_MS): () => void {
+  const timer = setTimeout(send, ms);
+  return () => clearTimeout(timer);
+}
 
 export type Panel = { done: Done; order: string[]; at: string | null };
 export const CLOSED: Panel = { done: {}, order: [], at: null };

@@ -917,8 +917,8 @@ export async function discardBrouillonAction(
   return { ok: true, resteDansGmail: !withdrawn };
 }
 
-// « Envoyer » un brouillon prêt et déposé dans Gmail, depuis le panneau de l'accueil, après sa confirmation : il part
-// de sa boîte (portrait/brouillon-depot.ts, sendBrouillon). « introuvable » : rien à envoyer d'ici (écarté, jamais
+// « Envoyer » un brouillon prêt et déposé dans Gmail, depuis le panneau de l'accueil, une fois passées les trois
+// secondes où elle peut l'annuler (rien n'arrive ici avant) : il part de sa boîte (portrait/brouillon-depot.ts, sendBrouillon). « introuvable » : rien à envoyer d'ici (écarté, jamais
 // déposé, déjà envoyé) ; « bouge » : quelqu'un a écrit dans le fil depuis, rien n'est parti ; « echec » : Gmail n'a
 // rien envoyé. Dans ces deux cas, le brouillon reste dans ses brouillons Gmail.
 export async function sendBrouillonAction(

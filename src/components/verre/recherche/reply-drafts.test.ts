@@ -13,7 +13,7 @@ import type {
 } from '@/server/portrait/screen';
 import en from '../../../../messages/en.json';
 import fr from '../../../../messages/fr.json';
-import { MailView, Questions, ReplyDrafts } from './reply-drafts';
+import { MailView, Questions, ReplyDrafts, UndoSend } from './reply-drafts';
 
 // Le widget « Vos mails » de l'Accueil, rendu côté serveur (pas de DOM ici, donc pas de clic) : sa liste, chaque mail
 // tel que son panneau le montre, et les questions de Leon dans un état donné. Le panneau lui-même se monte dans un
@@ -195,7 +195,15 @@ const GESTURES = {
 const mailView = (
   one: HomeDemande | HomePreference | HomeRelance | HomeBrouillon,
   locale: 'en' | 'fr' = 'fr',
-  over: { done?: Done; failed?: boolean; send?: boolean; trash?: boolean; known?: string[] } = {},
+  over: {
+    done?: Done;
+    failed?: boolean;
+    send?: boolean;
+    trash?: boolean;
+    known?: string[];
+    // « Envoyer » cliqué : le panneau montre « Appuyez ici pour annuler » à la place des boutons.
+    undo?: boolean;
+  } = {},
 ) => {
   const [mail] = panelMails(
     'texte' in one ? [] : [one],
@@ -212,6 +220,9 @@ const mailView = (
       onSendDraft: over.send ? () => {} : undefined,
       onTrash: over.trash ? () => {} : undefined,
       known: over.known,
+      confirm: over.undo
+        ? createElement(UndoSend, { onUndo: () => {}, onSend: () => {} })
+        : undefined,
     }),
     locale,
   ).replace(/^(<link [^>]*>)+/, '');
@@ -405,6 +416,20 @@ describe('MailView : un mail du panneau', () => {
     expect(text(html)).toContain('Votre brouillon · modifiable');
     expect(buttons(html)).toEqual(['Envoyer', 'Copier', 'Écarter']);
     expect(count(text(html), 'Ouvrir dans Gmail')).toBe(2);
+  });
+
+  it('« Envoyer » cliqué : « Appuyez ici pour annuler » à sa place, avec son délai ; le texte est figé, rien à cocher', () => {
+    const html = mailView(DEPOSE, 'fr', { send: true, undo: true });
+
+    expect(buttons(html)).toEqual(['Appuyez ici pour annuler Le mail part dans 3 secondes.']);
+    expect(html).toContain('contentEditable="false"');
+    expect(html).toContain('aria-readonly="true"');
+    expect(html).not.toContain('type="checkbox"');
+    // la barre du temps qui reste se voit, mais ne se lit pas : son délai est dit en mots
+    expect(html).toMatch(/<span aria-hidden="true"[^>]*origin-left/);
+    expect(buttons(mailView(DEPOSE, 'en', { send: true, undo: true }))).toEqual([
+      'Press here to cancel The email will be sent in 3 seconds.',
+    ]);
   });
 
   it('une réponse que Leon écrit : la phrase qui le dit, une fois, « Actualiser » et « Écarter » ; plus de question', () => {

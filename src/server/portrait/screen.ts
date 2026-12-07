@@ -57,8 +57,9 @@ export type FicheScreen = {
 export type AgentsScreen = { etat: FicheEtat; agents: AgentState[] };
 
 async function etatOf(ctx: TenantContext, hasLines: boolean): Promise<FicheEtat> {
-  if (await ficheBuildPending(ctx)) return 'en-cours';
+  // Faite d'abord : la fiche refaite chaque semaine (queue.ts, enqueueFicheRefresh) ne repasse pas l'écran « en cours ».
   if (await withTenant(ctx, (tx) => synthesisDone(tx, ctx))) return 'faite';
+  if (await ficheBuildPending(ctx)) return 'en-cours';
   if (hasLines) return 'a-completer';
   const mailbox = (await listConnections(ctx)).some(
     (one) => one.isCreator && MAIL_KINDS.some((kind) => kind === one.provider),

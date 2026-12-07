@@ -20,6 +20,11 @@ import { answerPreference, readProposedPreferences } from './preferences';
 import { readHomeBrouillons } from './screen';
 
 vi.mock('@/server/pipeline/queue');
+// La file de la fiche est simulée : seule sa mise en file au passage des agents compte ici (queue.db.test.ts la teste).
+vi.mock('./queue', async (original) => ({
+  ...(await original<typeof import('./queue')>()),
+  enqueueFicheRefresh: vi.fn(async () => true),
+}));
 
 // Ce que Leon apprend de ses retouches, de bout en bout sous ses droits : la réponse qu'elle a vraiment envoyée, comparée
 // au brouillon sans modèle, à la fin de la relève de sa boîte (le passage de la file). Données inventées : Julie, Paul

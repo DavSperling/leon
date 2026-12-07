@@ -29,9 +29,15 @@ import {
 import { buildFiche, readFiche } from './fiche';
 import { compareReplies } from './preferences';
 import { readProposals } from './propositions';
+import { enqueueFicheRefresh } from './queue';
 import { readUnansweredMails } from './unanswered-mails';
 
 vi.mock('@/server/pipeline/queue');
+// La file de la fiche est simulée : seule sa mise en file au passage des agents compte ici (queue.db.test.ts la teste).
+vi.mock('./queue', async (original) => ({
+  ...(await original<typeof import('./queue')>()),
+  enqueueFicheRefresh: vi.fn(async () => true),
+}));
 
 // L'agent « Brouillons de réponse », de bout en bout sous les droits de la personne : ses mails qui attendent, un appel
 // au faux modèle par mail, le brouillon gardé dans sa table privée. Données inventées : Julie, Paul et Marc dans une
@@ -705,6 +711,7 @@ describe('writeBrouillons : l’agent ne travaille que pour qui lui a dit oui', 
   it('sans réponse, ou après un non, aucun appel au modèle et rien d’écrit ; après un oui, le brouillon', async () => {
     const julie = await undecided();
     vi.spyOn(console, 'info').mockImplementation(() => {});
+    vi.mocked(enqueueFicheRefresh).mockClear();
     const { llm, calls } = answering(draft());
 
     expect(await writeBrouillons(julie, { llm })).toBe(0);
@@ -714,10 +721,27 @@ describe('writeBrouillons : l’agent ne travaille que pour qui lui a dit oui', 
     expect(calls).toHaveLength(0);
     expect(await stored(julie)).toEqual([]);
     expect(await counted(julie)).toBe(0);
+    expect(enqueueFicheRefresh).not.toHaveBeenCalled();
 
     await answer(julie, true);
     expect(await writeBrouillons(julie, { llm })).toBe(1);
     expect(calls).toHaveLength(1);
+    // Son oui à un agent : sa fiche se refait (au plus une fois par semaine, la file en décide).
+    expect(enqueueFicheRefresh).toHaveBeenCalledWith(julie);
+  });
+
+  it('la file de la fiche en panne n’arrête pas ses brouillons : la panne est journalisée', async () => {
+    const julie = await undecided();
+    await answer(julie, true);
+    vi.spyOn(console, 'info').mockImplementation(() => {});
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(enqueueFicheRefresh).mockRejectedValueOnce(new Error('file injoignable'));
+
+    expect(await writeBrouillons(julie, { llm: answering(draft()).llm })).toBe(1);
+
+    expect(errors.mock.calls.flat().map(String).join('\n')).toContain(
+      'fiche.refresh_enqueue_failed',
+    );
   });
 
   it('son oui à « Relances » seul ne traite pas ses mails qui attendent sa réponse', async () => {

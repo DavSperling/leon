@@ -1,4 +1,5 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
+import { linesOf } from '@/lib/fiche-view';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { loadMyConnections } from '@/server/connectors/connections';
 import { gmailClient } from '@/server/connectors/gmail/client';
@@ -15,6 +16,7 @@ import { brouillons } from '@/server/db/schema/portrait';
 import { withTenant } from '@/server/db/with-tenant';
 import { logError } from '@/server/log';
 import { hasBlank } from './brouillon-prompt';
+import { readFiche } from './fiche';
 import { MESSAGE, ownAddresses, SENT_MAIL_DAYS, TEAM } from './sent-mails';
 import { relanceRecipients } from './unanswered-mails';
 
@@ -96,6 +98,13 @@ async function outlookOf(ctx: TenantContext, connectionId: string | null, deps: 
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+// Gmail n'ajoute sa signature qu'aux mails écrits dans son interface (documentation de l'API, `sendAs.signature`) : un
+// brouillon déposé par Leon, puis envoyé par « Envoyer », partait sans elle. Leon y met celle de sa fiche, telle qu'elle
+// l'a peut-être corrigée (retirée : rien), sous la ligne « -- » que Gmail écrit lui-même en texte brut. La relecture de
+// ses envois coupe à cette ligne (own-text.ts) : un brouillon envoyé tel quel n'y devient pas une retouche.
+export const signed = (texte: string, signature: string | undefined): string =>
+  signature ? `${texte}\n\n-- \n${signature}` : texte;
+
 // Rend true quand le brouillon `id` est déposé.
 export async function depositBrouillon(
   ctx: TenantContext,
@@ -150,7 +159,13 @@ export async function depositBrouillon(
     // Depuis la relève, le fil a bougé (une réponse, un autre mail) ou le message n'y est plus : rien à déposer, et ce
     // n'est pas un échec. De même quand le mail reçu demande une réponse ailleurs qu'à son expéditeur.
     if (!headers || (!row.relance && headers.elsewhere)) return false;
-    const raw = replyRaw({ ...headers, to: row.to, cc: row.cc, text: row.texte });
+    const [signature] = linesOf(await readFiche(ctx), 'signature');
+    const raw = replyRaw({
+      ...headers,
+      to: row.to,
+      cc: row.cc,
+      text: signed(row.texte, signature?.valeur.texte),
+    });
     // Un message sans identifiant, ou une adresse qui n'en est pas une : pas de réponse dans le fil.
     if (raw === null) throw new ConnectorHttpError(null, 'Unexpected response');
     const brouillonGmail = await client.createDraft(threadId, raw);

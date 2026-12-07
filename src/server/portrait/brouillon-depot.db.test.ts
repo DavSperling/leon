@@ -16,6 +16,7 @@ import {
   withdrawBrouillon,
   withdrawStale,
 } from './brouillon-depot';
+import { issueOf } from './retouche';
 
 vi.mock('@/server/pipeline/queue');
 
@@ -234,6 +235,48 @@ describe('depositBrouillon : un brouillon complet va dans ses brouillons Gmail',
 
     expect(again.calls).toHaveLength(0);
     expect(await stored(id)).toMatchObject({ brouillonGmail: 'r-1' });
+  });
+});
+
+describe('depositBrouillon : la signature de sa fiche', () => {
+  const SIGNATURE = 'Julie Martin\nAcme · 01 23 45 67 89';
+  // Sa signature, relevée par sa fiche dans ses mails envoyés ; retirée par elle de sa fiche si demandé.
+  const signs = (ctx: TenantContext, retiree = false) =>
+    adminPool.query(
+      `insert into lignes_fiche (tenant_id, user_id, genre, valeur, provenance, mails, retiree_le, acl)
+       values ($1, $2, 'signature', $3, 'calcul', 8, $4, array[$2::uuid])`,
+      [ctx.tenantId, ctx.userId, JSON.stringify({ texte: SIGNATURE }), retiree ? new Date() : null],
+    );
+  // Le texte du brouillon créé chez Gmail, tel qu'il partira par « Envoyer ».
+  async function depositedText(ctx: TenantContext): Promise<string> {
+    const { id } = await drafted(ctx, COMPLET, { connectionId: await gmailOf(ctx) });
+    const fetchImpl = fakeFetch([TOKEN, readRoute(), createRoute()]);
+    expect(await depositBrouillon(ctx, id, { fetchImpl })).toBe(true);
+    // Leon garde son texte sans signature : l'accueil le montre tel qu'écrit.
+    expect(await stored(id)).toMatchObject({ texte: COMPLET });
+    // La création, la dernière requête (le jeton de Pipedream n'est demandé qu'au premier dépôt du test).
+    const body = fetchImpl.calls.at(-1)?.body as { message: { raw: string } };
+    const message = Buffer.from(body.message.raw, 'base64url').toString('utf8');
+    const cut = message.indexOf('\r\n\r\n');
+    return Buffer.from(message.slice(cut), 'base64').toString('utf8').replaceAll('\r\n', '\n');
+  }
+
+  it('va sous le brouillon déposé, après la ligne « -- » : envoyé tel quel, il le reste pour la relecture de ses envois', async () => {
+    const [julie] = await team();
+    await signs(julie);
+
+    const text = await depositedText(julie);
+
+    expect(text).toBe(`${COMPLET}\n\n-- \n${SIGNATURE}`);
+    expect(issueOf(COMPLET, text)).toBe('tel-quel');
+  });
+
+  it('retirée de sa fiche, ou jamais relevée : le brouillon part sans signature, comme avant', async () => {
+    const [julie, paul] = await team();
+    await signs(julie, true);
+
+    expect(await depositedText(julie)).toBe(COMPLET);
+    expect(await depositedText(paul)).toBe(COMPLET);
   });
 });
 

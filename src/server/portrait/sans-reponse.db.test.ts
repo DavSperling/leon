@@ -13,6 +13,11 @@ import { buildFiche } from './fiche';
 import { prepareReply, readSansReponse } from './sans-reponse';
 
 vi.mock('@/server/pipeline/queue');
+// La file de la fiche est simulée : seule sa mise en file au passage des agents compte ici (queue.db.test.ts la teste).
+vi.mock('./queue', async (original) => ({
+  ...(await original<typeof import('./queue')>()),
+  enqueueFicheRefresh: vi.fn(async () => true),
+}));
 
 // Les mails qu'elle a reçus et que Leon a jugés sans réponse à donner : leur liste, pour l'accueil, et « Préparer une
 // réponse », qui fait de la ligne son oui. Sous ses droits, sans modèle pour la liste. Données inventées : Julie et

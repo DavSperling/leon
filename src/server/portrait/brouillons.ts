@@ -29,6 +29,7 @@ import {
   readPreferences,
 } from './preferences';
 import { readProposals } from './propositions';
+import { enqueueFicheRefresh } from './queue';
 import { MESSAGE, ownAddresses, readSentMails, SENT_MAIL_DAYS } from './sent-mails';
 import { buildTriPrompt, parseTriAnswer } from './tri-prompt';
 import { recipientName, relanceRecipients, unansweredMails } from './unanswered-mails';
@@ -147,6 +148,11 @@ export async function writeBrouillons(
   const reponses = oui('brouillon-reponse');
   const relances = oui('relance');
   if (!reponses && !relances) return 0;
+  // Sa fiche, d'où partent ses agents, se refait seule, au plus une fois par semaine (queue.ts). Une file en panne
+  // n'arrête pas ses brouillons.
+  await enqueueFicheRefresh(ctx).catch((error) =>
+    logError('fiche.refresh_enqueue_failed', error, { userId: ctx.userId }),
+  );
   const now = deps.now ?? new Date();
   // En tête : ses réponses envoyées depuis le dernier passage, comparées aux brouillons de Leon (preferences.ts).
   const retouches = reponses ? await compareReplies(ctx, now) : [];

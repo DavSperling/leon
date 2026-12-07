@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Undo2 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
@@ -9,6 +9,7 @@ import {
   type ReactNode,
   type TransitionStartFunction,
   useEffect,
+  useEffectEvent,
   useId,
   useReducer,
   useState,
@@ -47,16 +48,16 @@ import {
   panelReducer,
   quietMails,
   rememberSkip,
-  SKIP_SEND,
   SKIP_TRASH,
   type Sorte,
-  sendAlwaysAsks,
-  sendQuestion,
+  sendLater,
   shownIndex,
   skipsConfirm,
+  UNDO_MS,
 } from '@/lib/reply-drafts';
 import { formatDate } from '@/lib/verre';
 import { cn } from '@/lib/verre/cn';
+import { useInstant } from '@/lib/verre/instant';
 import { nb } from '@/lib/verre/nb';
 import type {
   HomeBrouillon,
@@ -521,6 +522,54 @@ function Confirm({
 }
 
 /**
+ * « Envoyer » cliqué : à sa place, « Appuyez ici pour annuler », et une barre qui se vide en UNDO_MS. Au bout, le bandeau
+ * s'efface et le mail part (`onSend`) ; un clic, Entrée ou Espace l'annulent (`onUndo`) : rien ne part. Le bandeau démonté
+ * avant (la page quittée) emporte son minuteur : rien ne part non plus. Il prend le focus, et se lit avec son délai. En
+ * mouvement réduit, ni montée, ni fondu, ni barre : il reste là ses trois secondes, puis s'en va.
+ */
+export function UndoSend({ onUndo, onSend }: { onUndo: () => void; onSend: () => void }) {
+  const t = useTranslations('draftQuestions');
+  const instant = useInstant();
+  const send = useEffectEvent(onSend);
+  useEffect(() => sendLater(send), []);
+  const seconds = UNDO_MS / 1000;
+  return (
+    // Son propre AnimatePresence : le panneau montre son mail sans entrée animée (initial={false}), ce que tout élément
+    // monté ensuite dedans hériterait ; le bandeau sauterait à sa dernière image, invisible.
+    <AnimatePresence>
+      <motion.button
+        key="annuler"
+        type="button"
+        // le bouton « Envoyer » qu'elle vient de presser disparaît : le focus va au geste qui le remplace
+        autoFocus
+        onClick={onUndo}
+        initial={instant ? false : { opacity: 0, y: 6 }}
+        // il apparaît, tient, puis s'efface juste avant que le mail parte
+        animate={instant ? undefined : { opacity: [0, 1, 1, 0], y: 0 }}
+        transition={{
+          opacity: { duration: seconds, times: [0, 0.07, 0.95, 1], ease: 'linear' },
+          y: { duration: 0.25, ease: EASE },
+        }}
+        className="relative mt-4 flex h-11 w-full items-center justify-center gap-2 overflow-hidden rounded-xl bg-ink px-4 text-ui font-medium text-on-ink transition-colors duration-150 hover:bg-accent-hover"
+      >
+        <Undo2 aria-hidden="true" className="size-4 shrink-0" strokeWidth={2} />
+        {t('sendDraft.undo')}
+        <span className="sr-only">{t('sendDraft.undoHint', { seconds })}</span>
+        {!instant && (
+          <motion.span
+            aria-hidden="true"
+            initial={{ scaleX: 1 }}
+            animate={{ scaleX: 0 }}
+            transition={{ duration: seconds, ease: 'linear' }}
+            className="absolute inset-x-0 bottom-0 h-[3px] origin-left bg-on-ink/45"
+          />
+        )}
+      </motion.button>
+    </AnimatePresence>
+  );
+}
+
+/**
  * Un mail du panneau, à la façon de la maquette : sa pastille (ce qu'il attend) et sa place, « Voir le mail » qui déplie
  * son texte, puis ce qu'il attend. Des questions : une à la fois, puis « Vos réponses » et « Envoyer mes réponses ». Son
  * mail resté sans réponse : « Votre mail à Léa est resté sans réponse. Voulez-vous une relance ? », ses indications,
@@ -531,7 +580,8 @@ function Confirm({
  * « Écarter ». Avant ce qu'attend un mail (sauf un brouillon prêt), « Ce que Leon sait déjà » (`known`). Une réponse
  * que Leon écrit : la phrase qui le dit, « Actualiser » et « Écarter ». Un mail reçu relevé par Gmail ou Outlook se
  * supprime d'ici, à chaque étape. La pastille prend le focus quand le mail se montre ; ce que font ses gestes, c'est le
- * panneau qui le tient (ReplyDrafts). `confirm` : la question d'un geste, qui prend la place de ses boutons.
+ * panneau qui le tient (ReplyDrafts). `confirm` : la question d'un geste, ou « Appuyez ici pour annuler » après
+ * « Envoyer », qui prend la place de ses boutons.
  */
 export function MailView({
   mail,
@@ -569,7 +619,7 @@ export function MailView({
   onPreference: (oui: boolean) => void;
   onDiscard: () => void;
   onRefresh: () => void;
-  // « Envoyer » un brouillon déposé : le panneau demande d'abord.
+  // « Envoyer » un brouillon déposé : le panneau laisse UNDO_MS pour l'annuler (UndoSend) avant de l'envoyer.
   onSendDraft?: () => void;
   // « Supprimer le mail » reçu (la corbeille de Gmail) : le panneau demande d'abord.
   onTrash?: () => void;
@@ -818,7 +868,7 @@ export function MailView({
               aria-multiline="true"
               aria-labelledby={`${words}-brouillon`}
               tabIndex={0}
-              // figé pendant une question (« Envoyer ? ») : ce qui part est le texte qu'elle a vu
+              // figé pendant une question, ou pendant « Appuyez ici pour annuler » : ce qui part est le texte qu'elle a vu
               contentEditable={confirm ? 'false' : 'plaintext-only'}
               aria-readonly={confirm ? true : undefined}
               suppressContentEditableWarning
@@ -915,8 +965,8 @@ type Result = Done | { error: string };
 const REFRESH_MS = 5_000;
 const REFRESH_MAX = 180_000;
 
-// « Ne plus me demander », dans la confirmation d'un geste (envoyer un brouillon, supprimer un mail) : cochée, le
-// panneau ne redemande plus pour ce geste dans ce navigateur (lib/reply-drafts.ts).
+// « Ne plus me demander », dans la confirmation de « Supprimer le mail » : cochée, le panneau ne redemande plus dans ce
+// navigateur (lib/reply-drafts.ts).
 function DontAsk({
   checked,
   disabled,
@@ -1267,9 +1317,10 @@ export function ReplyDrafts({
   const doneId = useId();
   const [open, setOpen] = useState(false);
   const [box, setBox] = useState('all');
-  // La confirmation sur place : écarter un brouillon déposé, l'envoyer, supprimer le mail.
+  // La confirmation sur place (écarter un brouillon déposé, supprimer le mail), ou « Appuyez ici pour annuler » après
+  // « Envoyer ».
   const [asked, setAsking] = useState<Asking>(null);
-  // « Ne plus me demander » : coché dans la confirmation d'« Envoyer » ou de « Supprimer le mail », puis retenu.
+  // « Ne plus me demander » : coché dans la confirmation de « Supprimer le mail », puis retenu.
   const [dontAsk, setDontAsk] = useState(false);
   const [failed, setFailed] = useState<boolean | 'bouge'>(false);
   const [panel, dispatch] = useReducer(panelReducer, CLOSED);
@@ -1282,7 +1333,8 @@ export function ReplyDrafts({
   const index = shownIndex(mails, panel.at);
   const shown = mails[index];
   const asking = askingFor(asked, shown);
-  const question = shown && sendQuestion(shown);
+  // Les secondes où « Envoyer » s'annule : le panneau reste ouvert sur ce mail, qui part au bout ou pas du tout.
+  const holding = asking === 'send';
 
   // Leon écrit : l'Accueil se relit seul, toutes les REFRESH_MS, tant que l'onglet se voit et que rien ne travaille ici,
   // REFRESH_MAX au plus (l'appel au modèle dure jusqu'à 90 s) ; « Actualiser » reste là. Ses réponses en cours tiennent.
@@ -1342,7 +1394,7 @@ export function ReplyDrafts({
     if (mails[index + 1]) toast.success(t(isRelance(mail) ? 'relanceWriting' : 'writing'));
     return id;
   };
-  // « Envoyer », confirmé : le mail part de sa boîte, le panneau passe au suivant. Gmail qui refuse : le mail reste,
+  // « Envoyer », pas annulé : le mail part de sa boîte, le panneau passe au suivant. Gmail qui refuse : le mail reste,
   // et le panneau le dit ; plus rien à envoyer d'ici (déjà envoyé, écarté ailleurs) : il s'en va.
   const send = (mail: PanelMail) =>
     close(
@@ -1431,11 +1483,8 @@ export function ReplyDrafts({
       if (!confirmsDiscard(mail)) return discard(mail);
       setAsking({ type: 'discard', key: mail.key });
     },
-    onSendDraft: () => {
-      if (skipsConfirm(SKIP_SEND) && !sendAlwaysAsks(mail)) return send(mail);
-      setDontAsk(false);
-      setAsking({ type: 'send', key: mail.key });
-    },
+    // Rien ne part encore : « Appuyez ici pour annuler » prend sa place, et le mail part au bout de UNDO_MS.
+    onSendDraft: () => setAsking({ type: 'send', key: mail.key }),
     // Le mail reçu part à la corbeille de Gmail, qui le garde trente jours : le panneau demande d'abord, sauf si elle a
     // coché « Ne plus me demander ».
     onTrash: () => {
@@ -1481,26 +1530,16 @@ export function ReplyDrafts({
           setTimeout(() => document.getElementById(`${shown.key}-supprimer`)?.focus());
         }}
       />
-    ) : asking === 'send' && question ? (
-      <Confirm
-        title={t(`sendDraft.${question.key}`, question.values)}
-        text={t('sendDraft.confirmText')}
-        extra={
-          // Une relance à plusieurs demande toujours : la case n'y aurait aucun effet.
-          !sendAlwaysAsks(shown) && (
-            <DontAsk checked={dontAsk} disabled={sending} onChange={setDontAsk} />
-          )
-        }
-        yes={t('sendDraft.button')}
-        no={t('sendDraft.notYet')}
-        busy={sending}
-        onYes={() => {
-          if (dontAsk) rememberSkip(SKIP_SEND);
-          send(shown);
-        }}
-        onNo={() => {
+    ) : holding ? (
+      <UndoSend
+        onUndo={() => {
           setAsking(null);
+          // annulé : le brouillon revient comme avant, et le focus à « Envoyer »
           setTimeout(() => document.getElementById(`${shown.key}-envoyer`)?.focus());
+        }}
+        onSend={() => {
+          setAsking(null);
+          send(shown);
         }}
       />
     ) : null);
@@ -1619,7 +1658,8 @@ export function ReplyDrafts({
       <Sheet
         open={open}
         onOpenChange={(next) => {
-          if (working) return;
+          // pendant « Appuyez ici pour annuler », le fermer annulerait sans le dire : il reste ouvert ces trois secondes
+          if (working || holding) return;
           setAsking(null);
           setOpen(next);
         }}
@@ -1645,7 +1685,7 @@ export function ReplyDrafts({
                     id={place}
                     index={index}
                     total={mails.length}
-                    disabled={working}
+                    disabled={working || holding}
                     onShow={show}
                   />
                 }

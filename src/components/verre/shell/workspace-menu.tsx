@@ -56,14 +56,21 @@ export function Identity({
  * ouvre son menu : Réglages, le thème, Admin (pour un admin de Leon seulement), Se déconnecter. Repliée, il reste le
  * rond, discret, avec un anneau d'encre au survol et au clavier.
  */
-export function AccountMenu({ organizationName, userName, userEmail, userImage, admin }: Viewer) {
+export function AccountMenu({
+  organizationName,
+  userName,
+  userEmail,
+  userImage,
+  admin,
+  onOpenChange,
+}: Viewer & { onOpenChange?: (open: boolean) => void }) {
   const t = useTranslations('shell');
   const navT = useTranslations('navigation');
   const router = useRouter();
   const { theme, toggle } = useTheme();
   const collapsed = useRailCollapsed();
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onOpenChange}>
       <Tooltip content={userName} side="right">
         <DropdownMenuTrigger
           onPointerMove={railOnly}

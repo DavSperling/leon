@@ -21,6 +21,7 @@ import {
 } from '@/components/verre/discussions/messages';
 import { useSourcePanel } from '@/components/verre/discussions/preview';
 import { isDesktop } from '@/components/verre/shell/rail';
+import { shortBriefQuestion } from '@/lib/brief';
 import { type CitationView, DISCUSSION_TIMEOUT_MS, replyParts } from '@/lib/discussion-events';
 import { citingSentences } from '@/lib/source-marks';
 import { cn } from '@/lib/verre';
@@ -407,7 +408,7 @@ export function DiscussionThread({
                 >
                   {message.role === 'user' ? (
                     <UserBubble
-                      content={message.content}
+                      content={shortBriefQuestion(message.content) ?? message.content}
                       seeds={message.id === firstUserId ? message.citations : []}
                       onOpen={sources.open}
                       fresh={index === messages.length - 1 && busy}

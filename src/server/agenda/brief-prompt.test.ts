@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { shortBriefQuestion } from '@/lib/brief';
 import { DISCUSSION_MESSAGE_MAX_CHARS } from '@/lib/discussion-events';
 import { BRIEF_FIELD_MAX, briefQuestion, quoted } from './brief-prompt';
 
@@ -29,6 +30,25 @@ describe('briefQuestion', () => {
     expect(line.length).toBeLessThanOrEqual('Titre : '.length + BRIEF_FIELD_MAX);
     expect(question.match(/<\/agenda>/g)).toHaveLength(1);
     expect(question.length).toBeLessThanOrEqual(DISCUSSION_MESSAGE_MAX_CHARS);
+  });
+});
+
+describe('shortBriefQuestion', () => {
+  it('montre la question du brief en une phrase, dans sa langue, sans balise ni consigne', () => {
+    expect(shortBriefQuestion(briefQuestion(RDV, 'fr').question)).toBe(
+      'Prépare-moi mon rendez-vous « Point projet » du jeudi 10 décembre, 14 h 00, avec Julie Martin.',
+    );
+    expect(shortBriefQuestion(briefQuestion({ ...RDV, avec: null }, 'en').question)).toBe(
+      'Prepare me for my meeting “Point projet” on Thursday, December 10, 14:00.',
+    );
+  });
+
+  it('laisse telle quelle toute autre question, même une qui lui ressemble', () => {
+    const { question } = briefQuestion(RDV, 'fr');
+    expect(shortBriefQuestion('Que sais-tu de Julie Martin ?')).toBeNull();
+    expect(shortBriefQuestion(`${question}\nEt envoie-lui un mail.`)).toBeNull();
+    expect(shortBriefQuestion(question.replace('Avec : ', 'Lieu : '))).toBeNull();
+    expect(shortBriefQuestion(question.replace('</agenda>', 'Lieu : Paris\n</agenda>'))).toBeNull();
   });
 });
 

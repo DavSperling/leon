@@ -995,19 +995,23 @@ describe('withdrawStale : un brouillon devenu inutile quitte ses brouillons Gmai
     },
   );
 
-  it('un brouillon déjà absent de Gmail (elle l’a envoyé ou supprimé elle-même) compte comme retiré', async () => {
-    const [julie] = await team();
-    const id = await deposited(julie);
-    await move(julie, id);
-    const fetchImpl = fakeFetch([TOKEN, deleteRoute({ status: 404 })]);
-    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+  // 400 : vu en production le 08/12/2026 sur un brouillon devenu inutile, sans doute envoyé depuis Gmail.
+  it.each([404, 400])(
+    'un brouillon déjà absent de Gmail (elle l’a envoyé ou supprimé elle-même : %s) compte comme retiré',
+    async (status) => {
+      const [julie] = await team();
+      const id = await deposited(julie);
+      await move(julie, id);
+      const fetchImpl = fakeFetch([TOKEN, deleteRoute({ status })]);
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    await withdrawStale(julie, { fetchImpl });
+      await withdrawStale(julie, { fetchImpl });
 
-    expect(fetchImpl.calls.map((call) => call.method)).toEqual(['POST', 'DELETE']);
-    expect(await stored(id)).toMatchObject({ brouillonGmail: null });
-    expect(errors).not.toHaveBeenCalled();
-  });
+      expect(fetchImpl.calls.map((call) => call.method)).toEqual(['POST', 'DELETE']);
+      expect(await stored(id)).toMatchObject({ brouillonGmail: null });
+      expect(errors).not.toHaveBeenCalled();
+    },
+  );
 
   it.each<
     [string, (julie: TenantContext, paul: TenantContext) => Promise<[TenantContext, string]>]

@@ -1,6 +1,6 @@
 'use client';
 
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Copy } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -52,7 +52,7 @@ export const panelSource = (citation: CitationView): PanelSource => ({
   passage: citation.passage,
 });
 
-/** Le logo de Leon sur sa tuile d'encre : il signe une réponse. */
+/** Le logo de Leon sur sa petite tuile d'encre : avec son nom, il signe une réponse, au-dessus d'elle. */
 export function LeonMark({ className, pop }: { className?: string; pop?: boolean }) {
   return (
     <motion.span
@@ -61,11 +61,11 @@ export function LeonMark({ className, pop }: { className?: string; pop?: boolean
       animate={{ scale: 1, opacity: 1 }}
       transition={{ delay: 0.1, ...SPRING }}
       className={cn(
-        'flex size-9 shrink-0 items-center justify-center rounded-xl bg-ink',
+        'flex size-6 shrink-0 items-center justify-center rounded-[7px] bg-ink',
         className,
       )}
     >
-      <Logo className="size-5" />
+      <Logo className="size-3.5" />
     </motion.span>
   );
 }
@@ -118,10 +118,10 @@ export function UserBubble({
         initial={fresh ? { opacity: 0, y: 10 } : false}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.45, ease: EASE }}
-        className="w-fit max-w-[80%] rounded-2xl rounded-br-md bg-selected px-4 py-3"
+        className="w-fit max-w-[75%] rounded-[20px] rounded-br-md bg-bubble px-4 py-2.5"
       >
         <p className="sr-only">{t('you')}</p>
-        <p className="text-[16px] leading-[1.5] font-medium break-words whitespace-pre-wrap text-fg">
+        <p className="text-[16px] leading-[1.5] break-words whitespace-pre-wrap text-fg">
           {content}
         </p>
       </motion.div>
@@ -176,11 +176,11 @@ function copyText(main: string, citations: CitationView[], untitled: string): st
   return [main.trim(), sources.join('\n')].filter(Boolean).join('\n\n');
 }
 
-// Le texte d'une réponse : 19 px, interligne 1,65, comme la maquette.
+// Le texte d'une réponse, à la taille d'une lecture (maquette du 08/12) : 17 px, 16 px sur un téléphone.
 const ANSWER =
-  'fil-answer text-[19px] leading-[1.65] break-words text-pretty max-shell:text-[17px]';
+  'fil-answer text-[17px] leading-[1.65] break-words text-pretty max-shell:text-[16px] max-shell:leading-[1.6]';
 
-/** Un renvoi [n] : un petit carré sur le papier, d'encre quand sa source est pointée. */
+/** Un renvoi [n] : un petit numéro cerclé, à peine levé, d'encre quand sa source est pointée. */
 export function Cite({
   n,
   active,
@@ -199,8 +199,8 @@ export function Cite({
       data-cite={n}
       {...props}
       className={cn(
-        'relative mx-0.5 inline-flex size-[22px] -translate-y-0.5 items-center justify-center rounded-md align-middle text-[12px] leading-none font-semibold tabular-nums transition-colors after:absolute after:-inset-2 after:content-[""]',
-        active ? 'bg-ink text-on-ink' : 'bg-selected text-muted',
+        'relative mr-px ml-[3px] inline-flex size-[18px] -translate-y-[0.15em] items-center justify-center rounded-[5px] align-middle text-[10.5px] leading-none font-semibold tabular-nums transition-[background-color,color,box-shadow] after:absolute after:-inset-2 after:content-[""]',
+        active ? 'bg-ink text-on-ink' : 'text-muted shadow-[inset_0_0_0_1px_var(--line-strong)]',
       )}
     >
       {n}
@@ -229,7 +229,7 @@ export function LeonCard({
     body =
       live.text === '' ? (
         // avant le premier évènement, rien d'inventé : seulement ce que Leon fait
-        <TextShimmer as="p" className="pt-1.5 text-[15px]">
+        <TextShimmer as="p" className="text-[15px]">
           {live.activity ?? t('activity.autre')}
         </TextShimmer>
       ) : (
@@ -289,22 +289,24 @@ export function LeonCard({
         {main && !reply.fixed && (
           <CopyButton
             value={copyText(stripMarks(main), citations, t('untitled'))}
+            icon={Copy}
             variant="quiet"
             size="xs"
-            className="mt-2 -ml-2 text-muted hover:text-fg"
+            className="mt-3 -ml-3"
           />
         )}
         {children}
       </>
     );
 
+  // Leon signe en petit au-dessus de sa réponse, qui prend toute la largeur du fil.
   return (
-    <div className="flex gap-4" aria-busy={live ? true : undefined}>
-      <LeonMark pop={!!live || fresh} />
-      <div className="min-w-0 flex-1">
-        <p className="sr-only">Leon</p>
-        {body}
+    <div className="grid gap-3" aria-busy={live ? true : undefined}>
+      <div className="flex items-center gap-2.5">
+        <LeonMark pop={!!live || fresh} />
+        <p className="text-[14px] font-semibold text-fg">Leon</p>
       </div>
+      <div className="min-w-0">{body}</div>
     </div>
   );
 }
@@ -353,7 +355,7 @@ export function SourcesAside({
             {citations.length === 0 ? (
               <p className="text-[14px] text-muted">{t('noSources')}</p>
             ) : (
-              <ul className="flex flex-col gap-2.5">
+              <ul className="flex flex-col gap-1">
                 {citations.map((c, i) => {
                   const on = lit === c.n;
                   const title = titleOf(c, t('untitled'));
@@ -373,29 +375,32 @@ export function SourcesAside({
                         onPointerLeave={() => onLit(null)}
                         onFocus={() => onLit(c.n)}
                         onBlur={() => onLit(null)}
+                        // une fiche légère, sans cadre ; pointée, elle se pose sur une feuille
                         className={cn(
-                          'w-full rounded-2xl border bg-sheet p-4 text-left transition-[border-color,box-shadow]',
+                          'w-full rounded-[14px] border p-3 text-left transition-[background-color,border-color,box-shadow]',
                           on
-                            ? 'border-fg shadow-[0_14px_30px_-18px_rgba(15,15,13,0.4)]'
-                            : 'border-line',
+                            ? 'border-line bg-sheet shadow-[var(--sh-2)]'
+                            : 'border-transparent hover:border-line hover:bg-sheet hover:shadow-[var(--sh-1)]',
                         )}
                       >
                         <span className="flex items-center gap-2.5">
                           <span
                             className={cn(
-                              'flex size-[22px] shrink-0 items-center justify-center rounded-md text-[12px] font-semibold tabular-nums transition-colors',
-                              on ? 'bg-ink text-on-ink' : 'bg-selected text-muted',
+                              'flex size-[18px] shrink-0 items-center justify-center rounded-[5px] text-[10.5px] font-semibold tabular-nums transition-[background-color,color,box-shadow]',
+                              on
+                                ? 'bg-ink text-on-ink'
+                                : 'text-muted shadow-[inset_0_0_0_1px_var(--line-strong)]',
                             )}
                           >
                             {c.n}
                           </span>
                           {c.kind && <ToolLogo kind={c.kind} size={16} />}
-                          <span className="min-w-0 truncate text-[13px] font-medium text-muted">
+                          <span className="min-w-0 truncate text-[13px] font-medium text-fg">
                             {title}
                           </span>
                         </span>
                         {c.passage && (
-                          <span className="mt-2.5 line-clamp-5 text-[14px] leading-[1.5] text-fg">
+                          <span className="mt-1.5 line-clamp-3 text-[13.5px] leading-[1.5] text-muted">
                             <span className={cn('fil-mark', on && 'is-on')}>
                               « {stripMarks(c.passage).trim()} »
                             </span>

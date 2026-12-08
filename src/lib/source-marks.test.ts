@@ -113,6 +113,19 @@ describe('markCited : les phrases d’une réponse et leurs sources', () => {
     ).toEqual(['2:Mapéo', '2:effet', '2:05/11']);
   });
 
+  it('un mot ordinaire en tête de phrase, même en gras, ne se marque pas seul', () => {
+    // sa majuscule est celle du début de la phrase, derrière « ** » : ce n'est pas un nom propre
+    expect(
+      shown('**Revue du module devis, 09/10** [6] : la remise est plafonnée à 30 %.', {
+        6: 'Les remises. Hugo, la revue de code de mercredi ?',
+      }),
+    ).toEqual([]);
+    // un vrai nom propre en tête, en gras, compte toujours seul quand la source l'écrit avec sa majuscule
+    expect(
+      shown('**Karim** relance demain [1].', { 1: 'Il faut que Karim appelle le client.' }),
+    ).toEqual(['1:Karim']);
+  });
+
   it('un renvoi collé à du code n’est pas une phrase citée', () => {
     expect(markCited('items[1] is empty', () => 'items is empty')).toBe('items[1] is empty');
   });

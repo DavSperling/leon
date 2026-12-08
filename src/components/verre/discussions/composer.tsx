@@ -8,8 +8,8 @@ import { DISCUSSION_MESSAGE_MAX_CHARS } from '@/lib/discussion-events';
 import { cn } from '@/lib/verre';
 
 // Le champ où l'on demande à Leon (maquette du 02/12) : une barre de 56 px aux coins de 16 px, le champ qui grandit avec
-// le texte, et à droite « Demander » : un rond d'encre et sa flèche au pied d'une discussion, la touche ↵ sous le grand
-// champ d'une nouvelle discussion. Entrée envoie, Maj + Entrée passe à la ligne, jamais pendant la composition d'un
+// le texte, et à droite « Demander » : la touche ↵ sous le grand champ d'une nouvelle discussion ; au pied d'une
+// discussion (maquette du 08/12), une barre plus fine de 52 px et un rond d'envoi qui se voit même vide. Entrée envoie, Maj + Entrée passe à la ligne, jamais pendant la composition d'un
 // caractère accentué.
 
 /** Entrée envoie (sauf Maj + Entrée, et pendant une composition IME). */
@@ -53,7 +53,10 @@ export function ComposerBox({
         event.currentTarget.querySelector('textarea')?.focus();
       }}
       className={cn(
-        'flex min-h-14 cursor-text items-end gap-3 rounded-2xl border border-line bg-sheet py-3 pr-3 pl-5 shadow-[0_10px_30px_-18px_rgba(15,15,13,0.3)] transition-[border-color] duration-150 focus-within:border-fg',
+        'flex cursor-text items-end gap-3 border border-line bg-sheet transition-[border-color] duration-150 focus-within:border-fg',
+        big
+          ? 'min-h-14 rounded-2xl py-3 pr-3 pl-5 shadow-[0_10px_30px_-18px_rgba(15,15,13,0.3)]'
+          : 'min-h-[52px] rounded-[22px] py-2 pr-2 pl-[18px] shadow-[var(--sh-2)]',
         disabled && 'cursor-default',
         className,
       )}
@@ -75,6 +78,8 @@ export function ComposerBox({
         className={cn(
           // le focus se lit sur la barre entière (son bord s'encre) : pas de second cadre autour des mots
           'min-h-8 flex-1 self-stretch rounded-none border-0 bg-transparent px-0 py-1 text-[16px] leading-6 text-fg shadow-none outline-none placeholder:text-icon hover:border-0 focus-visible:shadow-none focus-visible:ring-0 focus-visible:outline-none disabled:opacity-70',
+          // une ligne se tient au milieu du rond d'envoi (36 px, 44 px sur un téléphone)
+          !big && 'py-1.5 max-shell:py-2.5',
         )}
         {...field}
       />
@@ -89,10 +94,10 @@ export function ComposerBox({
           'grid shrink-0 place-items-center transition-[background-color,color,opacity,scale] duration-150 active:scale-95 disabled:active:scale-100 aria-disabled:opacity-60',
           big
             ? 'h-8 rounded-lg px-1 text-muted hover:text-fg disabled:opacity-60'
-            : 'size-8 rounded-full bg-ink text-on-ink hover:bg-accent-hover disabled:bg-line-strong disabled:text-on-ink max-shell:size-11',
+            : 'size-9 rounded-full bg-ink text-on-ink hover:bg-accent-hover disabled:bg-selected disabled:text-icon max-shell:size-11',
         )}
       >
-        {big ? <Kbd>↵</Kbd> : <ArrowUp aria-hidden="true" strokeWidth={2} className="size-3.5" />}
+        {big ? <Kbd>↵</Kbd> : <ArrowUp aria-hidden="true" strokeWidth={2} className="size-4" />}
       </button>
     </div>
   );

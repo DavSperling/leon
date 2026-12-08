@@ -204,7 +204,10 @@ export function BriefWindow({ offers }: { offers: RendezVous[] }) {
             )}
           >
             <header className="flex items-center gap-1 pt-2 pr-2 pb-1 pl-4">
-              <h2 id={titleId} className="min-w-0 flex-1 truncate text-ui font-semibold">
+              <h2
+                id={titleId}
+                className="min-w-0 flex-1 truncate text-ui font-semibold max-shell:whitespace-normal max-shell:leading-tight max-shell:text-balance"
+              >
                 {heading}
               </h2>
               {queue.length > 1 && (
@@ -212,6 +215,7 @@ export function BriefWindow({ offers }: { offers: RendezVous[] }) {
                   <IconButton
                     size="sm"
                     icon={ChevronLeft}
+                    className="max-shell:size-11"
                     label={t('previous')}
                     disabled={at === 0}
                     onClick={() => go(-1)}
@@ -222,6 +226,7 @@ export function BriefWindow({ offers }: { offers: RendezVous[] }) {
                   <IconButton
                     size="sm"
                     icon={ChevronRight}
+                    className="max-shell:size-11"
                     label={t('next')}
                     disabled={at === queue.length - 1}
                     onClick={() => go(1)}
@@ -231,6 +236,7 @@ export function BriefWindow({ offers }: { offers: RendezVous[] }) {
               <IconButton
                 size="sm"
                 icon={X}
+                className="max-shell:size-11"
                 label={queue.length > 0 ? t('later') : common('close')}
                 onClick={close}
               />
@@ -284,7 +290,13 @@ export function BriefWindow({ offers }: { offers: RendezVous[] }) {
 
             {queue.length > 0 && (
               <footer className="border-t border-line px-4 py-2.5">
-                <Button variant="link" size="xs" loading={stopping} onClick={stop}>
+                <Button
+                  variant="link"
+                  size="xs"
+                  className="max-shell:min-h-11"
+                  loading={stopping}
+                  onClick={stop}
+                >
                   {t('stop')}
                 </Button>
               </footer>
@@ -329,12 +341,12 @@ function JobRow({ job, onSee, onRetry }: { job: Job; onSee: () => void; onRetry:
         </p>
       </div>
       {state.step === 'pret' && (
-        <Button size="xs" onClick={onSee}>
+        <Button size="xs" className="max-shell:h-11" onClick={onSee}>
           {t('see')}
         </Button>
       )}
       {canRetry && (
-        <Button size="xs" icon={RotateCcw} onClick={onRetry}>
+        <Button size="xs" icon={RotateCcw} className="max-shell:h-11" onClick={onRetry}>
           {t('retry')}
         </Button>
       )}

@@ -10,7 +10,7 @@ import { Notice, SidePanel, Switch, toast } from '@/components/verre';
 import { EASE, rise, Spinner } from '@/components/verre/connexions/bits';
 import { TextEffect, TextShimmer } from '@/components/verre/motion';
 import { cn } from '@/lib/verre/cn';
-import { type AgentId, type Missing, needsFiche } from '@/server/portrait/agents';
+import type { AgentId, Missing } from '@/server/portrait/agents';
 import type { AgentState } from '@/server/portrait/propositions';
 import type { AgentsScreen, FicheEtat } from '@/server/portrait/screen';
 import { AgentPreview } from './sheet';
@@ -23,13 +23,14 @@ import { AgentPreview } from './sheet';
 // et l'interrupteur. `?agent=<id>` ouvre ce panneau. Rien ne se calcule ici : l'état vient de la page
 // (portrait/screen.ts, readAgentsScreen).
 
-// Ce qu'il faut à chaque agent : un outil (une boîte, un enregistreur), puis sa fiche, sauf au brief (needsFiche).
-const NEEDS: Record<AgentId, 'boite' | 'reunions'> = {
-  'suite-reunion': 'reunions',
-  'brouillon-reponse': 'boite',
-  'brief-rendez-vous': 'boite',
-  relance: 'boite',
-  'point-du-jour': 'boite',
+// Ce qu'il faut à chaque agent, dans l'ordre : un outil (une boîte, un enregistreur), puis sa fiche, sauf au brief qui
+// ne la lit pas (needsFiche, portrait/agents.ts).
+const NEEDS: Record<AgentId, readonly ('boite' | 'reunions' | 'fiche')[]> = {
+  'suite-reunion': ['reunions', 'fiche'],
+  'brouillon-reponse': ['boite', 'fiche'],
+  'brief-rendez-vous': ['boite'],
+  relance: ['boite', 'fiche'],
+  'point-du-jour': ['boite', 'fiche'],
 };
 
 // Où brancher ce qui manque : Connexions, ou l'onglet « Ma fiche » des réglages.
@@ -332,13 +333,14 @@ export function AgentPanel({
   const oui = answering.ouiOf(state);
   const status = missing ? 'missing' : enService ? (oui ? 'on' : 'off') : 'soon';
   const name = t(`list.${agent}.name`);
-  // L'outil d'abord, puis la fiche s'il la lit : chacun coché, ou marqué de ce qui manque.
-  const needs = [
-    { key: NEEDS[agent], ok: !missing || missing === 'fiche' || missing === 'usage' },
-    ...(needsFiche(agent)
-      ? [{ key: 'fiche' as const, ok: missing !== 'fiche' && missing !== 'usage' }]
-      : []),
-  ];
+  // Chacun coché, ou marqué de ce qui manque ; la fiche manque aussi quand elle ne montre pas assez de mails.
+  const needs = NEEDS[agent].map((key) => ({
+    key,
+    ok:
+      key === 'fiche'
+        ? missing !== 'fiche' && missing !== 'usage'
+        : !missing || missing === 'fiche' || missing === 'usage',
+  }));
   return (
     <SidePanel
       open={open}

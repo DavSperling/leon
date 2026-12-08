@@ -1,5 +1,6 @@
 'use client';
 
+import { Check } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/verre/cn';
@@ -7,8 +8,9 @@ import { Button, type ButtonProps } from './button';
 import { toast } from './toast';
 
 /**
- * « Copier » : copie `value`, puis le dit sur place (« Copié », 1,6 s), sans notification ; `copiedMessage` en ajoute une
- * quand il faut dire où coller. Si le presse-papiers refuse, invite à copier à la main.
+ * « Copier » : copie `value`, puis le dit sur place (« Copié », 1,6 s, et une coche à la place de son icône s'il en a
+ * une), sans notification ; `copiedMessage` en ajoute une quand il faut dire où coller. Si le presse-papiers refuse,
+ * invite à copier à la main.
  */
 export function CopyButton({
   value,
@@ -17,8 +19,9 @@ export function CopyButton({
   size = 'sm',
   variant = 'secondary',
   onCopied,
+  icon,
   ...props
-}: Omit<ButtonProps, 'onClick' | 'icon'> & {
+}: Omit<ButtonProps, 'onClick'> & {
   value: string;
   label?: string;
   /** Le message de confirmation, quand « Copié. » ne dit pas assez (où coller ce qui vient d'être copié). */
@@ -47,7 +50,13 @@ export function CopyButton({
     if (ok) onCopied?.();
   };
   return (
-    <Button size={size} variant={variant} onClick={copy} {...props}>
+    <Button
+      size={size}
+      variant={variant}
+      icon={icon && done ? Check : icon}
+      onClick={copy}
+      {...props}
+    >
       {/* le libellé change sur place ; ce statut, vide au repos, l'annonce */}
       <span role="status" className="sr-only">
         {done ? t('copiedShort') : null}

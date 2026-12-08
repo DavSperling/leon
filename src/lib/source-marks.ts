@@ -51,9 +51,10 @@ function words(text: string): Word[] {
     const raw = match[0];
     const key = fold(raw);
     const digit = /\p{N}/u.test(raw);
-    const head = /(^|[.!?:;\n"«“]\s*)$/u.test(
-      text.slice(Math.max(0, match.index - 3), match.index),
-    );
+    // le gras ou l'italique du Markdown ne cache pas le début d'une phrase : « **Revue** du module » n'est pas un nom
+    let at = match.index;
+    while (at > 0 && /[*_]/.test(text[at - 1] ?? '')) at--;
+    const head = /(^|[.!?:;\n"«“]\s*)$/u.test(text.slice(Math.max(0, at - 3), at));
     const capital = /^\p{Lu}/u.test(raw) && !head;
     const acronym = raw.length >= 2 && /^\p{Lu}+$/u.test(raw);
     out.push({

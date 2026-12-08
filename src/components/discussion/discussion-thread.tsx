@@ -395,7 +395,7 @@ export function DiscussionThread({
       <div className="flex min-h-0 flex-1">
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="relative min-h-0 flex-1 overflow-y-auto px-12 pt-10 max-shell:px-4 max-shell:pt-6">
-            {/* Une question et sa réponse se tiennent (32 px) ; la question suivante prend ses distances (48 px). */}
+            {/* Une question et sa réponse se tiennent (24 px) ; la question suivante prend ses distances (40 px). */}
             <ol
               aria-label={t('messages')}
               aria-busy={busy}
@@ -404,7 +404,7 @@ export function DiscussionThread({
               {messages.map((message, index) => (
                 <li
                   key={message.id}
-                  className={cn(index > 0 && (message.role === 'user' ? 'mt-12' : 'mt-8'))}
+                  className={cn(index > 0 && (message.role === 'user' ? 'mt-10' : 'mt-6'))}
                 >
                   {message.role === 'user' ? (
                     <UserBubble
@@ -434,7 +434,7 @@ export function DiscussionThread({
                 </li>
               ))}
               {streaming && (
-                <li key={liveKey} className="mt-8">
+                <li key={liveKey} className="mt-6">
                   <LeonCard
                     content=""
                     citations={[]}

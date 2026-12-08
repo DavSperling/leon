@@ -23,6 +23,9 @@ export function Highlighted({ text }: { text: string }) {
 /** Morceaux à rendre : du texte, ou une suite de renvois collée au mot d'avant et à la ponctuation d'après. */
 type Run = string | { word: string; refs: number[]; punct: string };
 
+// La ponctuation collée à une suite de renvois : « [1]. », et « [1] : » avec l'espace française devant « : ; ! ? ».
+const PUNCT = /^(?:[\u00a0\u202f]|[ ](?=[:;!?\u00bb]))?[.,;:!?\u2026)\u00bb]+/;
+
 /**
  * Une puce est un bloc en ligne : le navigateur peut couper juste après elle, même devant un point. La suite de puces
  * reste donc collée au mot qui la précède et à la ponctuation qui la suit : jamais de « . » seul en début de ligne.
@@ -51,7 +54,7 @@ function citedRuns(text: string, keep?: (n: number) => boolean): Run[] {
     let rest = seg.text;
     if (typeof last === 'object') {
       if (dropped) rest = rest.replace(/^[ \u00a0]+(?=[.,)])/, '');
-      last.punct = /^[\u00a0\u202f]?[.,;:!?…)»]+/.exec(rest)?.[0] ?? '';
+      last.punct = PUNCT.exec(rest)?.[0] ?? '';
       rest = rest.slice(last.punct.length);
     } else if (typeof last === 'string') {
       // « (GitHub #389) [9]. » sans la source 9 : « (GitHub #389). », jamais « (GitHub #389) . »
@@ -60,7 +63,7 @@ function citedRuns(text: string, keep?: (n: number) => boolean): Run[] {
       if (dropped && glued === '' && typeof prev === 'object' && !prev.punct) {
         // \u00ab Vu [1] [9]. \u00bb sans la source 9 : le point revient \u00e0 la puce d'avant, \u00ab Vu [1]. \u00bb
         out.pop();
-        prev.punct = /^[\u00a0\u202f]?[.,;:!?\u2026)\u00bb]+/.exec(rest)?.[0] ?? '';
+        prev.punct = PUNCT.exec(rest)?.[0] ?? '';
         rest = rest.slice(prev.punct.length);
       } else {
         out[out.length - 1] = glued + rest;
@@ -83,7 +86,9 @@ console.assert(
         { word: 'et ', refs: [3], punct: '\u202f?' },
       ]) &&
     JSON.stringify(citedRuns('(GitHub #389) [9]. Vu [1] [9].', (n) => n !== 9)) ===
-      '["(GitHub #389). ",{"word":"Vu ","refs":[1],"punct":"."}]',
+      '["(GitHub #389). ",{"word":"Vu ","refs":[1],"punct":"."}]' &&
+    JSON.stringify(citedRuns('Le Bihan [5] : Karim')) ===
+      '["Le ",{"word":"Bihan ","refs":[5],"punct":" :"}," Karim"]',
   'text.tsx : puces mal collées au texte',
 );
 

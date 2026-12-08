@@ -113,6 +113,7 @@ const yesNo = oneOf('oui', 'non');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (value: string) => UUID.test(value);
 const EMAIL = /^[^\s@<>,;"]{1,64}@[^\s@<>,;"]+\.[^\s@<>,;"]+$/;
+const isEmail = (value: string) => value.length <= 254 && EMAIL.test(value) && !UNSAFE.test(value);
 // Une date réelle, AAAA-MM-JJ (le 30 février n'en est pas une).
 const isDay = (value: string) => {
   const day = new Date(`${value}T00:00:00Z`);
@@ -168,8 +169,13 @@ const RULES = {
   // La colonne titre d'une base Notion, par son identifiant : court et sans contrôle (« title », « %3AUPp »).
   titleProperty: (value) => between(1, 100)(value) && !UNSAFE.test(value),
   priority: oneOf('urgente', 'haute', 'moyenne', 'basse'),
-  assignee: (value) => value.length <= 254 && EMAIL.test(value) && !UNSAFE.test(value),
+  assignee: isEmail,
   due: isDay,
+  // Les mails (mail-actions.ts) : dix adresses au plus, « à » jamais vide ; l'objet sur une ligne ; le fil relevé.
+  to: (value) => value !== '' && list(10, isEmail)(value),
+  cc: list(10, isEmail),
+  subject: title,
+  source: isUuid,
 } satisfies Record<string, (value: string) => boolean>;
 
 // Les paramètres d'une action vérifiée : toute clé se lit comme du texte. Une clé facultative absente est vide

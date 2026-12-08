@@ -47,6 +47,10 @@ const GOOD: Record<string, string> = {
   list: 'À faire',
   listId: '5f2b3c4d5e6f7a8b9c0d11a1',
   due: '2026-12-04',
+  to: 'lea@client.test,paul@acme.test',
+  cc: 'paul@acme.test',
+  subject: 'Re: Devis 2027',
+  source: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
   database: 'Tâches',
   dataSourceId: '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f',
   titleProperty: 'title',
@@ -114,6 +118,18 @@ const BAD: Record<string, string[]> = {
   ],
   // Une date réelle, sans heure : ni le 30 février, ni le 13e mois.
   due: ['2026-02-30', '2026-13-01', '26-12-04', '2026-12-4', '', '2026-12-04T10:00', 'demain'],
+  // Dix adresses au plus, « à » jamais vide ; une adresse seule par élément.
+  to: [
+    '',
+    'lea',
+    'lea@client.test,',
+    'Léa <lea@client.test>',
+    'a@x.fr\nb@x.fr',
+    Array(11).fill('a@x.fr').join(','),
+  ],
+  cc: ['lea', 'lea@client.test,', Array(11).fill('a@x.fr').join(',')],
+  subject: ['', 'a\nb', 'x'.repeat(257), 'a\u202Eb'],
+  source: ['abc', '', '1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f/x'],
 };
 
 describe('validParams', () => {

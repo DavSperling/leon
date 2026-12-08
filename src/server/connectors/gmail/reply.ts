@@ -1,5 +1,6 @@
 // Le message d'une réponse dans un fil, en RFC 2822, tel que Gmail l'attend pour créer un brouillon (client.ts,
-// createDraft) : le champ `raw`, en base64url. Module pur, sans dépendance. Les destinataires, l'objet et les
+// createDraft) ou envoyer un mail (sendMessage) : le champ `raw`, en base64url. Ou un nouveau mail, hors de tout fil,
+// écrit depuis une discussion (newRaw). Module pur, sans dépendance. Les destinataires, l'objet et les
 // identifiants de message sont des valeurs captées dans une boîte : aucune ne peut ajouter un en-tête, un destinataire,
 // ni couper le message. Ni De, ni date, ni identifiant : Gmail les pose. Ni copie cachée, ni citation du message
 // d'origine, ni signature.
@@ -28,9 +29,13 @@ const RECIPIENTS_MAX = 10;
 // Les identifiants de message d'un en-tête (« <a@x> <b@y> »), et rien de ce qui les entoure.
 const messageIds = (value: string | null) => value?.match(/<[^<>\s\p{C}]+>/gu) ?? [];
 
+// Un objet sur une ligne.
+const oneLine = (subject: string | null) =>
+  (subject ?? '').replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim();
+
 // L'objet du message reçu sur une ligne, précédé de « Re: » s'il ne l'a pas déjà.
-function replySubject(subject: string | null): string {
-  const line = (subject ?? '').replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ').trim();
+export function replySubject(subject: string | null): string {
+  const line = oneLine(subject);
   return /^re\s*:/i.test(line) ? line : `Re: ${line}`.trim();
 }
 
@@ -64,19 +69,34 @@ function encodeSubject(subject: string): string {
 // passe 76 caractères.
 export function replyRaw(reply: Reply): string | null {
   const [parent] = messageIds(reply.messageId);
-  const cc = reply.cc ?? [];
-  const all = [...reply.to, ...cc];
-  if (reply.to.length === 0 || all.length > RECIPIENTS_MAX) return null;
-  if (!all.every((address) => ADDRESS.test(address)) || parent === undefined) return null;
-  const body = Buffer.from(reply.text.replace(/\r\n?|\n/g, CRLF))
+  if (parent === undefined) return null;
+  return rawOf(reply, replySubject(reply.subject), [
+    `In-Reply-To: ${parent}`,
+    `References: ${[...messageIds(reply.references), parent].join(`${CRLF} `)}`,
+  ]);
+}
+
+// Un nouveau mail, hors de tout fil : les mêmes règles qu'une réponse, sans « Re: » ni identifiants de message.
+export const newRaw = (mail: Omit<Reply, 'messageId' | 'references'>): string | null =>
+  rawOf(mail, oneLine(mail.subject), []);
+
+function rawOf(
+  mail: Pick<Reply, 'to' | 'cc' | 'text'>,
+  subject: string,
+  threading: string[],
+): string | null {
+  const cc = mail.cc ?? [];
+  const all = [...mail.to, ...cc];
+  if (mail.to.length === 0 || all.length > RECIPIENTS_MAX) return null;
+  if (!all.every((address) => ADDRESS.test(address))) return null;
+  const body = Buffer.from(mail.text.replace(/\r\n?|\n/g, CRLF))
     .toString('base64')
     .replace(/.{76}(?=.)/g, `$&${CRLF}`);
   const message = [
-    `To: ${reply.to.join(`,${CRLF} `)}`,
+    `To: ${mail.to.join(`,${CRLF} `)}`,
     ...(cc.length > 0 ? [`Cc: ${cc.join(`,${CRLF} `)}`] : []),
-    `Subject: ${encodeSubject(replySubject(reply.subject))}`,
-    `In-Reply-To: ${parent}`,
-    `References: ${[...messageIds(reply.references), parent].join(`${CRLF} `)}`,
+    `Subject: ${encodeSubject(subject)}`,
+    ...threading,
     'MIME-Version: 1.0',
     'Content-Type: text/plain; charset=UTF-8',
     'Content-Transfer-Encoding: base64',

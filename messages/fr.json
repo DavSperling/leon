@@ -802,7 +802,10 @@
         "annuler_execution": "Annuler l’exécution #{run} de {repo}.",
         "linear_creer_ticket": "Créer un ticket dans l’équipe Linear {team}.",
         "trello_creer_carte": "Créer une carte dans la liste {list} du tableau Trello {board}.",
-        "notion_creer_page": "Créer une page dans la base Notion {database}."
+        "notion_creer_page": "Créer une page dans la base Notion {database}.",
+        "gmail_envoyer": "Envoyer ce mail depuis votre boîte Gmail.",
+        "gmail_supprimer": "Mettre ce fil à la corbeille de votre boîte Gmail, où il reste trente jours.",
+        "outlook_supprimer": "Mettre ce fil dans les Éléments supprimés de votre boîte Outlook, d’où vous pouvez le reprendre."
       },
       "confirm": {
         "creer_branche": "Créer la branche",
@@ -821,7 +824,10 @@
         "annuler_execution": "Annuler l’exécution",
         "linear_creer_ticket": "Créer le ticket",
         "trello_creer_carte": "Créer la carte",
-        "notion_creer_page": "Créer la page"
+        "notion_creer_page": "Créer la page",
+        "gmail_envoyer": "Envoyer",
+        "gmail_supprimer": "Supprimer",
+        "outlook_supprimer": "Supprimer"
       },
       "details": {
         "asked": "Votre demande",
@@ -845,7 +851,10 @@
         "project": "Projet",
         "priority": "Priorité",
         "assignee": "Assigné",
-        "due": "Échéance"
+        "due": "Échéance",
+        "to": "À",
+        "cc": "Copie",
+        "subject": "Objet"
       },
       "values": {
         "open": "Ouvert",
@@ -890,7 +899,7 @@
       "toolErrors": {
         "droits": "{tool} refuse l’écriture : reconnectez {tool} dans Connexions en autorisant l’écriture.",
         "existe": "Cet élément existe déjà sur {tool}.",
-        "introuvable": "{tool} ne trouve plus l’équipe, la liste ou la base visée.",
+        "introuvable": "{tool} ne trouve plus ce que vise l’action (équipe, liste, base ou mail).",
         "connexion": "Votre connexion {tool} est à reconnecter dans Connexions.",
         "echec": "{tool} n’a pas pu faire cette action. Vérifiez sur {tool} avant de redemander.",
         "conflit": "Conflit : l’élément a changé sur {tool} depuis la proposition. Redemandez à Leon.",

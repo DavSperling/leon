@@ -6,20 +6,25 @@ import { useState } from 'react';
 import { decideActionAction } from '@/app/(app)/discussions/actions';
 import { ToolLogo } from '@/components/verre';
 import { BorderBeam } from '@/components/verre/motion';
+import { UndoSend } from '@/components/verre/recherche/reply-drafts';
 import { type ActionView, actionName, actionTool, actionWarnings } from '@/lib/actions';
 import { PROVIDER_LABELS } from '@/lib/providers';
 import { cn } from '@/lib/verre';
 
 // Une action que Leon a proposée pendant sa réponse (lot 7 de la spec GitHub) : ce qu'elle fera exactement (le dépôt,
 // les valeurs, le diff d'un fichier), et les deux boutons. Rien n'est fait avant le clic ; la confirmation l'exécute
-// avec le compte de l'utilisateur sur l'outil (GitHub, Linear, Trello ou Notion), puis la carte montre le résultat.
-// Une action déjà décidée (autre onglet, page rechargée) s'affiche telle qu'elle est.
+// avec le compte de l'utilisateur sur l'outil (GitHub, Linear, Trello, Notion, sa boîte mail), puis la carte montre le
+// résultat. Une action déjà décidée (autre onglet, page rechargée) s'affiche telle qu'elle est. Un mail à envoyer laisse,
+// comme sur l'accueil, trois secondes pour annuler après « Envoyer » (UndoSend) : rien ne part avant.
 
 type Decision = 'confirmer' | 'annuler';
 
 // Les paramètres que la carte montre en ligne, dans cet ordre ; `body` et `diff` ont leur bloc.
 const DETAILS = [
   'asked',
+  'to',
+  'cc',
+  'subject',
   'title',
   'project',
   'priority',
@@ -41,7 +46,7 @@ const DETAILS = [
   'lines',
 ] as const;
 const TRANSLATED = ['state', 'method', 'event', 'draft', 'failed', 'priority'];
-const LISTS = ['reviewers', 'labels', 'assignees']; // séparées par « , » dans les paramètres
+const LISTS = ['reviewers', 'labels', 'assignees', 'to', 'cc']; // séparées par « , » dans les paramètres
 const DIFF_TONE = { '+': 'text-success', '-': 'text-destructive' } as const;
 
 export function ActionCard({ action }: { action: ActionView }) {
@@ -49,6 +54,7 @@ export function ActionCard({ action }: { action: ActionView }) {
   const [view, setView] = useState(action);
   const [pending, setPending] = useState<Decision | null>(null);
   const [lost, setLost] = useState(false);
+  const [undoing, setUndoing] = useState(false);
   const { kind, params } = view;
   const name = actionName(kind);
   const tool = PROVIDER_LABELS[actionTool(kind)];
@@ -148,11 +154,20 @@ export function ActionCard({ action }: { action: ActionView }) {
               {t(warning)}
             </p>
           ))}
-        {view.status === 'proposee' && (
+        {view.status === 'proposee' && undoing && (
+          <UndoSend
+            onUndo={() => setUndoing(false)}
+            onSend={() => {
+              setUndoing(false);
+              decide('confirmer');
+            }}
+          />
+        )}
+        {view.status === 'proposee' && !undoing && (
           <div className="mt-4 flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => decide('confirmer')}
+              onClick={() => (kind === 'gmail.envoyer' ? setUndoing(true) : decide('confirmer'))}
               disabled={pending !== null}
               aria-busy={pending === 'confirmer' || undefined}
               className="flex h-10 items-center gap-2 rounded-xl bg-ink px-4 text-[14px] font-medium text-on-ink transition-[background-color,opacity] hover:bg-accent-hover disabled:opacity-70 max-shell:h-11"

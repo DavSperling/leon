@@ -728,15 +728,19 @@ describe('gmailClient : un brouillon de réponse dans un fil', () => {
     const { http, calls } = testHttp(gmailConnector, config, [
       { method: 'DELETE', url: `${DRAFTS}/r%2F1`, json: {} },
       { method: 'DELETE', url: `${DRAFTS}/r-parti`, status: 404 },
+      // Vu en production le 08/12/2026 : 400, pas 404, sur un brouillon devenu inutile (sans doute envoyé depuis Gmail).
+      { method: 'DELETE', url: `${DRAFTS}/r-envoye`, status: 400 },
     ]);
     const client = gmailClient(http);
 
     await expect(client.deleteDraft('r/1')).resolves.toBeUndefined();
     await expect(client.deleteDraft('r-parti')).resolves.toBeUndefined();
+    await expect(client.deleteDraft('r-envoye')).resolves.toBeUndefined();
 
     expect(calls.map((call) => [call.method, call.url])).toEqual([
       ['DELETE', `${DRAFTS}/r%2F1`],
       ['DELETE', `${DRAFTS}/r-parti`],
+      ['DELETE', `${DRAFTS}/r-envoye`],
     ]);
     expect(calls[0]?.body).toBeUndefined();
   });

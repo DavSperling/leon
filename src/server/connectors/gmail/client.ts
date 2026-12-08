@@ -391,8 +391,10 @@ export function gmailClient(http: ConnectorHttp) {
 
     // Supprime un brouillon que Leon a déposé (createDraft), quand elle l'écarte dans Leon ou qu'une relance devient
     // inutile : la seule suppression de Leon dans une boîte, et jamais d'un autre message. Définitive, sans passer par
-    // la corbeille. Un brouillon qui n'y est plus (elle l'a envoyé ou supprimé) rend 404 : il n'y a plus rien à
-    // retirer. Jamais rejouée, sauf un 401 par le proxy de Pipedream.
+    // la corbeille. Un brouillon qui n'y est plus (elle l'a envoyé ou supprimé) rend 404, ou 400 : vu en production le
+    // 08/12/2026, sans doute sur un brouillon envoyé depuis Gmail. L'identifiant vient de Gmail et la requête n'a pas de
+    // corps : un 400 dit que cet identifiant ne désigne plus un brouillon, et chaque nouvel essai échouerait de même. Il
+    // n'y a plus rien à retirer. Jamais rejouée, sauf un 401 par le proxy de Pipedream.
     async deleteDraft(draftId: string): Promise<void> {
       try {
         await http.text({
@@ -401,7 +403,9 @@ export function gmailClient(http: ConnectorHttp) {
           once: true,
         });
       } catch (error) {
-        if (!(error instanceof ConnectorHttpError && error.status === 404)) throw error;
+        const gone =
+          error instanceof ConnectorHttpError && (error.status === 400 || error.status === 404);
+        if (!gone) throw error;
       }
     },
   };

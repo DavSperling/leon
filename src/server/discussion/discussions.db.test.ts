@@ -9,6 +9,7 @@ import { adminDb, adminPool } from '@/test/db';
 import { dropTeams, newTeam, seedIndexed } from '@/test/seed-indexed';
 import {
   createDiscussion,
+  DISCUSSION_TITLE_MAX,
   findDiscussion,
   getDiscussion,
   listDiscussions,
@@ -72,6 +73,18 @@ describe('createDiscussion', () => {
     const id = await createDiscussion(alice, { question: 'mot '.repeat(100) });
 
     expect((await findDiscussion(alice, id))?.title).toHaveLength(200);
+  });
+
+  it('prend le titre donné à la place de la question, coupé comme elle', async () => {
+    const { alice } = await team();
+    const title = `Brief · ${'x'.repeat(300)}`;
+
+    const id = await createDiscussion(alice, { question: 'Prépare-moi ce rendez-vous', title });
+
+    expect((await findDiscussion(alice, id))?.title).toBe(title.slice(0, DISCUSSION_TITLE_MAX));
+    expect((await getDiscussion(alice, id))?.messages.map((m) => m.content)).toEqual([
+      'Prépare-moi ce rendez-vous',
+    ]);
   });
 
   it('refuse une question vide ou trop longue', async () => {

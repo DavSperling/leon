@@ -116,17 +116,23 @@ async function resolveSeeds(
   return seeds;
 }
 
-// Une discussion qui commence par cette question ; `seedSourceIds` : les résultats de la barre d'où elle part.
+// Une discussion qui commence par cette question ; `seedSourceIds` : les résultats de la barre d'où elle part ;
+// `title` : son titre, à la place de la question (le brief avant rendez-vous), coupé de même.
 export async function createDiscussion(
   ctx: TenantContext,
-  input: { question: string; seedSourceIds?: string[] },
+  input: { question: string; seedSourceIds?: string[]; title?: string },
 ): Promise<string> {
   const question = cleanQuestion(input.question);
   return withTenant(ctx, async (tx) => {
     const acl = [ctx.userId];
     const [created] = await tx
       .insert(discussions)
-      .values({ tenantId: ctx.tenantId, userId: ctx.userId, title: discussionTitle(question), acl })
+      .values({
+        tenantId: ctx.tenantId,
+        userId: ctx.userId,
+        title: discussionTitle(input.title ?? question),
+        acl,
+      })
       .returning({ id: discussions.id });
     if (!created) throw new Error('Discussion non créée');
     const seeds = await resolveSeeds(tx, ctx, input.seedSourceIds ?? []);

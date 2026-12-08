@@ -8,8 +8,9 @@ import { lignesFiche, reponsesAgent } from '@/server/db/schema/portrait';
 import { withTenant } from '@/server/db/with-tenant';
 import { adminDb, adminPool } from '@/test/db';
 import { createTestTenant, seedConnection } from '@/test/fixtures';
+import { requestBrouillons } from './brouillons-queue';
 import { type FicheLine, readFiche } from './fiche';
-import { answerProposal, readProposals } from './propositions';
+import { answerProposal, readAgentStates, readProposals } from './propositions';
 
 // Son oui à un agent en service demande un passage : la file se teste avec lui (brouillons-queue.db.test.ts).
 vi.mock('./brouillons-queue', () => ({ requestBrouillons: vi.fn() }));
@@ -68,12 +69,14 @@ const stored = (ctx: TenantContext) =>
     .where(eq(reponsesAgent.userId, ctx.userId));
 
 describe('readProposals : ce que Leon propose à la personne', () => {
-  it('sans fiche, aucune proposition, même avec sa boîte et un enregistreur branchés', async () => {
+  it('sans fiche, seul le brief, même avec sa boîte et un enregistreur branchés', async () => {
     const [julie] = await team();
     await seedConnection(julie, { provider: 'gmail' });
     await seedConnection(julie, { provider: 'fathom' });
 
-    expect(await proposals(julie)).toEqual([]);
+    expect(await proposals(julie)).toEqual([
+      { agent: 'brief-rendez-vous', oui: true, enService: true },
+    ]);
   });
 
   it('ne compte que les outils qu’elle a branchés elle-même, et que sa fiche à elle', async () => {
@@ -81,13 +84,16 @@ describe('readProposals : ce que Leon propose à la personne', () => {
     await seedLine(julie, RYTHME);
     await seedConnection(paul, { provider: 'gmail' });
     await seedConnection(paul, { provider: 'fathom' });
-    // La boîte et l'enregistreur de Paul ne proposent rien à Julie ; sans fiche, rien à Paul non plus.
+    // La boîte et l'enregistreur de Paul ne proposent rien à Julie ; sans fiche, Paul n'a que le brief.
     expect(await proposals(julie)).toEqual([]);
-    expect(await proposals(paul)).toEqual([]);
+    expect(await proposals(paul)).toEqual([
+      { agent: 'brief-rendez-vous', oui: true, enService: true },
+    ]);
 
     await seedConnection(julie, { provider: 'gmail' });
 
     expect(await proposals(julie)).toEqual([
+      { agent: 'brief-rendez-vous', oui: true, enService: true },
       { agent: 'relance', oui: null, enService: true },
       { agent: 'point-du-jour', oui: null, enService: false },
     ]);
@@ -107,10 +113,11 @@ describe('readProposals : ce que Leon propose à la personne', () => {
       'relance',
       'point-du-jour',
     ]);
-    // Deux sont en service : « Brouillons de réponse » et « Relances ». Les trois autres se proposent sans tourner
-    // encore.
+    // Trois sont en service : « Brouillons de réponse », « Brief avant rendez-vous », allumé tant qu'elle n'a rien dit,
+    // et « Relances ». Les deux autres se proposent sans tourner encore.
     expect((await proposals(julie)).filter((one) => one.enService)).toEqual([
       { agent: 'brouillon-reponse', oui: null, enService: true },
+      { agent: 'brief-rendez-vous', oui: true, enService: true },
       { agent: 'relance', oui: null, enService: true },
     ]);
   });
@@ -123,6 +130,7 @@ describe('answerProposal : sa réponse, oui ou non', () => {
 
     expect(await answerProposal(julie, 'relance', true)).toBe(true);
     expect(await proposals(julie)).toEqual([
+      { agent: 'brief-rendez-vous', oui: true, enService: true },
       { agent: 'relance', oui: true, enService: true },
       { agent: 'point-du-jour', oui: null, enService: false },
     ]);
@@ -131,10 +139,11 @@ describe('answerProposal : sa réponse, oui ou non', () => {
     expect(await answerProposal(julie, 'point-du-jour', true)).toBe(true);
 
     expect(await proposals(julie)).toEqual([
+      { agent: 'brief-rendez-vous', oui: true, enService: true },
       { agent: 'relance', oui: false, enService: true },
       { agent: 'point-du-jour', oui: true, enService: false },
     ]);
-    // Une ligne par agent : changer d'avis ne garde pas l'ancienne réponse.
+    // Une ligne par agent : changer d'avis ne garde pas l'ancienne réponse. Le brief, allumé sans réponse, n'en a pas.
     expect(await stored(julie)).toHaveLength(2);
   });
 
@@ -142,20 +151,14 @@ describe('answerProposal : sa réponse, oui ou non', () => {
     const [julie] = await team();
     await withMailbox(julie);
 
-    // Ni enregistreur, ni Outlook, ni réponse comptée dans sa fiche.
-    for (const agent of [
-      'agent-inconnu',
-      '',
-      'suite-reunion',
-      'brief-rendez-vous',
-      'brouillon-reponse',
-    ])
+    // Ni enregistreur, ni réponse comptée dans sa fiche.
+    for (const agent of ['agent-inconnu', '', 'suite-reunion', 'brouillon-reponse'])
       expect(await answerProposal(julie, agent, true), agent).toBe(false);
 
     expect(await stored(julie)).toEqual([]);
   });
 
-  it('sans fiche, aucune réponse ne s’enregistre', async () => {
+  it('sans fiche, aucune réponse ne s’enregistre pour un agent qui la lit', async () => {
     const [julie] = await team();
     await seedConnection(julie, { provider: 'gmail' });
 
@@ -182,6 +185,30 @@ describe('answerProposal : sa réponse, oui ou non', () => {
       oui: true,
       enService: false,
     });
+  });
+});
+
+describe('le brief avant rendez-vous : sans fiche, allumé tant qu’elle n’a rien dit', () => {
+  it('propose le brief sans fiche à qui a branché sa boîte, allumé tant qu’elle n’a rien dit', async () => {
+    const [julie] = await team();
+    // Sa boîte Gmail branchée par elle, aucune ligne de fiche.
+    await seedConnection(julie, { provider: 'gmail' });
+
+    const brief = (await readAgentStates(julie, [])).find((s) => s.agent === 'brief-rendez-vous');
+    expect(brief).toMatchObject({ missing: null, oui: true, enService: true });
+  });
+
+  it('garde son « non » au brief sans fiche ; son « oui » ne demande pas de passage des brouillons', async () => {
+    const [julie] = await team();
+    await seedConnection(julie, { provider: 'gmail' });
+    vi.mocked(requestBrouillons).mockClear();
+
+    expect(await answerProposal(julie, 'brief-rendez-vous', false)).toBe(true);
+    expect(
+      (await readAgentStates(julie, [])).find((s) => s.agent === 'brief-rendez-vous')?.oui,
+    ).toBe(false);
+    expect(await answerProposal(julie, 'brief-rendez-vous', true)).toBe(true);
+    expect(requestBrouillons).not.toHaveBeenCalled();
   });
 });
 

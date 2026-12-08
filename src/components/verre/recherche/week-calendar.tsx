@@ -3,14 +3,17 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { BriefPanel } from '@/components/verre/brief/brief-panel';
+import { DoneMark } from '@/components/verre/ui/marks';
 import { type RendezVous, shownDays } from '@/lib/agenda';
+import { type BriefEtat, type BriefMark, briefKey } from '@/lib/brief';
 import { cn } from '@/lib/verre/cn';
 import { SPRING } from './look';
 
 // Le widget « Cette semaine » de l'Accueil (la maquette) : les cinq jours ouvrés en pastilles (le jour choisi prend l'encre, un point
-// par rendez-vous dessous), puis les rendez-vous du jour choisi, l'heure à gauche. Un rendez-vous qui a un lien s'ouvre
-// dans son outil. Tout est à l'heure de Paris, calculé par le serveur (src/lib/agenda.ts) : rien ne dépend du fuseau du
-// navigateur.
+// par rendez-vous dessous), puis les rendez-vous du jour choisi, l'heure à gauche. Un rendez-vous préparé porte la
+// marque de son brief et l'ouvre dans la grande fenêtre ; un autre qui a un lien s'ouvre dans son outil. Tout est à
+// l'heure de Paris, calculé par le serveur (src/lib/agenda.ts) : rien ne dépend du fuseau du navigateur.
 
 // Les points sous un jour : trois au plus.
 const DOTS_MAX = 3;
@@ -23,17 +26,39 @@ const hourOf = (time: string | null) => (time && time.length > 10 ? time.slice(1
 const showHour = (hour: string, locale: string) =>
   `${Number(hour.slice(0, 2))}${locale === 'en' ? ':' : ' h '}${hour.slice(3)}`;
 
+/** La marque d'un brief, à droite de son rendez-vous : prêt (le trait vert), en préparation (l'ambre), pas abouti. */
+function BriefLabel({ etat }: { etat: BriefEtat }) {
+  const t = useTranslations('brief');
+  const text = t(`mark.${etat}`);
+  return (
+    <span className="ml-auto shrink-0 pt-0.5 pl-2 text-[12px] font-medium whitespace-nowrap text-fg">
+      {etat === 'pret' ? (
+        <DoneMark>{text}</DoneMark>
+      ) : etat === 'en-cours' ? (
+        <span className="mark is-working">{text}</span>
+      ) : (
+        <span className="text-muted">{text}</span>
+      )}
+    </span>
+  );
+}
+
 export function WeekCalendar({
   days,
   rendezVous,
   now,
+  briefs = {},
 }: {
   days: string[];
   rendezVous: RendezVous[];
   /** L'heure de Paris : « 2026-11-17T14:05 ». */
   now: string;
+  /** L'état du brief de chaque rendez-vous préparé, par sa clé (agenda/briefs.ts). */
+  briefs?: Record<string, BriefMark>;
 }) {
   const t = useTranslations('welcome.agenda');
+  const [brief, setBrief] = useState<{ rendezVous: RendezVous; discussionId: string } | null>(null);
+  const [briefOpen, setBriefOpen] = useState(false);
   const locale = useLocale();
   const today = now.slice(0, 10);
   const five = shownDays(days, today);
@@ -123,12 +148,26 @@ export function WeekCalendar({
                     </span>
                   </>
                 );
+                const mark = briefs[briefKey(r)];
                 return (
                   <li
                     key={`${r.sourceId}-${r.debut}-${r.titre}`}
                     className={cn(isPast(r) && 'opacity-60')}
                   >
-                    {r.lien ? (
+                    {mark ? (
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        onClick={() => {
+                          setBrief({ rendezVous: r, discussionId: mark.discussionId });
+                          setBriefOpen(true);
+                        }}
+                        className="-mx-2 flex w-[calc(100%+1rem)] gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-desk"
+                      >
+                        {body}
+                        <BriefLabel etat={mark.etat} />
+                      </button>
+                    ) : r.lien ? (
                       <a
                         href={r.lien}
                         target="_blank"
@@ -148,6 +187,14 @@ export function WeekCalendar({
           )}
         </motion.div>
       </AnimatePresence>
+      {brief && (
+        <BriefPanel
+          open={briefOpen}
+          onOpenChange={setBriefOpen}
+          rendezVous={brief.rendezVous}
+          discussionId={brief.discussionId}
+        />
+      )}
     </div>
   );
 }

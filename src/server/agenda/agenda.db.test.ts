@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { parisTime, weekDays } from '@/lib/agenda';
+import { nextDays, parisTime, weekDays } from '@/lib/agenda';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { createFakeLlm } from '@/server/llm/fake-llm';
 import { DATA_GUARD_LINE } from '@/server/llm/prompt-guard';
 import { adminPool } from '@/test/db';
 import { dropTeams, newTeam } from '@/test/seed-indexed';
 import { seedRun } from '@/test/seed-search';
-import { AGENDA_DAILY_CAP, AGENDA_MAILS_MAX, readWeek, refreshAgenda } from './agenda';
+import { AGENDA_DAILY_CAP, AGENDA_MAILS_MAX, readDays, readWeek, refreshAgenda } from './agenda';
 
 // Le calendrier de l'Accueil, sous les droits de chacun : la lecture des e-mails par le faux modèle, ce qui est
 // gardé, les réunions Outlook lues telles quelles, et la relecture qui écarte ce que la personne ne voit pas.
@@ -261,5 +261,17 @@ describe('readWeek', () => {
     ]);
     expect(week.preparedAt).not.toBeNull();
     expect(await readWeek(bob, now)).toEqual({ days, rendezVous: [], preparedAt: null });
+  });
+});
+
+describe('readDays', () => {
+  it('lit ses réunions Outlook au-delà de la semaine, sur les jours demandés', async () => {
+    const days = nextDays(now, 15);
+    // dans douze jours : jamais dans la semaine en cours
+    const iso = `${days[12]}T09:00:00Z`;
+    await event(alice, [{ text: `Début : ${iso}`, ts: now }]);
+    const { rendezVous } = await readDays(alice, days);
+    expect(rendezVous.map((r) => r.debut)).toEqual([parisTime(new Date(iso))]);
+    expect((await readWeek(alice, now)).rendezVous).toEqual([]);
   });
 });

@@ -21,10 +21,12 @@ import { SearchResults } from '@/components/verre/recherche/search-results';
 import { WeekCalendar } from '@/components/verre/recherche/week-calendar';
 import { HomeGrid } from '@/components/verre/recherche/widgets';
 import { parisTime } from '@/lib/agenda';
+import { briefKey } from '@/lib/brief';
 import { dayLabel, dayPart } from '@/lib/day-part';
 import { linesOf } from '@/lib/fiche-view';
 import { toolStates } from '@/lib/home-tools';
 import { agendaIsStale, readWeek } from '@/server/agenda/agenda';
+import { readBriefMarks } from '@/server/agenda/briefs';
 import { readOnboardingMember } from '@/server/auth/onboarding';
 import { requireUserContext } from '@/server/auth/session';
 import type { TenantContext } from '@/server/auth/tenant-context';
@@ -155,8 +157,10 @@ async function Home({ ctx }: { ctx: TenantContext }) {
   const known = linesOf(fiche ?? [], 'preference')
     .filter((line) => line.valeur.etat === 'acceptee')
     .map((line) => line.valeur.texte);
-  const [questions] = await Promise.all([
+  const [questions, marks] = await Promise.all([
     modelAvailable ? askSuggestions(member) : [],
+    // l'état du brief de chacun de ses rendez-vous de la semaine (agenda/briefs.ts) : la marque du calendrier
+    week ? optional('accueil.briefs', readBriefMarks(ctx, week.rendezVous.map(briefKey))) : null,
     // un point montré a vieilli : il sera à jour à la prochaine visite (le plafond du jour borne la dépense)
     ...(modelAvailable ? (points ?? []) : [])
       .filter((point) => point.stale)
@@ -212,6 +216,7 @@ async function Home({ ctx }: { ctx: TenantContext }) {
             days={week?.days ?? []}
             rendezVous={week?.rendezVous ?? []}
             now={parisTime(now)}
+            briefs={marks ?? {}}
           />
         ),
         point: <PointWidget points={shown} canRedo={modelAvailable} />,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildAgendaPrompt } from '@/server/agenda/agenda-prompt';
-import { parisTime, shownDays, weekDays } from './agenda';
+import { nextDays, parisTime, shownDays, weekDays } from './agenda';
 
 describe('la semaine de Paris', () => {
   it('va du lundi au dimanche, à l’heure de Paris et non du serveur', () => {
@@ -20,6 +20,25 @@ describe('la semaine de Paris', () => {
   it('écrit l’heure de Paris, heure d’été comprise', () => {
     expect(parisTime(new Date('2026-11-17T09:00:00Z'))).toBe('2026-11-17T10:00');
     expect(parisTime(new Date('2026-07-01T22:30:00Z'))).toBe('2026-07-02T00:30');
+  });
+});
+
+describe('nextDays', () => {
+  it('les n jours de Paris qui commencent aujourd’hui, même passé minuit à Paris', () => {
+    expect(nextDays(new Date('2026-12-07T23:30:00Z'), 3)).toEqual([
+      '2026-12-08',
+      '2026-12-09',
+      '2026-12-10',
+    ]);
+  });
+
+  it('passe le mois et l’année', () => {
+    expect(nextDays(new Date('2026-12-30T12:00:00Z'), 4)).toEqual([
+      '2026-12-30',
+      '2026-12-31',
+      '2027-01-01',
+      '2027-01-02',
+    ]);
   });
 });
 

@@ -111,11 +111,11 @@ export function outlookRendezVous(row: OutlookEventRow): RendezVous | null {
   };
 }
 
-// Ses réunions Outlook de la semaine : la dernière version de chacune (une réunion déplacée garde l'ancienne aussi,
+// Ses réunions Outlook des jours `days` : la dernière version de chacune (une réunion déplacée garde l'ancienne aussi,
 // normalize.ts empreinte chaque texte), filtrées sur leur heure de début, à un jour près, puis au jour près en JS.
 async function outlookEvents(tx: Tx, ctx: TenantContext, days: string[]): Promise<RendezVous[]> {
   const from = new Date(Date.parse(`${days[0]}T00:00:00Z`) - DAY_MS);
-  const to = new Date(Date.parse(`${days[6]}T00:00:00Z`) + 2 * DAY_MS);
+  const to = new Date(Date.parse(`${days.at(-1)}T00:00:00Z`) + 2 * DAY_MS);
   const { rows } = await tx.execute<OutlookEventRow>(sql`
     select * from (
       select distinct on (s.id) s.id, s.title, s.metadata->>'url' as url,
@@ -137,14 +137,13 @@ async function outlookEvents(tx: Tx, ctx: TenantContext, days: string[]): Promis
 
 export type Week = { days: string[]; rendezVous: RendezVous[]; preparedAt: Date | null };
 
-// La semaine de Paris qui contient `now` : les réunions Outlook, puis les rendez-vous trouvés dans les e-mails dont
-// la personne voit encore la source. Un rendez-vous des e-mails à la même heure et au même titre qu'une réunion
-// Outlook (son invitation) n'est montré qu'une fois.
+// Les rendez-vous des jours `days` (consécutifs, dans l'ordre) : les réunions Outlook, puis les rendez-vous trouvés dans
+// les e-mails dont la personne voit encore la source. Un rendez-vous des e-mails à la même heure et au même titre
+// qu'une réunion Outlook (son invitation) n'est montré qu'une fois.
 // shortcut: un titre écrit dans la langue de son compte (agenda-prompt.ts) n'est plus celui d'une réunion Outlook
 // d'une autre langue, et son invitation se montre alors une seconde fois ; à rapprocher par l'heure et l'invitation si
 // cela se voit.
-export async function readWeek(ctx: TenantContext, now: Date = new Date()): Promise<Week> {
-  const days = weekDays(now);
+export async function readDays(ctx: TenantContext, days: string[]): Promise<Omit<Week, 'days'>> {
   return withTenant(ctx, async (tx) => {
     const [row] = await tx
       .select({ rendezVous: agendas.rendezVous, preparedAt: agendas.preparedAt })
@@ -177,11 +176,16 @@ export async function readWeek(ctx: TenantContext, now: Date = new Date()): Prom
       ];
     });
     return {
-      days,
       rendezVous: [...events, ...mails].sort(byStart),
       preparedAt: row?.preparedAt ?? null,
     };
   });
+}
+
+// La semaine de Paris qui contient `now`, celle de l'Accueil.
+export async function readWeek(ctx: TenantContext, now: Date = new Date()): Promise<Week> {
+  const days = weekDays(now);
+  return { days, ...(await readDays(ctx, days)) };
 }
 
 // Le calendrier mérite d'être refait : jamais préparé, ou préparé il y a plus de AGENDA_STALE_MS.

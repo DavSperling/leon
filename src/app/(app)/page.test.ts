@@ -2,6 +2,9 @@ import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Greeting, HomeAsk } from '@/components/verre/recherche/home';
 import { ReplyDrafts } from '@/components/verre/recherche/reply-drafts';
+import { WeekCalendar } from '@/components/verre/recherche/week-calendar';
+import { readWeek } from '@/server/agenda/agenda';
+import { readBriefMarks } from '@/server/agenda/briefs';
 import { logError } from '@/server/log';
 import {
   type HomeBrouillon,
@@ -38,6 +41,7 @@ vi.mock('@/server/agenda/agenda', () => ({
   agendaIsStale: vi.fn(() => false),
   readWeek: vi.fn(async () => null),
 }));
+vi.mock('@/server/agenda/briefs', () => ({ readBriefMarks: vi.fn(async () => ({})) }));
 vi.mock('@/components/discussion/ask-suggestions', () => ({ askSuggestions: vi.fn() }));
 vi.mock('@/components/search/run-search', () => ({ runSearch: vi.fn() }));
 vi.mock('@/server/env', () => ({ env: {} }));
@@ -193,5 +197,45 @@ describe('l’Accueil : la ligne de l’agent « Brouillons de réponse »', () 
     expect(types).toContain(Greeting);
     expect(types).toContain(HomeAsk);
     expect(vi.mocked(logError).mock.calls.map((call) => call[0])).toEqual(['accueil.brouillons']);
+  });
+});
+
+describe('l’Accueil : la marque du brief de chaque rendez-vous de la semaine', () => {
+  const rdv = {
+    titre: 'Visite du chantier',
+    debut: '2026-12-10T14:30',
+    fin: null,
+    avec: null,
+    sourceId: 's1',
+    outil: 'outlook',
+    lien: null,
+  };
+  const briefs = (elements: ReactElement<Record<string, unknown>>[]) =>
+    elements.find((element) => element.type === WeekCalendar)?.props.briefs;
+
+  beforeEach(() => {
+    vi.mocked(readHomeBrouillons).mockResolvedValue({ demandes: [], prets: [] });
+    vi.mocked(readWeek).mockResolvedValue({
+      days: ['2026-12-10'],
+      rendezVous: [rdv],
+      preparedAt: null,
+    });
+  });
+
+  it('le calendrier reçoit l’état du brief de ses rendez-vous, lu par leur clé', async () => {
+    const mark = { discussionId: '00000004-1111-4111-8111-111111111111', etat: 'pret' as const };
+    vi.mocked(readBriefMarks).mockResolvedValueOnce({ 's1|2026-12-10T14:30': mark });
+
+    expect(briefs((await home()).elements)).toEqual({ 's1|2026-12-10T14:30': mark });
+    expect(readBriefMarks).toHaveBeenCalledWith(expect.objectContaining({ userId: 'u1' }), [
+      's1|2026-12-10T14:30',
+    ]);
+  });
+
+  it('leur lecture en panne : le calendrier sans marque, et la panne est notée', async () => {
+    vi.mocked(readBriefMarks).mockRejectedValueOnce(new Error('base injoignable'));
+
+    expect(briefs((await home()).elements)).toEqual({});
+    expect(vi.mocked(logError).mock.calls.map((call) => call[0])).toEqual(['accueil.briefs']);
   });
 });

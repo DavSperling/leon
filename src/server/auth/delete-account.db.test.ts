@@ -266,6 +266,13 @@ describe('deleteAccount', () => {
               ($1, $3, 'point-du-jour', true, array[$3::uuid])`,
       [tenantId, alice.userId, bob.userId],
     );
+    // Et ses réponses aux rendez-vous que le brief lui a proposés (0112), pas celle de Bob.
+    await adminPool.query(
+      `insert into briefs_rendez_vous (tenant_id, user_id, cle, decision, acl)
+       values ($1, $2, 'x|2026-12-10', 'pas-besoin', array[$2::uuid]),
+              ($1, $3, 'x|2026-12-10', 'pas-besoin', array[$3::uuid])`,
+      [tenantId, alice.userId, bob.userId],
+    );
     // Et les brouillons de réponse préparés pour elle (0080), l'écarté et le « sans réponse » compris, son oui au
     // mail d'un inconnu avec ses indications (0084) et l'issue d'un brouillon qu'elle a envoyé (0086), pas celui de
     // Bob : sa source reste, ils ne partiraient pas avec elle.
@@ -391,6 +398,11 @@ describe('deleteAccount', () => {
       [tenantId],
     );
     expect(answers).toEqual([{ user_id: bob.userId }]);
+    const { rows: briefs } = await adminPool.query(
+      'select user_id from briefs_rendez_vous where tenant_id = $1',
+      [tenantId],
+    );
+    expect(briefs).toEqual([{ user_id: bob.userId }]);
     const { rows: drafts } = await adminPool.query(
       'select user_id from brouillons where tenant_id = $1',
       [tenantId],

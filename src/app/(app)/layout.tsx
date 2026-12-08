@@ -4,10 +4,13 @@ import type { ReactNode } from 'react';
 import { AppShell } from '@/components/verre/shell';
 import { LOCALE_COOKIE, locales } from '@/i18n/request';
 import { isAdmin } from '@/server/admin/stats';
+import { readBriefOffers } from '@/server/agenda/briefs';
 import { readOnboardingMember } from '@/server/auth/onboarding';
 import { getSession, ONBOARDING_PATH, requireUserContext } from '@/server/auth/session';
 import { getViewerProfile } from '@/server/auth/viewer';
 import { saveLocale } from '@/server/briefing/about';
+import { env } from '@/server/env';
+import { getLlm } from '@/server/llm/get-llm';
 import { logError } from '@/server/log';
 import { channelHealth, staleChannels } from '@/server/memory/sources';
 import { readSidebar } from '@/server/shell/shell';
@@ -27,10 +30,18 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
     );
   // La barre latérale lit ici ses discussions récentes et ses outils à reconnecter : une action qui les change
   // revalide le layout (Next le garde monté d'une page à l'autre).
-  const [profile, channels, side] = await Promise.all([
+  const [profile, channels, side, briefs] = await Promise.all([
     getViewerProfile(ctx),
     channelHealth(ctx),
     readSidebar(ctx),
+    // La fenêtre du brief : rien sans modèle (« Préparer » ne pourrait rien faire) ; une lecture en panne ne prive pas
+    // de la page.
+    getLlm(env) === null
+      ? []
+      : readBriefOffers(ctx).catch((error) => {
+          logError('brief.offres', error, { userId: ctx.userId });
+          return [];
+        }),
   ]);
   return (
     <AppShell
@@ -43,6 +54,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
       recents={side.recents}
       reconnect={side.reconnect}
       stale={staleChannels(channels, new Date())}
+      briefs={briefs}
     >
       {children}
     </AppShell>

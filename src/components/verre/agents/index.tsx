@@ -23,20 +23,20 @@ import { AgentPreview } from './sheet';
 // et l'interrupteur. `?agent=<id>` ouvre ce panneau. Rien ne se calcule ici : l'état vient de la page
 // (portrait/screen.ts, readAgentsScreen).
 
-// Ce qu'il faut à chaque agent : un outil (une boîte, un enregistreur, Outlook), puis sa fiche.
-const NEEDS: Record<AgentId, 'boite' | 'reunions' | 'outlook'> = {
-  'suite-reunion': 'reunions',
-  'brouillon-reponse': 'boite',
-  'brief-rendez-vous': 'outlook',
-  relance: 'boite',
-  'point-du-jour': 'boite',
+// Ce qu'il faut à chaque agent, dans l'ordre : un outil (une boîte, un enregistreur), puis sa fiche, sauf au brief qui
+// ne la lit pas (needsFiche, portrait/agents.ts).
+const NEEDS: Record<AgentId, readonly ('boite' | 'reunions' | 'fiche')[]> = {
+  'suite-reunion': ['reunions', 'fiche'],
+  'brouillon-reponse': ['boite', 'fiche'],
+  'brief-rendez-vous': ['boite'],
+  relance: ['boite', 'fiche'],
+  'point-du-jour': ['boite', 'fiche'],
 };
 
-// Où brancher ce qui manque : Connexions (le panneau d'Outlook directement), ou l'onglet « Ma fiche » des réglages.
+// Où brancher ce qui manque : Connexions, ou l'onglet « Ma fiche » des réglages.
 const FIX: Partial<Record<Missing, string>> = {
   boite: '/connections',
   reunions: '/connections',
-  outlook: '/connections?outil=outlook',
   fiche: '/settings#fiche',
 };
 
@@ -333,11 +333,14 @@ export function AgentPanel({
   const oui = answering.ouiOf(state);
   const status = missing ? 'missing' : enService ? (oui ? 'on' : 'off') : 'soon';
   const name = t(`list.${agent}.name`);
-  // L'outil d'abord, puis la fiche : chacun coché, ou marqué de ce qui manque.
-  const needs = [
-    { key: NEEDS[agent], ok: !missing || missing === 'fiche' || missing === 'usage' },
-    { key: 'fiche' as const, ok: missing !== 'fiche' && missing !== 'usage' },
-  ];
+  // Chacun coché, ou marqué de ce qui manque ; la fiche manque aussi quand elle ne montre pas assez de mails.
+  const needs = NEEDS[agent].map((key) => ({
+    key,
+    ok:
+      key === 'fiche'
+        ? missing !== 'fiche' && missing !== 'usage'
+        : !missing || missing === 'fiche' || missing === 'usage',
+  }));
   return (
     <SidePanel
       open={open}
@@ -355,7 +358,7 @@ export function AgentPanel({
               {fact === 'does'
                 ? t(`list.${agent}.text`)
                 : fact === 'where'
-                  ? t('whereHome')
+                  ? t(agent === 'brief-rendez-vous' ? 'whereBrief' : 'whereHome')
                   : t('whoYou')}
             </p>
           </div>

@@ -74,6 +74,29 @@ export const reponsesAgent = pgTable(
   (table) => [primaryKey({ columns: [table.tenantId, table.userId, table.agent] })],
 );
 
+// Sa réponse à chaque rendez-vous que la fenêtre du brief lui propose (0112-briefs-rendez-vous.sql) : une ligne par
+// rendez-vous (`cle` : sa source et son début, lib/brief.ts), privée à la personne (acl = [user_id], contrôlé par la
+// base), avec la discussion que Leon a commencée pour elle sur « Préparer » (nulle pour « Pas besoin », ou une fois
+// supprimée ; la clé étrangère est en SQL). Seul deleteAccount supprime des lignes.
+export const briefsRendezVous = pgTable(
+  'briefs_rendez_vous',
+  {
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => organizations.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    cle: text('cle').notNull(),
+    decision: text('decision', { enum: ['prepare', 'pas-besoin'] }).notNull(),
+    discussionId: uuid('discussion_id'),
+    acl: uuid('acl').array().notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.tenantId, table.userId, table.cle] })],
+);
+
 // Les brouillons de réponse que l'agent « Brouillons de réponse » prépare pour elle (0080-brouillons.sql) : une ligne
 // par mail auquel répondre, privée à la personne comme sa fiche (acl = [user_id], contrôlé par la base), et qui ne
 // survit pas à son fil. Seul deleteAccount supprime des lignes ; l'app ne met à jour que la date où elle l'écarte,

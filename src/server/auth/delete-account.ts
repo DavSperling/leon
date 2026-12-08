@@ -6,7 +6,12 @@ import { connections } from '@/server/db/schema/connections';
 import { invitationLinks } from '@/server/db/schema/invitation-links';
 import { lecons, propositionsMemoire, versionsMemoire } from '@/server/db/schema/memory';
 import { partages } from '@/server/db/schema/partage';
-import { brouillons, lignesFiche, reponsesAgent } from '@/server/db/schema/portrait';
+import {
+  briefsRendezVous,
+  brouillons,
+  lignesFiche,
+  reponsesAgent,
+} from '@/server/db/schema/portrait';
 import { aboutSuggestions, agendas } from '@/server/db/schema/search';
 import { type Tx, withTenant } from '@/server/db/with-tenant';
 import type { TenantContext } from './tenant-context';
@@ -218,6 +223,8 @@ export async function deleteAccount(
     await tx.delete(lignesFiche).where(eq(lignesFiche.userId, ctx.userId));
     // Ses réponses aux agents proposés (0078), privées comme sa fiche, partent de même.
     await tx.delete(reponsesAgent).where(eq(reponsesAgent.userId, ctx.userId));
+    // Ses réponses aux rendez-vous que le brief lui a proposés (0112), privées de même.
+    await tx.delete(briefsRendezVous).where(eq(briefsRendezVous.userId, ctx.userId));
     // Les brouillons de réponse préparés pour elle (0080), privés de même : ses fils de courrier restent, pas eux.
     await tx.delete(brouillons).where(eq(brouillons.userId, ctx.userId));
     // Ses versions (C12) : ses sources restent, pas ce qui a été écrit d'après elles.

@@ -218,7 +218,8 @@ describe('readAgentsScreen : les cinq agents du catalogue', () => {
         { agent: 'suite-reunion', oui: null, enService: false, missing: 'reunions' },
         // sa fiche ne montre aucune réponse à un mail
         { agent: 'brouillon-reponse', oui: null, enService: true, missing: 'usage' },
-        { agent: 'brief-rendez-vous', oui: null, enService: false, missing: 'outlook' },
+        // sa boîte suffit au brief, allumé tant qu'elle n'a rien dit
+        { agent: 'brief-rendez-vous', oui: true, enService: true, missing: null },
         { agent: 'relance', oui: false, enService: true, missing: null },
         { agent: 'point-du-jour', oui: null, enService: false, missing: null },
       ],
@@ -233,7 +234,7 @@ describe('readAgentsScreen : les cinq agents du catalogue', () => {
     expect(screen.agents.map((one) => one.missing)).toEqual([
       'reunions',
       'boite',
-      'outlook',
+      'boite',
       'boite',
       'boite',
     ]);

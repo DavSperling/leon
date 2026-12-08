@@ -956,18 +956,17 @@
       "who": "Who sees its work"
     },
     "whereHome": "On the home page, under “For you”.",
+    "whereBrief": "In a window at the bottom right, then in “This week” on Home.",
     "whoYou": "Only you.",
     "missing": {
       "boite": "It needs your mailbox.",
       "reunions": "It needs a meeting recorder.",
-      "outlook": "It needs Outlook, the only calendar Leon reads today.",
       "fiche": "It needs your work profile.",
       "usage": "Your work profile doesn’t show enough email for it yet."
     },
     "fix": {
       "boite": "Connect my mailbox",
       "reunions": "Connect a recorder",
-      "outlook": "Connect Outlook",
       "fiche": "Build my profile"
     },
     "saved": {
@@ -1011,14 +1010,14 @@
       },
       "brief-rendez-vous": {
         "name": "Pre-meeting brief",
-        "text": "Before a meeting, who you’re meeting, where things stand, what was promised.",
-        "when": "Before a meeting",
+        "text": "When a meeting lands in your calendar, Leon offers to prepare it. One click and it writes the brief: who you’re meeting, where things stand, what was promised, with its sources.",
+        "when": "For every new meeting",
         "sheet": {
           "meta": "2:30 pm · Meeting with Julie",
           "a": "Status: quote signed, work starts in March.",
           "b": "Promised: <hl>the schedule this week</hl>."
         },
-        "card": "Before a meeting, who you are meeting, where the file stands, what was promised."
+        "card": "For every new meeting, Leon offers to prepare it: who you’re meeting, where things stand, what was promised."
       },
       "relance": {
         "name": "Follow-ups",
@@ -1050,8 +1049,49 @@
     "need": {
       "boite": "Gmail or Outlook, connected by you",
       "reunions": "A meeting recorder connected by you (tl;dv, Fireflies, Fathom…)",
-      "outlook": "Outlook, connected by you",
       "fiche": "Your profile (the way you write)"
+    }
+  },
+  "brief": {
+    "label": "Pre-meeting brief",
+    "new": "New meeting",
+    "newMany": "{count} new meetings",
+    "position": "{index} of {count}",
+    "previous": "Previous meeting",
+    "next": "Next meeting",
+    "later": "Later",
+    "with": "With {names}",
+    "ask": "Want us to prepare it?",
+    "prepare": "Prepare",
+    "skip": "No need",
+    "stop": "Stop suggesting this",
+    "stopped": "Got it: Leon will stop offering to prepare your meetings. You can turn it back on from the Agents page.",
+    "stopFailed": "Your choice couldn’t be saved. Try again.",
+    "waiting": "Waiting…",
+    "preparing": "Preparing…",
+    "ready": "Ready",
+    "see": "View",
+    "retry": "Retry",
+    "failure": {
+      "plafond": "Daily limit reached: come back tomorrow.",
+      "introuvable": "This meeting is no longer in your calendar.",
+      "occupe": "Leon is busy, try again in a moment.",
+      "echec": "The brief couldn’t be prepared."
+    },
+    "mark": {
+      "pret": "Brief ready",
+      "en-cours": "Preparing",
+      "pas-abouti": "Not ready"
+    },
+    "panel": {
+      "continue": "Continue the discussion",
+      "redo": "Redo",
+      "open": "Open in {tool}",
+      "waiting": "Leon is preparing this brief…",
+      "loading": "Loading the brief…",
+      "loadFailed": "The brief couldn’t be loaded.",
+      "gone": "This brief is no longer available.",
+      "sources": "Sources"
     }
   },
   "answer": {

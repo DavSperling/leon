@@ -956,18 +956,17 @@
       "who": "Qui voit son travail"
     },
     "whereHome": "Sur l’accueil, dans « À vous ».",
+    "whereBrief": "Dans une fenêtre en bas à droite, puis dans « Cette semaine » sur l’accueil.",
     "whoYou": "Vous seulement.",
     "missing": {
       "boite": "Il lui faut votre boîte mail.",
       "reunions": "Il lui faut un enregistreur de réunion.",
-      "outlook": "Il lui faut Outlook, le seul agenda que Leon lit aujourd’hui.",
       "fiche": "Il lui faut votre fiche.",
       "usage": "Votre fiche ne montre pas encore assez de mails pour lui."
     },
     "fix": {
       "boite": "Brancher ma boîte mail",
       "reunions": "Brancher un enregistreur",
-      "outlook": "Brancher Outlook",
       "fiche": "Construire ma fiche"
     },
     "saved": {
@@ -1011,14 +1010,14 @@
       },
       "brief-rendez-vous": {
         "name": "Brief avant rendez-vous",
-        "text": "Avant un rendez-vous, qui est en face, où en est le dossier, ce qui a été promis.",
-        "when": "Avant un rendez-vous",
+        "text": "Quand un rendez-vous arrive dans votre calendrier, Leon vous propose de le préparer. D’un clic, il écrit le brief : qui est en face, où en est le dossier, ce qui a été promis, avec ses sources.",
+        "when": "À chaque nouveau rendez-vous",
         "sheet": {
           "meta": "14 h 30 · Rendez-vous avec Julie",
           "a": "Le dossier : devis signé, chantier en mars.",
           "b": "Promis : <hl>le planning cette semaine</hl>."
         },
-        "card": "Avant un rendez-vous, qui est en face, où en est le dossier, ce qui a été promis."
+        "card": "À chaque nouveau rendez-vous, Leon propose de le préparer : qui est en face, où en est le dossier, ce qui a été promis."
       },
       "relance": {
         "name": "Relances",
@@ -1050,8 +1049,49 @@
     "need": {
       "boite": "Gmail ou Outlook, branché par vous",
       "reunions": "Un enregistreur de réunion branché par vous (tl;dv, Fireflies, Fathom…)",
-      "outlook": "Outlook, branché par vous",
       "fiche": "Votre fiche (votre façon d’écrire)"
+    }
+  },
+  "brief": {
+    "label": "Brief avant rendez-vous",
+    "new": "Nouveau rendez-vous",
+    "newMany": "{count} nouveaux rendez-vous",
+    "position": "{index} sur {count}",
+    "previous": "Rendez-vous précédent",
+    "next": "Rendez-vous suivant",
+    "later": "Plus tard",
+    "with": "Avec {names}",
+    "ask": "On vous le prépare ?",
+    "prepare": "Préparer",
+    "skip": "Pas besoin",
+    "stop": "Ne plus me proposer",
+    "stopped": "C’est noté : Leon ne vous propose plus de préparer vos rendez-vous. Vous pouvez le rallumer sur la page Agents.",
+    "stopFailed": "Ce choix n’a pas pu être enregistré. Réessayez.",
+    "waiting": "En attente…",
+    "preparing": "En préparation…",
+    "ready": "Prêt",
+    "see": "Voir",
+    "retry": "Réessayer",
+    "failure": {
+      "plafond": "Limite du jour atteinte : revenez demain.",
+      "introuvable": "Ce rendez-vous n’est plus dans votre calendrier.",
+      "occupe": "Leon est occupé, réessayez dans un instant.",
+      "echec": "La préparation n’a pas abouti."
+    },
+    "mark": {
+      "pret": "Brief prêt",
+      "en-cours": "En préparation",
+      "pas-abouti": "Pas abouti"
+    },
+    "panel": {
+      "continue": "Continuer la discussion",
+      "redo": "Refaire",
+      "open": "Ouvrir dans {tool}",
+      "waiting": "Leon prépare ce brief…",
+      "loading": "Chargement du brief…",
+      "loadFailed": "Le brief n’a pas pu s’afficher.",
+      "gone": "Ce brief n’est plus disponible.",
+      "sources": "Sources"
     }
   },
   "answer": {

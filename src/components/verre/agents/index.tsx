@@ -10,7 +10,7 @@ import { Notice, SidePanel, Switch, toast } from '@/components/verre';
 import { EASE, rise, Spinner } from '@/components/verre/connexions/bits';
 import { TextEffect, TextShimmer } from '@/components/verre/motion';
 import { cn } from '@/lib/verre/cn';
-import type { AgentId, Missing } from '@/server/portrait/agents';
+import { type AgentId, type Missing, needsFiche } from '@/server/portrait/agents';
 import type { AgentState } from '@/server/portrait/propositions';
 import type { AgentsScreen, FicheEtat } from '@/server/portrait/screen';
 import { AgentPreview } from './sheet';
@@ -23,7 +23,7 @@ import { AgentPreview } from './sheet';
 // et l'interrupteur. `?agent=<id>` ouvre ce panneau. Rien ne se calcule ici : l'état vient de la page
 // (portrait/screen.ts, readAgentsScreen).
 
-// Ce qu'il faut à chaque agent : un outil (une boîte, un enregistreur, Outlook), puis sa fiche.
+// Ce qu'il faut à chaque agent : un outil (une boîte, un enregistreur), puis sa fiche, sauf au brief (needsFiche).
 const NEEDS: Record<AgentId, 'boite' | 'reunions'> = {
   'suite-reunion': 'reunions',
   'brouillon-reponse': 'boite',
@@ -32,7 +32,7 @@ const NEEDS: Record<AgentId, 'boite' | 'reunions'> = {
   'point-du-jour': 'boite',
 };
 
-// Où brancher ce qui manque : Connexions (le panneau d'Outlook directement), ou l'onglet « Ma fiche » des réglages.
+// Où brancher ce qui manque : Connexions, ou l'onglet « Ma fiche » des réglages.
 const FIX: Partial<Record<Missing, string>> = {
   boite: '/connections',
   reunions: '/connections',
@@ -332,10 +332,12 @@ export function AgentPanel({
   const oui = answering.ouiOf(state);
   const status = missing ? 'missing' : enService ? (oui ? 'on' : 'off') : 'soon';
   const name = t(`list.${agent}.name`);
-  // L'outil d'abord, puis la fiche : chacun coché, ou marqué de ce qui manque.
+  // L'outil d'abord, puis la fiche s'il la lit : chacun coché, ou marqué de ce qui manque.
   const needs = [
     { key: NEEDS[agent], ok: !missing || missing === 'fiche' || missing === 'usage' },
-    { key: 'fiche' as const, ok: missing !== 'fiche' && missing !== 'usage' },
+    ...(needsFiche(agent)
+      ? [{ key: 'fiche' as const, ok: missing !== 'fiche' && missing !== 'usage' }]
+      : []),
   ];
   return (
     <SidePanel
@@ -354,7 +356,7 @@ export function AgentPanel({
               {fact === 'does'
                 ? t(`list.${agent}.text`)
                 : fact === 'where'
-                  ? t('whereHome')
+                  ? t(agent === 'brief-rendez-vous' ? 'whereBrief' : 'whereHome')
                   : t('whoYou')}
             </p>
           </div>

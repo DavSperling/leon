@@ -28,7 +28,8 @@ const DATA: AgentsScreen = {
   agents: [
     state('suite-reunion', { oui: true }),
     state('brouillon-reponse', { enService: true, oui: true }),
-    state('brief-rendez-vous', { missing: 'boite' }),
+    // en service et allumé par défaut, mais sans boîte branchée
+    state('brief-rendez-vous', { enService: true, oui: true, missing: 'boite' }),
     state('relance', { enService: true }),
     state('point-du-jour'),
   ],
@@ -53,9 +54,9 @@ describe('Agents', () => {
 
     expect(order).toEqual([
       'brouillon-reponse',
+      'brief-rendez-vous',
       'relance',
       'suite-reunion',
-      'brief-rendez-vous',
       'point-du-jour',
     ]);
     expect(html).toContain('Vos propres agents');

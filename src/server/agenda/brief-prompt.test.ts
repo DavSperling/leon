@@ -40,4 +40,8 @@ describe('quoted', () => {
   it('ne laisse aucun saut de ligne, même ceux que \\s ne voit pas (NEL, séparateurs)', () => {
     expect(quoted('a\u0085b\u001cc\r\nd')).toBe('a b c d');
   });
+
+  it('retire les caractères invisibles qu’un tiers glisserait pour le modèle (tag, largeur nulle, sens)', () => {
+    expect(quoted('a\u{E0041}b\u200Bc\u202Ed')).toBe('abcd');
+  });
 });

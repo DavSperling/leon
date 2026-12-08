@@ -11,9 +11,10 @@ import { oneLine } from '@/lib/labels';
 export const BRIEF_FIELD_MAX = 200;
 
 // Une donnée relevée dans l'agenda : une ligne, sans chevron (elle ne ferme pas sa balise), au plus BRIEF_FIELD_MAX
-// caractères, sans couper un émoji.
+// caractères, sans couper un émoji, et sans caractère de format (\p{Cf} : « tag », sens d'écriture, largeur nulle),
+// invisible pour qui relit mais lu par le modèle.
 export function quoted(text: string): string {
-  const line = oneLine(text.replace(/[<>]/g, ' '));
+  const line = oneLine(text.replace(/\p{Cf}/gu, '').replace(/[<>]/g, ' '));
   return Array.from(line).slice(0, BRIEF_FIELD_MAX).join('');
 }
 

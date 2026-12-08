@@ -1,4 +1,4 @@
--- 0111-briefs-rendez-vous.sql : l'agent « Brief avant rendez-vous » (docs/specs/2026-12-07-brief-rendez-vous.md).
+-- 0112-briefs-rendez-vous.sql : l'agent « Brief avant rendez-vous » (docs/specs/2026-12-07-brief-rendez-vous.md).
 -- Une fenêtre propose de préparer chaque nouveau rendez-vous ; la réponse de la personne se garde ici, une ligne par
 -- rendez-vous (sa clé : sa source et son début, lib/brief.ts), avec la discussion que Leon a commencée pour elle sur
 -- « Préparer ». Privée à la personne comme sa fiche (0076) : ni son manager, ni un administrateur ne la lisent.

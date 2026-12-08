@@ -33,7 +33,7 @@ const DELETE_ALLOWED = [
   'lignes_fiche', // seule deleteAccount les efface, avec le reste de la personne (0076)
   'reponses_agent', // seule deleteAccount les efface, avec le reste de la personne (0078)
   'brouillons', // seule deleteAccount les efface, avec le reste de la personne (0080)
-  'briefs_rendez_vous', // seule deleteAccount les efface, avec le reste de la personne (0111)
+  'briefs_rendez_vous', // seule deleteAccount les efface, avec le reste de la personne (0112)
   'membres_groupe', // un administrateur retire quelqu'un d'un groupe libre (0055)
   'reporting_lines', // un administrateur détache un membre de son manager (0054)
   'alertes_fathom', // un refus net de Fathom retire la ligne posée avant la création de l'alerte (0102)

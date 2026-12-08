@@ -223,7 +223,7 @@ export async function deleteAccount(
     await tx.delete(lignesFiche).where(eq(lignesFiche.userId, ctx.userId));
     // Ses réponses aux agents proposés (0078), privées comme sa fiche, partent de même.
     await tx.delete(reponsesAgent).where(eq(reponsesAgent.userId, ctx.userId));
-    // Ses réponses aux rendez-vous que le brief lui a proposés (0111), privées de même.
+    // Ses réponses aux rendez-vous que le brief lui a proposés (0112), privées de même.
     await tx.delete(briefsRendezVous).where(eq(briefsRendezVous.userId, ctx.userId));
     // Les brouillons de réponse préparés pour elle (0080), privés de même : ses fils de courrier restent, pas eux.
     await tx.delete(brouillons).where(eq(brouillons.userId, ctx.userId));

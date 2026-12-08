@@ -93,7 +93,7 @@ question que Leon pose au nom de la personne, qui a l'autorité d'un message à 
 
 Rien de nouveau pour chercher ni écrire : la discussion fait tout. Ce qui s'ajoute :
 
-1. **Une table `briefs_rendez_vous`** (migration 0111) : organisation, personne, clé, décision (`prepare` ou
+1. **Une table `briefs_rendez_vous`** (migration 0112) : organisation, personne, clé, décision (`prepare` ou
    `pas-besoin`), discussion liée (nulle si elle a été supprimée), dates, acl = [personne], une ligne par (personne,
    clé), RLS comme `lignes_fiche`. La même migration ajoute `brief` aux étapes de `appels_par_jour`.
 2. **Les rendez-vous à venir** (agenda) : la lecture de la semaine se généralise à une liste de jours ; la fenêtre lit

@@ -8,7 +8,7 @@ import { DAILY_CAPS, reserveCall } from '@/server/llm/daily-cap';
 import { adminPool } from '@/test/db';
 import { dropTeams, newTeam } from '@/test/seed-indexed';
 
-// 0111 : la réponse de chacun aux rendez-vous que la fenêtre du brief propose, privée et liée à une discussion à lui
+// 0112 : la réponse de chacun aux rendez-vous que la fenêtre du brief propose, privée et liée à une discussion à lui
 // seulement ; et l'étape « brief » du plafond du jour (0090).
 
 const tenantIds: string[] = [];
@@ -39,7 +39,7 @@ const save = (ctx: TenantContext, cle: string, discussionId: string | null) =>
     }),
   );
 
-describe('0111 briefs_rendez_vous', () => {
+describe('0112 briefs_rendez_vous', () => {
   it('compte les préparations du jour à l’étape « brief », et s’arrête au plafond', async () => {
     const answers: boolean[] = [];
     for (let i = 0; i <= DAILY_CAPS.brief; i++)

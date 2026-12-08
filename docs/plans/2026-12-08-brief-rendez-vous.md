@@ -7,7 +7,7 @@
 fait écrire par Leon un brief (une discussion qu'il commence pour la personne), relu ensuite depuis le calendrier
 « Cette semaine ».
 
-**Architecture :** une table `briefs_rendez_vous` (0111) garde la réponse à chaque rendez-vous (clé
+**Architecture :** une table `briefs_rendez_vous` (0112) garde la réponse à chaque rendez-vous (clé
 `<sourceId>|<début>`) et la discussion liée. Le serveur lit les rendez-vous à venir (agenda des mails + réunions
 Outlook, sur quinze jours), écrit la question lui-même et crée la discussion ; le navigateur lance la réponse par la
 route des discussions existante (`readReply`). La fenêtre vit dans la coque (`AppShell`), la grande fenêtre est un
@@ -36,8 +36,8 @@ route des discussions existante (`readReply`). La fenêtre vit dans la coque (`A
 
 | Fichier | Rôle |
 |---|---|
-| `src/server/db/migrations/0111-briefs-rendez-vous.sql` (nouveau) | table, RLS, droits ; étape `brief` du plafond |
-| `src/server/db/migrations/0111-briefs-rendez-vous.db.test.ts` (nouveau) | la migration |
+| `src/server/db/migrations/0112-briefs-rendez-vous.sql` (nouveau) | table, RLS, droits ; étape `brief` du plafond |
+| `src/server/db/migrations/0112-briefs-rendez-vous.db.test.ts` (nouveau) | la migration |
 | `src/server/db/schema/portrait.ts` | `briefsRendezVous` |
 | `src/server/llm/daily-cap.ts` | `DAILY_CAPS.brief = 10` |
 | `src/lib/agenda.ts` (+ test) | `nextDays(now, n)` |
@@ -63,16 +63,16 @@ session principale, avec impeccable et ui-ux-pro-max.
 
 ---
 
-### Tâche 1 : migration 0111, schéma, étape « brief » du plafond
+### Tâche 1 : migration 0112, schéma, étape « brief » du plafond
 
-**Fichiers :** créer `src/server/db/migrations/0111-briefs-rendez-vous.sql` et
-`src/server/db/migrations/0111-briefs-rendez-vous.db.test.ts` ; modifier `src/server/db/schema/portrait.ts`,
+**Fichiers :** créer `src/server/db/migrations/0112-briefs-rendez-vous.sql` et
+`src/server/db/migrations/0112-briefs-rendez-vous.db.test.ts` ; modifier `src/server/db/schema/portrait.ts`,
 `src/server/llm/daily-cap.ts`.
 
 - [ ] **Étape 1 : le test, qui échoue**
 
 ```ts
-// src/server/db/migrations/0111-briefs-rendez-vous.db.test.ts
+// src/server/db/migrations/0112-briefs-rendez-vous.db.test.ts
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TenantContext } from '@/server/auth/tenant-context';
@@ -83,7 +83,7 @@ import { DAILY_CAPS, reserveCall } from '@/server/llm/daily-cap';
 import { adminPool } from '@/test/db';
 import { dropTeams, newTeam } from '@/test/seed-indexed';
 
-// 0111 : la réponse de chacun aux rendez-vous que la fenêtre du brief propose, privée et liée à une discussion à lui
+// 0112 : la réponse de chacun aux rendez-vous que la fenêtre du brief propose, privée et liée à une discussion à lui
 // seulement ; et l'étape « brief » du plafond du jour (0090).
 
 const tenantIds: string[] = [];
@@ -114,7 +114,7 @@ const save = (ctx: TenantContext, cle: string, discussionId: string | null) =>
     }),
   );
 
-describe('0111 briefs_rendez_vous', () => {
+describe('0112 briefs_rendez_vous', () => {
   it('compte les préparations du jour à l’étape « brief », et s’arrête au plafond', async () => {
     const answers: boolean[] = [];
     for (let i = 0; i <= DAILY_CAPS.brief; i++) answers.push(await reserveCall(alice.userId, 'brief'));
@@ -162,12 +162,12 @@ describe('0111 briefs_rendez_vous', () => {
 
 - [ ] **Étape 2 : le lancer, il échoue** (`briefsRendezVous` n'existe pas, `DAILY_CAPS.brief` non plus)
 
-Run : `LEON_TEST_DATABASE=leon_test_pilotes pnpm vitest run --project db src/server/db/migrations/0111-briefs-rendez-vous.db.test.ts`
+Run : `LEON_TEST_DATABASE=leon_test_pilotes pnpm vitest run --project db src/server/db/migrations/0112-briefs-rendez-vous.db.test.ts`
 
 - [ ] **Étape 3 : la migration**
 
 ```sql
--- 0111-briefs-rendez-vous.sql : l'agent « Brief avant rendez-vous » (docs/specs/2026-12-07-brief-rendez-vous.md).
+-- 0112-briefs-rendez-vous.sql : l'agent « Brief avant rendez-vous » (docs/specs/2026-12-07-brief-rendez-vous.md).
 -- Une fenêtre propose de préparer chaque nouveau rendez-vous ; la réponse de la personne se garde ici, une ligne par
 -- rendez-vous (sa clé : sa source et son début, lib/brief.ts), avec la discussion que Leon a commencée pour elle sur
 -- « Préparer ». Privée à la personne comme sa fiche (0076) : ni son manager, ni un administrateur ne la lisent.
@@ -215,7 +215,7 @@ alter table appels_par_jour add constraint appels_par_jour_etape_check
 - [ ] **Étape 4 : le schéma** — dans `src/server/db/schema/portrait.ts`, après `reponsesAgent` :
 
 ```ts
-// Sa réponse à chaque rendez-vous que la fenêtre du brief lui propose (0111-briefs-rendez-vous.sql) : une ligne par
+// Sa réponse à chaque rendez-vous que la fenêtre du brief lui propose (0112-briefs-rendez-vous.sql) : une ligne par
 // rendez-vous (`cle` : sa source et son début, lib/brief.ts), privée à la personne (acl = [user_id], contrôlé par la
 // base), avec la discussion que Leon a commencée pour elle sur « Préparer » (nulle pour « Pas besoin », ou une fois
 // supprimée ; la clé étrangère est en SQL). Seul deleteAccount supprime des lignes.
@@ -245,7 +245,7 @@ export const briefsRendezVous = pgTable(
 // Le plafond de dépense des appels qu'une personne déclenche elle-même, par jour UTC (reserver_appel, 0090) : la
 // réponse en tête de la recherche (Sonnet, environ 1 centime) et la discussion (Opus, environ 7 centimes mesurés,
 // models.ts). Larges pour un usage normal, bornés pour un script ou un onglet qui boucle : 1,50 $ et 2,80 $ par
-// personne et par jour au plus (estimé, pas mesuré). « brief » compte les briefs avant rendez-vous commencés (0111) :
+// personne et par jour au plus (estimé, pas mesuré). « brief » compte les briefs avant rendez-vous commencés (0112) :
 // chacun est une discussion, sa réponse compte aussi dans « discussion ». Le point et l'agenda ont le leur (0060, 0072).
 export const DAILY_CAPS = { reponse: 150, discussion: 40, brief: 10 } as const;
 ```
@@ -255,8 +255,8 @@ export const DAILY_CAPS = { reponse: 150, discussion: 40, brief: 10 } as const;
 - [ ] **Étape 7 : commit**
 
 ```bash
-git add src/server/db/migrations/0111-briefs-rendez-vous.sql src/server/db/migrations/0111-briefs-rendez-vous.db.test.ts src/server/db/schema/portrait.ts src/server/llm/daily-cap.ts
-git commit -m "Brief : la table des réponses aux rendez-vous proposés, et l'étape « brief » du plafond (0111)"
+git add src/server/db/migrations/0112-briefs-rendez-vous.sql src/server/db/migrations/0112-briefs-rendez-vous.db.test.ts src/server/db/schema/portrait.ts src/server/llm/daily-cap.ts
+git commit -m "Brief : la table des réponses aux rendez-vous proposés, et l'étape « brief » du plafond (0112)"
 ```
 
 ---
@@ -1006,7 +1006,7 @@ import { readDays } from './agenda';
 import { briefQuestion } from './brief-prompt';
 
 // L'agent « Brief avant rendez-vous » (docs/specs/2026-12-07-brief-rendez-vous.md), sous les droits de la personne :
-// les rendez-vous que la fenêtre lui propose, sa réponse à chacun (0111), et le brief, une discussion que Leon commence
+// les rendez-vous que la fenêtre lui propose, sa réponse à chacun (0112), et le brief, une discussion que Leon commence
 // pour elle ; la route des discussions écrit la réponse. Le navigateur n'envoie qu'une clé : le rendez-vous se retrouve
 // ici, parmi les siens, et la question s'écrit ici.
 
@@ -1280,7 +1280,7 @@ export async function declineBriefAction(key: string): Promise<{ ok: boolean }> 
 `reponsesAgent` (importer `briefsRendezVous` de `@/server/db/schema/portrait`) :
 
 ```ts
-    // Ses réponses aux rendez-vous que le brief lui a proposés (0111), privées de même.
+    // Ses réponses aux rendez-vous que le brief lui a proposés (0112), privées de même.
     await tx.delete(briefsRendezVous).where(eq(briefsRendezVous.userId, ctx.userId));
 ```
 
@@ -1701,6 +1701,6 @@ be prepared.” ; mark : “Brief ready”, “Preparing”, “Not ready” ; p
 
 ### Tâche 14 : la PR
 
-- [ ] `git fetch origin && git rebase origin/main`, vérifier qu'aucune autre migration 0111 n'est arrivée sur main,
+- [ ] `git fetch origin && git rebase origin/main`, vérifier qu'aucune autre migration 0112 n'est arrivée sur main,
   pousser la branche, ouvrir la PR (ce qui change, pourquoi, ce qu'Amos doit vérifier, le coût), fusion seulement sur
   le oui de David.

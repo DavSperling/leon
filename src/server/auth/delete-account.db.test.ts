@@ -266,7 +266,7 @@ describe('deleteAccount', () => {
               ($1, $3, 'point-du-jour', true, array[$3::uuid])`,
       [tenantId, alice.userId, bob.userId],
     );
-    // Et ses réponses aux rendez-vous que le brief lui a proposés (0111), pas celle de Bob.
+    // Et ses réponses aux rendez-vous que le brief lui a proposés (0112), pas celle de Bob.
     await adminPool.query(
       `insert into briefs_rendez_vous (tenant_id, user_id, cle, decision, acl)
        values ($1, $2, 'x|2026-12-10', 'pas-besoin', array[$2::uuid]),

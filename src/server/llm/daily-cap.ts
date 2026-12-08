@@ -4,7 +4,7 @@ import { db } from '@/server/db/client';
 // Le plafond de dépense des appels qu'une personne déclenche elle-même, par jour UTC (reserver_appel, 0090) : la
 // réponse en tête de la recherche (Sonnet, environ 1 centime) et la discussion (Opus, environ 7 centimes mesurés,
 // models.ts). Larges pour un usage normal, bornés pour un script ou un onglet qui boucle : 1,50 $ et 2,80 $ par
-// personne et par jour au plus (estimé, pas mesuré). « brief » compte les briefs avant rendez-vous commencés (0111) :
+// personne et par jour au plus (estimé, pas mesuré). « brief » compte les briefs avant rendez-vous commencés (0112) :
 // chacun est une discussion, sa réponse compte aussi dans « discussion ». Le point et l'agenda ont le leur (0060, 0072).
 export const DAILY_CAPS = { reponse: 150, discussion: 40, brief: 10 } as const;
 

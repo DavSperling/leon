@@ -74,7 +74,7 @@ export const reponsesAgent = pgTable(
   (table) => [primaryKey({ columns: [table.tenantId, table.userId, table.agent] })],
 );
 
-// Sa réponse à chaque rendez-vous que la fenêtre du brief lui propose (0111-briefs-rendez-vous.sql) : une ligne par
+// Sa réponse à chaque rendez-vous que la fenêtre du brief lui propose (0112-briefs-rendez-vous.sql) : une ligne par
 // rendez-vous (`cle` : sa source et son début, lib/brief.ts), privée à la personne (acl = [user_id], contrôlé par la
 // base), avec la discussion que Leon a commencée pour elle sur « Préparer » (nulle pour « Pas besoin », ou une fois
 // supprimée ; la clé étrangère est en SQL). Seul deleteAccount supprime des lignes.

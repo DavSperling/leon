@@ -14,7 +14,7 @@ import { readDays } from './agenda';
 import { briefQuestion } from './brief-prompt';
 
 // L'agent « Brief avant rendez-vous » (docs/specs/2026-12-07-brief-rendez-vous.md), sous les droits de la personne :
-// les rendez-vous que la fenêtre lui propose, sa réponse à chacun (0111), et le brief, une discussion que Leon commence
+// les rendez-vous que la fenêtre lui propose, sa réponse à chacun (0112), et le brief, une discussion que Leon commence
 // pour elle ; la route des discussions écrit la réponse. Le navigateur n'envoie qu'une clé : le rendez-vous se retrouve
 // ici, parmi les siens, et la question s'écrit ici.
 

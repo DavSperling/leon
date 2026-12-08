@@ -1,9 +1,12 @@
 import { redirect } from 'next/navigation';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RendezVous } from '@/lib/agenda';
+import { readBriefOffers } from '@/server/agenda/briefs';
 import { type OnboardingMember, readOnboardingMember } from '@/server/auth/onboarding';
 import { getSession, requireUserContext } from '@/server/auth/session';
 import { getViewerProfile } from '@/server/auth/viewer';
 import { saveLocale } from '@/server/briefing/about';
+import { getLlm } from '@/server/llm/get-llm';
 import { logError } from '@/server/log';
 import { channelHealth } from '@/server/memory/sources';
 import { readSidebar } from '@/server/shell/shell';
@@ -30,6 +33,10 @@ vi.mock('@/server/memory/sources', () => ({
   staleChannels: vi.fn(() => []),
 }));
 vi.mock('@/server/shell/shell', () => ({ readSidebar: vi.fn() }));
+vi.mock('@/server/agenda/briefs', () => ({ readBriefOffers: vi.fn(async () => []) }));
+vi.mock('@/server/env', () => ({ env: {} }));
+// Un modèle branché, sauf dit autrement.
+vi.mock('@/server/llm/get-llm', () => ({ getLlm: vi.fn(() => ({})) }));
 vi.mock('@/server/admin/stats', () => ({
   isAdmin: (email: string) => email === 'ana@example.com',
 }));
@@ -113,6 +120,46 @@ describe('layout de l’application', () => {
     await AppLayout({ children: null });
 
     expect(redirect).not.toHaveBeenCalled();
+  });
+});
+
+// La fenêtre du brief, en bas à droite de chaque page : la coque reçoit les rendez-vous qu'elle propose.
+describe('les rendez-vous que la fenêtre du brief propose', () => {
+  const offer: RendezVous = {
+    titre: 'Point',
+    debut: '2026-12-10T14:00',
+    fin: null,
+    avec: null,
+    sourceId: 's1',
+    outil: 'outlook',
+    lien: null,
+  };
+  const render = async () =>
+    ((await AppLayout({ children: null })) as { props: Record<string, unknown> }).props;
+
+  beforeEach(() => {
+    vi.mocked(readOnboardingMember).mockResolvedValue(member(new Date()));
+  });
+
+  it('passe à la coque ceux que la lecture rend, sous les droits de la personne', async () => {
+    vi.mocked(readBriefOffers).mockResolvedValue([offer]);
+
+    expect((await render()).briefs).toEqual([offer]);
+    expect(readBriefOffers).toHaveBeenCalledWith(CTX);
+  });
+
+  it('sans modèle branché, aucun : « Préparer » ne pourrait rien faire', async () => {
+    vi.mocked(getLlm).mockReturnValueOnce(null);
+
+    expect((await render()).briefs).toEqual([]);
+    expect(readBriefOffers).not.toHaveBeenCalled();
+  });
+
+  it('une lecture en panne ne prive pas de la page : aucun, et la panne est notée', async () => {
+    vi.mocked(readBriefOffers).mockRejectedValueOnce(new Error('base'));
+
+    expect((await render()).briefs).toEqual([]);
+    expect(logError).toHaveBeenCalledWith('brief.offres', expect.any(Error), { userId: 'u1' });
   });
 });
 

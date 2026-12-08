@@ -3,8 +3,10 @@
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { BriefWindow } from '@/components/verre/brief/brief-window';
 import { Kbd, useModKey } from '@/components/verre/ui/kbd';
 import { Strokes } from '@/components/verre/ui/marks';
+import type { RendezVous } from '@/lib/agenda';
 import { cn } from '@/lib/verre/cn';
 import { ASK_ID, CommandPalette } from './command-palette';
 import { MobileMenu } from './mobile-bar';
@@ -16,7 +18,12 @@ import type { Viewer } from './workspace-menu';
 /** Calque ouvert (barre de commande, feuille, panneau, fenêtre) : il garde le focus et rend lui-même le focus en se fermant. */
 const layerOpen = () => !!document.querySelector('[role="dialog"], [role="alertdialog"]');
 
-export type AppShellProps = Viewer & SidebarData & { children: ReactNode };
+export type AppShellProps = Viewer &
+  SidebarData & {
+    children: ReactNode;
+    /** Les rendez-vous que la fenêtre du brief propose, en bas à droite de chaque page. */
+    briefs?: RendezVous[];
+  };
 
 /**
  * Un seul endroit où demander par écran : la barre du haut ne se montre pas là où l'écran a son propre champ
@@ -52,7 +59,14 @@ function AskBar() {
  * barre du haut, la page (1348 px au plus) et la barre de commande ⌘K. C'est la fenêtre qui défile. L'entrée des pages
  * est dans src/app/(app)/template.tsx ; les notifications sont montées une fois, dans src/app/layout.tsx.
  */
-export function AppShell({ recents, reconnect, stale, children, ...viewer }: AppShellProps) {
+export function AppShell({
+  recents,
+  reconnect,
+  stale,
+  briefs = [],
+  children,
+  ...viewer
+}: AppShellProps) {
   const t = useTranslations('shell');
   const pathname = usePathname();
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -195,6 +209,7 @@ export function AppShell({ recents, reconnect, stale, children, ...viewer }: App
         recents={recents}
         reconnect={reconnect}
       />
+      <BriefWindow offers={briefs} />
     </PaletteContext.Provider>
   );
 }

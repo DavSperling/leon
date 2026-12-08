@@ -357,6 +357,9 @@ export function Sidebar({ recents, reconnect, stale, className, ...viewer }: Sid
   // quand la souris sort. Un court délai : traverser le bord en passant ne l'ouvre pas.
   const [peek, setPeek] = useState(false);
   const peekTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Menu du compte ouvert, la barre ne bouge plus. Il bloque la souris hors de lui (la barre la croyait sortie et se
+  // repliait), et React le compte dans la barre : replié sous la souris, il la rouvrait, et ainsi sans fin.
+  const [menuOpen, setMenuOpen] = useState(false);
   const folded = collapsed && !peek;
   useEffect(() => {
     if (!collapsed) setPeek(false);
@@ -369,12 +372,12 @@ export function Sidebar({ recents, reconnect, stale, className, ...viewer }: Sid
       aria-label={t('sidebar')}
       data-rail={folded ? 'replie' : 'deplie'}
       onPointerEnter={(e) => {
-        if (collapsed && e.pointerType === 'mouse')
+        if (collapsed && !menuOpen && e.pointerType === 'mouse')
           peekTimer.current = setTimeout(() => setPeek(true), 120);
       }}
       onPointerLeave={() => {
         clearTimeout(peekTimer.current);
-        setPeek(false);
+        if (!menuOpen) setPeek(false);
       }}
       className={cn(
         'group/rail fixed inset-y-0 left-0 z-30 flex flex-col overflow-hidden bg-desk px-3 pt-4 pb-3 transition-[width,box-shadow]',
@@ -470,7 +473,15 @@ export function Sidebar({ recents, reconnect, stale, className, ...viewer }: Sid
       <div className="mt-auto flex shrink-0 flex-col gap-0.5 pt-3">
         <Alerts reconnect={reconnect} stale={stale} />
         <SettingsEntry />
-        <AccountMenu {...viewer} />
+        <AccountMenu
+          {...viewer}
+          onOpenChange={(open) => {
+            clearTimeout(peekTimer.current);
+            setMenuOpen(open);
+            // refermé, la souris est le plus souvent ailleurs : la barre se replie (survolée, elle se rouvre au premier geste)
+            if (!open) setPeek(false);
+          }}
+        />
       </div>
     </aside>
   );

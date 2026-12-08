@@ -467,7 +467,7 @@ Comme contre-épreuve, le nombre de lectures notées par le serveur (`read_log`,
 
 > **Amendé le 08/12 (passation du 01/12, PR #295) :** T68 passe à David, qui tranche seul. La mesure tourne sur son poste, avec sa mémoire : dans cette section et dans « Ce qui demande la présence d'Amos », lire « David » pour « Amos ».
 >
-> Le script est prêt : les six changements ci-dessus, et quatre de plus.
+> Le script est prêt : les six changements ci-dessus, et cinq de plus.
 > - **La rédaction des tâches.**
 >   - `rediger` lance le rédacteur non capté (Opus 5.5, effort `high`, au plus 15 $ au tarif API) dans un clone au commit mesuré, hors du dépôt.
 >   - Le rédacteur écrit son brouillon dans ce clone. Le script le range dans `~/leon-mesure/t68/taches.json` (mode 0600), avec le protocole (le commit, les cas C et D, trois passages), puis efface le clone.
@@ -477,6 +477,11 @@ Comme contre-épreuve, le nombre de lectures notées par le serveur (`read_log`,
 >   - pour chaque tâche M, que le fait est absent du dépôt (`git grep`), qu'une recherche avec les mots de la tâche le trouve, qu'il est dans son fil, et sur sa branche pour les trois tâches qui en portent une ;
 >   - qu'aucun corrigé n'est dans la mémoire.
 > - **Les fils avant et après.** `lancer` note l'empreinte du texte du fil de chaque tâche M avant et après les passages, et dit si l'un a changé.
+> - **La reprise.**
+>   - Relancer `lancer` ne refait pas un passage déjà fait au même commit.
+>   - Il refait ceux qui n'ont pas de résultat, ceux en erreur, et ceux dont une lecture a échoué côté Leon.
+>   - Manquer de tours ou de budget est un résultat de l'agent : il compte.
+>   - Les passages tournent sur l'abonnement Max de David, qui peut atteindre sa limite d'usage en cours de route.
 > - **Un environnement propre.**
 >   - Chaque passage part d'un environnement réduit à `HOME`, `PATH`, `USER`, `LOGNAME`, `SHELL` et `LANG`, comme l'essai T66 (`env -i`).
 >   - Lancé depuis une session de Claude Code, il hériterait sinon de ses variables, et la mesure dépendrait de l'endroit d'où elle part.

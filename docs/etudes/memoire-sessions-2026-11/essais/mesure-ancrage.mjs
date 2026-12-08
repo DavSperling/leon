@@ -480,6 +480,17 @@ async function passageAccepte() {
 const SANS_PASSAGE =
   "L'usage « passage » n'est pas accepté sur ce poste : lance `~/.leon/bin/leon setup` dans un terminal, et réponds y à « Before the first change of a file… ». Sans lui, aucun passage D n'est arrêté.";
 
+// Un passage déjà fait au même commit n'est pas refait : relancer reprend la mesure là où elle s'est arrêtée (une
+// limite d'usage de l'abonnement, une panne). Se refont ceux sans résultat, en erreur (une erreur de l'API rend
+// `is_error`), ou dont une lecture a échoué côté Leon (annexe 12, « La validité »). Manquer de tours ou de budget est
+// un résultat de l'agent : il compte.
+const aRefaire = (m, commit) =>
+  !m?.resultat ||
+  m.commit !== commit ||
+  (m.resultat.is_error === true && !['error_max_turns', 'error_max_budget_usd'].includes(m.resultat.subtype)) ||
+  m.resultat.subtype === 'error_during_execution' ||
+  (m.lecture?.lectures ?? []).some((l) => l.issue === 'echec_leon');
+
 async function lancer(opt) {
   const plan = await chargerTaches(opt);
   const ids = opt.taches ? opt.taches.split(',') : plan.taches.map((t) => t.id);
@@ -499,6 +510,10 @@ async function lancer(opt) {
   const ouvriers = Array.from({ length: parallele }, async () => {
     for (let job = file.shift(); job; job = file.shift()) {
       try {
+        if (!aRefaire(await lire(job[0].id, `${job[1]}-${job[2]}`), commit)) {
+          console.log(`${job[0].id} ${job[1]}-${job[2]} : déjà fait`);
+          continue;
+        }
         await passage(job[0], job[1], job[2], commit, plan);
       } catch (error) {
         console.log(`${job[0].id} ${job[1]}-${job[2]} : préparation en échec, ${error.message}`);
@@ -1094,6 +1109,15 @@ function autotest() {
     { matcher: 'Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: `${LEON} read-first --mesure`, timeout: 5 }] },
   ]);
   assert.ok(reglages('D').hooks.UserPromptSubmit && reglages('D').hooks.SessionStart);
+  // La reprise : ce qui se refait, et ce qui compte comme fait.
+  const fait = (resultat, lectures = []) => ({ commit: 'c1', resultat, lecture: { lectures } });
+  const ok = { subtype: 'success', is_error: false };
+  assert.equal(aRefaire(null, 'c1'), true);
+  assert.equal(aRefaire(fait(ok), 'c1'), false);
+  assert.equal(aRefaire(fait(ok), 'c2'), true);
+  assert.equal(aRefaire(fait({ subtype: 'success', is_error: true }), 'c1'), true);
+  assert.equal(aRefaire(fait({ subtype: 'error_max_turns', is_error: true }), 'c1'), false);
+  assert.equal(aRefaire(fait(ok, [{ commande: 'thread', place: 'apres', issue: 'echec_leon' }]), 'c1'), true);
   // La liste des permis ferme vraiment : rien ne passe d'office dans le bac à sable.
   for (const cas of CAS) assert.equal(reglages(cas).sandbox.autoAllowBashIfSandboxed, false);
   for (const cas of ['C', 'D']) {

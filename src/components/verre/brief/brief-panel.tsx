@@ -140,8 +140,10 @@ export function BriefPanel({
   const retry = (question: string) =>
     run(() => answerBrief(shown, question, BRIEF_DEPS, onProgress));
 
+  // « Jeudi 10 décembre, 14 h 30 » : la majuscule s'écrit ici, ::first-letter ne prend pas un texte en ligne
+  const when = whenLabel(rendezVous.debut, locale);
   const sub = [
-    whenLabel(rendezVous.debut, locale),
+    when.charAt(0).toLocaleUpperCase(locale) + when.slice(1),
     rendezVous.avec && t('with', { names: rendezVous.avec }),
   ]
     .filter(Boolean)
@@ -153,7 +155,7 @@ export function BriefPanel({
       open={open}
       onOpenChange={onOpenChange}
       title={rendezVous.titre}
-      sub={<span className="first-letter:uppercase">{sub}</span>}
+      sub={sub}
       picture={<ToolLogo kind={rendezVous.outil} size={44} />}
       className="w-[min(760px,calc(100vw-2*var(--inset)))] rounded-[22px]"
       foot={

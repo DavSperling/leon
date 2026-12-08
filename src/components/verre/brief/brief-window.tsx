@@ -2,7 +2,7 @@
 
 import { ChevronLeft, ChevronRight, RotateCcw, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useId, useRef, useState } from 'react';
 import { declineBriefAction } from '@/app/(app)/brief-actions';
@@ -27,6 +27,10 @@ const SPRING = { type: 'spring', stiffness: 380, damping: 32 } as const;
 const EASE = [0.16, 1, 0.3, 1] as const;
 // Le second clic d'un double-clic tomberait sur le rendez-vous suivant, venu à la place du premier : ignoré.
 const DOUBLE_CLICK_MS = 500;
+// Une discussion a son champ en bas de page (96 px, la carte à 8 px du bord sur grand écran) : la fenêtre se pose
+// au-dessus, pour ne pas cacher le bouton d'envoi ; sur téléphone, le champ s'arrête à la zone sûre du bas.
+const ABOVE_COMPOSER =
+  'bottom-[124px] max-shell:bottom-[calc(92px+max(12px,env(safe-area-inset-bottom)))]';
 
 type Retry = { discussionId: string; question: string } | null;
 type Step =
@@ -41,6 +45,7 @@ export function BriefWindow({ offers }: { offers: RendezVous[] }) {
   const common = useTranslations('common');
   const locale = useLocale();
   const router = useRouter();
+  const pathname = usePathname();
   const titleId = useId();
   // ce que la personne a répondu pendant cette visite : la liste du serveur ne le sait qu'au rafraîchissement suivant
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set());
@@ -193,7 +198,10 @@ export function BriefWindow({ offers }: { offers: RendezVous[] }) {
               e.stopPropagation();
               close();
             }}
-            className="fixed right-5 bottom-5 z-40 w-[360px] origin-bottom-right overflow-hidden rounded-2xl border border-float-line bg-menu text-fg shadow-float outline-none max-shell:inset-x-[var(--inset)] max-shell:bottom-[max(var(--inset),env(safe-area-inset-bottom))] max-shell:w-auto"
+            className={cn(
+              'fixed right-5 bottom-5 z-40 w-[360px] origin-bottom-right overflow-hidden rounded-2xl border border-float-line bg-menu text-fg shadow-float outline-none max-shell:inset-x-[var(--inset)] max-shell:bottom-[max(var(--inset),env(safe-area-inset-bottom))] max-shell:w-auto',
+              pathname.startsWith('/discussions') && ABOVE_COMPOSER,
+            )}
           >
             <header className="flex items-center gap-1 pt-2 pr-2 pb-1 pl-4">
               <h2 id={titleId} className="min-w-0 flex-1 truncate text-ui font-semibold">

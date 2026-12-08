@@ -802,7 +802,10 @@
         "annuler_execution": "Cancel workflow run #{run} of {repo}.",
         "linear_creer_ticket": "Create an issue in the Linear team {team}.",
         "trello_creer_carte": "Create a card in the list {list} of the Trello board {board}.",
-        "notion_creer_page": "Create a page in the Notion database {database}."
+        "notion_creer_page": "Create a page in the Notion database {database}.",
+        "gmail_envoyer": "Send this email from your Gmail mailbox.",
+        "gmail_supprimer": "Move this conversation to your Gmail trash, where it stays thirty days.",
+        "outlook_supprimer": "Move this conversation to your Outlook Deleted Items, where you can get it back."
       },
       "confirm": {
         "creer_branche": "Create branch",
@@ -821,7 +824,10 @@
         "annuler_execution": "Cancel run",
         "linear_creer_ticket": "Create issue",
         "trello_creer_carte": "Create card",
-        "notion_creer_page": "Create page"
+        "notion_creer_page": "Create page",
+        "gmail_envoyer": "Send",
+        "gmail_supprimer": "Delete",
+        "outlook_supprimer": "Delete"
       },
       "details": {
         "asked": "Your request",
@@ -845,7 +851,10 @@
         "project": "Project",
         "priority": "Priority",
         "assignee": "Assignee",
-        "due": "Due date"
+        "due": "Due date",
+        "to": "To",
+        "cc": "Cc",
+        "subject": "Subject"
       },
       "values": {
         "open": "Open",
@@ -890,7 +899,7 @@
       "toolErrors": {
         "droits": "{tool} refused to write: reconnect {tool} in Connections and allow writing.",
         "existe": "This already exists in {tool}.",
-        "introuvable": "{tool} can no longer find the team, list or database.",
+        "introuvable": "{tool} can no longer find what the action is for (team, list, database or email).",
         "connexion": "Reconnect your {tool} connection in Connections.",
         "echec": "{tool} couldn’t do this. Check on {tool} before asking again.",
         "conflit": "Conflict: the item changed in {tool} since the proposal. Ask Leon again.",

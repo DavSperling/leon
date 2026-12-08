@@ -26,6 +26,7 @@ import type { ContextTurn, SourceHit, SourceInfo } from '@/server/search/types';
 import { actionTools } from './github-actions';
 import { githubReadTool } from './github-read';
 import { type GithubToolDeps, githubReposTool } from './github-tool';
+import { type Mailbox, mailTools } from './mail-actions';
 import { type TicketProvider, ticketTools } from './ticket-actions';
 
 // Les outils de l'agent de discussion (T11) : chercher, lire, activite. Ils ne passent que par les fonctions de la
@@ -116,6 +117,8 @@ export type DiscussionToolDeps = {
   // Les outils où l'utilisateur a branché sa propre connexion (myTicketProviders) : seuls ceux-là ont leur outil de
   // création (ticket-actions.ts). Aucun sans elle.
   tickets?: readonly TicketProvider[];
+  // Les boîtes mail qu'il a branchées lui-même (myMailboxes) : leurs outils d'envoi et de suppression (mail-actions.ts).
+  mailboxes?: readonly Mailbox[];
   // Les outils GitHub : la discussion où ils proposent une action, l'agent qui la montre ; fetchImpl pour les tests.
 } & Pick<GithubToolDeps, 'discussionId' | 'onAction' | 'asked' | 'fetchImpl'>;
 
@@ -345,5 +348,6 @@ export function discussionTools(ctx: TenantContext, deps: DiscussionToolDeps): A
     githubReadTool(ctx, github),
     ...actionTools(ctx, github),
     ...ticketTools(ctx, github, deps.tickets ?? []),
+    ...mailTools(ctx, github, deps.mailboxes ?? []),
   ] as AgentTool[];
 }

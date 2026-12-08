@@ -88,7 +88,9 @@ const SECTIONS: LegalSection[] = [
             right away; these alerts contain no content, only your email address. If you turn on a
             Leon agent, it also writes reply drafts in your mailbox, sends one only when you click
             Send, moves an email to your Gmail trash only when you click Delete, and otherwise
-            deletes only drafts it wrote.
+            deletes only drafts it wrote. In a Leon conversation, when you ask, Leon prepares an
+            email or the deletion of a conversation, and shows it to you: it sends that email, or
+            moves that conversation to your Gmail trash, only when you click to confirm.
           </li>
           <li>
             <strong>Google Drive:</strong> see, create, edit, share and delete your files. Today,
@@ -156,7 +158,8 @@ const SECTIONS: LegalSection[] = [
             Today, Leon imports the email in your inbox and sent items, with details such as sender,
             recipients, subject and date, and your calendar events, except those marked personal,
             private or confidential. If you turn on a Leon agent, it also moves an email to your
-            Outlook Deleted Items only when you click Delete.
+            Outlook Deleted Items only when you click Delete. In a Leon conversation, when you ask,
+            it moves a conversation to Deleted Items only when you click to confirm.
           </li>
           <li>
             <strong>OneDrive and SharePoint:</strong> read, create, edit and delete the files you
@@ -183,7 +186,7 @@ const SECTIONS: LegalSection[] = [
           calendar, except meetings marked personal, private or confidential. It also reads who is a
           member of each channel and chat and who was invited to each meeting, to decide which
           colleagues can see them, and keeps only which members of your Leon workspace are among
-          them. Apart from moving an Outlook email to Deleted Items when you click Delete, Leon does
+          them. Apart from moving Outlook email to Deleted Items when you click Delete, Leon does
           not send, change or delete anything in your Microsoft account. We will update this policy
           before it does. Microsoft alerts Leon as soon as email arrives, you send email or your
           calendar changes, a message is posted in your chats or in your teams’ channels, or the

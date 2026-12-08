@@ -27,7 +27,8 @@ import { relanceRecipients } from './unanswered-mails';
 // ou elle a répondu elle-même au mail reçu (withdrawStale). Ce sont les seules écritures de Leon dans une boîte : un
 // brouillon de plus, puis ce même brouillon de moins, ou ce brouillon envoyé quand elle clique « Envoyer » et le
 // confirme (sendBrouillon) ; et le mail reçu mis à la corbeille de Gmail, ou dans les Éléments supprimés d'Outlook,
-// quand elle clique « Supprimer » et le confirme (trashMail). Rien d'autre n'y est envoyé, supprimé ni modifié.
+// quand elle clique « Supprimer » et le confirme (trashMail). Rien d'autre n'y est envoyé, supprimé ni modifié d'ici ;
+// une discussion a ses propres écritures, elles aussi sur son clic (discussion/mail-actions.ts).
 //
 // Un brouillon est déposé si, et seulement si :
 // - il est complet : son texte ne porte aucun blanc entre crochets (hasBlank). Un brouillon incomplet reste dans Leon
@@ -69,8 +70,9 @@ import { relanceRecipients } from './unanswered-mails';
 type Deps = { fetchImpl?: typeof fetch }; // tests
 
 // Sa boîte Gmail, celle qui a relevé le fil : une connexion qu'elle a branchée elle-même, et qui n'est
-// pas en pause. Null sinon : ni la boîte d'un collègue, ni une autre de ses boîtes.
-async function gmailOf(ctx: TenantContext, connectionId: string | null, deps: Deps) {
+// pas en pause. Null sinon : ni la boîte d'un collègue, ni une autre de ses boîtes. Aussi pour les mails d'une
+// discussion (discussion/mail-actions.ts).
+export async function gmailOf(ctx: TenantContext, connectionId: string | null, deps: Deps) {
   const connection = (await loadMyConnections(ctx, 'gmail')).find((one) => one.id === connectionId);
   if (!connection) return null;
   // Par l'appli Google de Leon, chaque requête porte son jeton, renouvelé s'il expire, comme avant une relève (sync.ts).
@@ -84,7 +86,7 @@ async function gmailOf(ctx: TenantContext, connectionId: string | null, deps: De
 }
 
 // Sa boîte Outlook, aux mêmes conditions que gmailOf : branchée par elle, pas en pause, celle qui a relevé le fil.
-async function outlookOf(ctx: TenantContext, connectionId: string | null, deps: Deps) {
+export async function outlookOf(ctx: TenantContext, connectionId: string | null, deps: Deps) {
   const connection = (await loadMyConnections(ctx, 'outlook')).find(
     (one) => one.id === connectionId,
   );

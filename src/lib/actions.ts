@@ -23,6 +23,10 @@ export const ACTION_KINDS = [
   'linear.creer_ticket',
   'trello.creer_carte',
   'notion.creer_page',
+  // Les mails (discussion/mail-actions.ts), par le même circuit : envoyer depuis Gmail, mettre un fil à la corbeille.
+  'gmail.envoyer',
+  'gmail.supprimer',
+  'outlook.supprimer',
 ] as const;
 export type ActionKind = (typeof ACTION_KINDS)[number];
 // Le nom d'une action, la clé de ses textes (une clé de traduction n'a pas de « . ») : sans préfixe pour GitHub, le
@@ -82,6 +86,11 @@ export const ACTION_KEYS: Record<ActionKind, { required: string[]; optional: str
   ),
   'trello.creer_carte': keys(['board', 'list', 'listId', 'title', 'body'], ['due']),
   'notion.creer_page': keys(['database', 'dataSourceId', 'titleProperty', 'title', 'body']),
+  // `source` : le fil que Leon a relevé, auquel le mail répond ; sans lui, un nouveau mail. Les destinataires, l'objet
+  // et le texte sont ceux qui partent, tels que la carte les montre.
+  'gmail.envoyer': keys(['to', 'subject', 'body'], ['cc', 'source']),
+  'gmail.supprimer': keys(['source', 'subject']),
+  'outlook.supprimer': keys(['source', 'subject']),
 };
 
 // proposee → en-cours (le clic, une seule fois) → faite ou echouee ; ou annulee.

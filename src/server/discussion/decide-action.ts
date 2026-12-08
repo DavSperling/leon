@@ -3,6 +3,7 @@ import { actionTool } from '@/lib/actions';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { executeGithubAction } from './github-actions';
 import type { LiveDeps } from './github-live';
+import { executeMailAction } from './mail-actions';
 import {
   cancelAction,
   claimAction,
@@ -12,8 +13,8 @@ import {
 } from './proposed-actions';
 import { executeTicketAction } from './ticket-actions';
 
-// Le clic sur une action proposée, quel que soit l'outil où elle écrit : GitHub (github-actions.ts), ou Linear, Trello
-// et Notion (ticket-actions.ts).
+// Le clic sur une action proposée, quel que soit l'outil où elle écrit : GitHub (github-actions.ts), Linear, Trello
+// et Notion (ticket-actions.ts), ou une boîte mail (mail-actions.ts).
 
 const UuidSchema = z.uuid();
 
@@ -30,6 +31,12 @@ export async function decideAction(
   if (decision !== 'confirmer') return null;
   const claimed = await claimAction(ctx, id);
   if (!claimed) return readAction(ctx, id);
-  const execute = actionTool(claimed.kind) === 'github' ? executeGithubAction : executeTicketAction;
+  const tool = actionTool(claimed.kind);
+  const execute =
+    tool === 'github'
+      ? executeGithubAction
+      : tool === 'gmail' || tool === 'outlook'
+        ? executeMailAction
+        : executeTicketAction;
   return finishAction(ctx, id, await execute(ctx, claimed, deps));
 }

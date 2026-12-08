@@ -13,6 +13,7 @@ import { createReferenceFilter, referencedNumbers } from '@/server/llm/reference
 import { logError } from '@/server/log';
 import { buildDiscussionMessages, DISCUSSION_SYSTEM } from './discussion-prompt';
 import { saveReply, startReply } from './discussions';
+import { type Mailbox, myMailboxes } from './mail-actions';
 import { myTicketProviders, type TicketProvider } from './ticket-actions';
 import {
   createSourceNumbering,
@@ -105,6 +106,7 @@ async function* runReply(
 ): AsyncGenerator<DiscussionEvent> {
   let turn: Awaited<ReturnType<typeof startReply>>;
   let tickets: TicketProvider[];
+  let mailboxes: Mailbox[];
   try {
     // Le plafond du jour (daily-cap.ts), avant toute écriture : la question n'est pas gardée, la page la lui rend.
     if (!(await reserveCall(ctx.userId, 'discussion'))) {
@@ -112,7 +114,7 @@ async function* runReply(
       return;
     }
     // Avant la question : une panne ici ne laisse rien d'écrit.
-    tickets = await myTicketProviders(ctx);
+    [tickets, mailboxes] = await Promise.all([myTicketProviders(ctx), myMailboxes(ctx)]);
     turn = await startReply(ctx, discussionId, message);
   } catch (error) {
     logError('discussion.indisponible', error, { etape: 'question' });
@@ -138,6 +140,7 @@ async function* runReply(
     onAction: (action) => proposed.push(action),
     asked: message,
     tickets,
+    mailboxes,
   });
   const filter = createReferenceFilter(numbering);
 

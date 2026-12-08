@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Reply, replyRaw } from './reply';
+import { newRaw, type Reply, replyRaw } from './reply';
 
 // Le message d'une réponse, tel qu'il part vers Gmail dans `raw`. Données inventées : des adresses en .test qui
 // n'existent pas.
@@ -272,5 +272,33 @@ describe('replyRaw : le message d’une réponse dans un fil', () => {
     expect(message.header('Subject')).toBe('Re: Devis 2027');
     expect(message.lines.join('\n')).not.toMatch(/intrus|Autre objet/);
     expect(message.text.replaceAll('\r\n', '\n')).toBe(text);
+  });
+});
+
+describe('newRaw : un nouveau mail, écrit depuis une discussion', () => {
+  const decode = (raw: string | null) => Buffer.from(raw ?? '', 'base64url').toString('utf8');
+
+  it('ni « Re: » ni identifiants de message : hors de tout fil, l’objet sur une ligne', () => {
+    const message = decode(
+      newRaw({
+        to: ['lea@client.test'],
+        cc: ['paul@acme.test'],
+        subject: 'Devis\n2027',
+        text: 'Bonjour',
+      }),
+    );
+    const head = message.slice(0, message.indexOf('\r\n\r\n'));
+
+    expect(head).toContain('To: lea@client.test');
+    expect(head).toContain('Cc: paul@acme.test');
+    expect(head).toContain('Subject: Devis 2027');
+    expect(head).not.toMatch(/^(in-reply-to|references):/im);
+  });
+
+  it('les mêmes refus qu’une réponse : personne en « à », ou une adresse qui n’en est pas une', () => {
+    expect(newRaw({ to: [], subject: 'Devis', text: 'Bonjour' })).toBeNull();
+    expect(
+      newRaw({ to: ['lea@client.test, eve@x.test'], subject: 'Devis', text: 'Bonjour' }),
+    ).toBeNull();
   });
 });

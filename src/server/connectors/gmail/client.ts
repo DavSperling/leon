@@ -15,6 +15,7 @@ import {
   ListSchema,
   MessageSchema,
   ProfileSchema,
+  SentSchema,
   ThreadSchema,
   WatchSchema,
 } from './schemas';
@@ -27,8 +28,14 @@ import {
 // destinataires de son mail resté sans réponse, en « à » et en copie, sans elle ; ce même brouillon supprimé
 // (deleteDraft) quand elle l'écarte dans Leon, ou, pour une relance, quand son fil a bougé avant qu'elle l'envoie ; et
 // ce brouillon envoyé (sendDraft) quand elle clique « Envoyer » dans Leon et le confirme ; et un mail reçu mis à la
-// corbeille (trashMessage) quand elle clique « Supprimer » dans Leon et le confirme. Rien d'autre n'est envoyé, supprimé
-// ni modifié.
+// corbeille (trashMessage) quand elle clique « Supprimer » dans Leon et le confirme. Depuis une discussion
+// (discussion/mail-actions.ts), sur son clic : le mail que Leon lui a proposé, envoyé (sendMessage), ou un fil mis à la
+// corbeille (trashThread). Rien d'autre n'est envoyé, supprimé ni modifié.
+// Doc relue le 08/12/2026 :
+//   https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send (POST …/messages/send,
+//     corps { raw, threadId }, rend le message avec son threadId ; mail.google.com, gmail.modify ou gmail.send)
+//   https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/trash (POST …/threads/<id>/trash,
+//     corps vide, tous les messages du fil ; mail.google.com ou gmail.modify)
 // Doc relue le 23/11/2026 :
 //   https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get (format=metadata,
 //     metadataHeaders répété, gmail.modify accepté ; ce format ne rend que « IDs, labels, and email headers »)
@@ -323,6 +330,60 @@ export function gmailClient(http: ConnectorHttp) {
     async trashMessage(messageId: string): Promise<void> {
       await http.text({
         url: `${GMAIL}/gmail/v1/users/me/messages/${encodeURIComponent(messageId)}/trash`,
+        method: 'POST',
+        once: true,
+      });
+    },
+
+    // Le dernier message d'un fil (pas un brouillon), pour y répondre depuis une discussion : ses identifiants, son objet,
+    // son auteur et ses destinataires, et s'il est d'elle (SENT). Null : plus aucun message. Un crédit, jamais rejouée.
+    async lastMessage(threadId: string) {
+      const { messages } = await http.json(
+        {
+          url: `${GMAIL}/gmail/v1/users/me/threads/${encodeURIComponent(threadId)}`,
+          query: {
+            format: 'metadata',
+            metadataHeaders: ['Message-ID', 'References', 'Subject', 'From', 'To', 'Cc'],
+          },
+          once: true,
+        },
+        ThreadSchema,
+      );
+      const last = messages?.filter((one) => !one.labelIds?.includes('DRAFT')).at(-1);
+      if (!last) return null;
+      const header = (name: string) => headerOf(last.payload, name);
+      const lower = (addresses: string[]) => addresses.map((address) => address.toLowerCase());
+      return {
+        messageId: header('message-id'),
+        references: header('references'),
+        subject: header('subject'),
+        from: parseAddress(header('from')).email?.toLowerCase() ?? null,
+        to: lower(parseAddressList(header('to'))),
+        cc: lower(parseAddressList(header('cc'))),
+        sent: last.labelIds?.includes('SENT') ?? false,
+      };
+    },
+
+    // Envoie le mail qu'elle a confirmé dans une discussion, dans son fil (threadId) ou en nouveau mail. Jamais rejouée :
+    // une réponse perdue a pu l'envoyer. Rend son fil.
+    async sendMessage(raw: string, threadId: string | null): Promise<string> {
+      const sent = await http.json(
+        {
+          url: `${GMAIL}/gmail/v1/users/me/messages/send`,
+          method: 'POST',
+          body: threadId ? { raw, threadId } : { raw },
+          once: true,
+        },
+        SentSchema,
+      );
+      return sent.threadId;
+    },
+
+    // Met un fil entier à la corbeille, comme « Supprimer » sur une conversation dans Gmail : trente jours pour le
+    // reprendre ; jamais une suppression définitive. Jamais rejouée ; la refaire ne change rien.
+    async trashThread(threadId: string): Promise<void> {
+      await http.text({
+        url: `${GMAIL}/gmail/v1/users/me/threads/${encodeURIComponent(threadId)}/trash`,
         method: 'POST',
         once: true,
       });

@@ -53,6 +53,12 @@ export function weekDays(now: Date): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 }
 
+// Les `n` jours de Paris qui commencent aujourd'hui (« 2026-11-17 »…).
+export function nextDays(now: Date, n: number): string[] {
+  const today = parisTime(now).slice(0, 10);
+  return Array.from({ length: n }, (_, i) => addDays(today, i));
+}
+
 // Les cinq jours que montre « Cette semaine » (la maquette) : du lundi au vendredi de `days` (weekDays). Un samedi ou un
 // dimanche, les cinq jours qui finissent aujourd'hui : le jour reste en vue.
 export function shownDays(days: string[], today: string): string[] {

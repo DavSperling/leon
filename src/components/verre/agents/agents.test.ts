@@ -22,13 +22,13 @@ const state = (agent: AgentId, over: Partial<AgentState> = {}): AgentState => ({
   ...over,
 });
 
-// Un agent dans chaque état : demandé avant sa sortie, actif, à qui il manque Outlook, prêt à activer, sans réponse.
+// Un agent dans chaque état : demandé avant sa sortie, actif, à qui il manque sa boîte, prêt à activer, sans réponse.
 const DATA: AgentsScreen = {
   etat: 'faite',
   agents: [
     state('suite-reunion', { oui: true }),
     state('brouillon-reponse', { enService: true, oui: true }),
-    state('brief-rendez-vous', { missing: 'outlook' }),
+    state('brief-rendez-vous', { missing: 'boite' }),
     state('relance', { enService: true }),
     state('point-du-jour'),
   ],
@@ -71,8 +71,8 @@ describe('Agents', () => {
     expect(card(html, 'point-du-jour')).toContain('Bientôt');
     expect(card(html, 'point-du-jour')).toContain('Le recevoir dès sa sortie');
     expect(card(html, 'suite-reunion')).toMatch(/aria-pressed="true"[^>]*>Demandé/);
-    // Outlook manque : le bouton y mène, sans interrupteur.
-    expect(card(html, 'brief-rendez-vous')).toContain('href="/connections?outil=outlook"');
+    // Sa boîte manque : le bouton mène à Connexions, sans interrupteur.
+    expect(card(html, 'brief-rendez-vous')).toContain('href="/connections"');
     expect(card(html, 'brief-rendez-vous')).not.toContain('role="switch"');
   });
 

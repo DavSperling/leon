@@ -6,6 +6,7 @@ import { withTenant } from '@/server/db/with-tenant';
 import {
   AGENTS,
   type AgentId,
+  answerOrDefault,
   EN_SERVICE,
   type Missing,
   missingFor,
@@ -18,15 +19,14 @@ import { type FicheLine, lockAccount, readFiche } from './fiche';
 // (agents.ts), sous ses droits ; seule sa réponse, oui ou non, s'enregistre (0078). Seuls les agents en service la
 // lisent : chacun ne travaille que pour qui lui a dit oui (brouillons.ts).
 
-// `oui` : la réponse enregistrée ; null tant qu'elle n'a pas répondu. `enService` : l'agent travaille déjà pour qui lui
-// a dit oui ; les autres se proposent sans tourner encore.
+// `oui` : sa réponse, ou ce que l'agent fait sans réponse (ON_BY_DEFAULT) ; null tant qu'elle n'a pas répondu à un
+// agent qui attend son oui. `enService` : l'agent travaille déjà pour qui lui a dit oui ; les autres se proposent sans
+// tourner encore.
 export type Proposal = { agent: AgentId; oui: boolean | null; enService: boolean };
 
 // Les agents proposés à la personne à cet instant. `lines` : les lignes de sa fiche (readFiche). Les outils qui
 // comptent sont ceux qu'elle a branchés elle-même : celui d'un collègue, même partagé à l'équipe, ne propose rien.
 async function proposedTo(ctx: TenantContext, lines: FicheLine[]): Promise<AgentId[]> {
-  // Sans fiche, aucune proposition : inutile de lire ses connexions.
-  if (lines.length === 0) return [];
   const tools = (await listConnections(ctx)).flatMap((one) =>
     one.isCreator ? [one.provider] : [],
   );
@@ -52,7 +52,7 @@ export async function readProposals(ctx: TenantContext, lines: FicheLine[]): Pro
   const given = await readAnswers(ctx);
   return agents.map((agent) => ({
     agent,
-    oui: given.get(agent) ?? null,
+    oui: answerOrDefault(agent, given.get(agent)),
     enService: EN_SERVICE.includes(agent),
   }));
 }
@@ -73,7 +73,7 @@ export async function readAgentStates(
     const missing = missingFor(agent, tools, lines);
     return {
       agent,
-      oui: missing ? null : (given.get(agent) ?? null),
+      oui: missing ? null : answerOrDefault(agent, given.get(agent)),
       enService: EN_SERVICE.includes(agent),
       missing,
     };
@@ -82,7 +82,7 @@ export async function readAgentStates(
 
 // Sa réponse à un agent, oui ou non : elle remplace la précédente. Rend false, sans rien écrire, pour un agent hors
 // du catalogue ou qui ne lui est pas proposé à ce moment-là, et pour un compte supprimé (lockAccount). Son « oui » à
-// un agent en service lui demande un premier passage.
+// l'un des deux agents mail lui demande un premier passage.
 export async function answerProposal(
   ctx: TenantContext,
   agent: string,
@@ -107,6 +107,8 @@ export async function answerProposal(
       });
     return true;
   });
-  if (saved && oui && EN_SERVICE.includes(proposed)) await requestBrouillons(ctx);
+  // Le passage des brouillons ne sert qu'aux deux agents mail ; le brief travaille au clic « Préparer ».
+  if (saved && oui && (proposed === 'brouillon-reponse' || proposed === 'relance'))
+    await requestBrouillons(ctx);
   return saved;
 }

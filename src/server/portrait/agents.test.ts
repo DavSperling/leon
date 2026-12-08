@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ProviderId } from '@/capture/turn';
-import { AGENTS, missingFor, proposeAgents } from './agents';
+import { AGENTS, answerOrDefault, missingFor, proposeAgents } from './agents';
 import type { FicheLine } from './fiche';
 
 // La règle qui propose les agents de départ : une fonction pure des outils que la personne a branchés elle-même et des
@@ -39,8 +39,8 @@ const RECORDERS = [
 const ALL_TOOLS: ProviderId[] = ['gmail', 'outlook', 'fathom'];
 
 describe('proposeAgents : la règle commune', () => {
-  it('sans fiche, aucune proposition, quels que soient ses outils', () => {
-    expect(proposeAgents(ALL_TOOLS, [])).toEqual([]);
+  it('sans fiche, seul le brief, qui ne la lit pas, quels que soient ses outils', () => {
+    expect(proposeAgents(ALL_TOOLS, [])).toEqual(['brief-rendez-vous']);
   });
 
   it('sans outil branché par elle, aucune proposition, même avec une fiche', () => {
@@ -89,9 +89,10 @@ describe('proposeAgents : chaque agent et ses conditions', () => {
     expect(proposeAgents(['gmail'], [ROLE, delai(0)])).not.toContain('brouillon-reponse');
   });
 
-  it('brief-rendez-vous : proposé avec Outlook seulement, le seul agenda lu', () => {
-    expect(proposeAgents(['outlook'], [ROLE])).toContain('brief-rendez-vous');
-    expect(proposeAgents(['gmail', 'fathom'], FICHE)).not.toContain('brief-rendez-vous');
+  it('brief-rendez-vous : proposé avec sa boîte, Gmail ou Outlook, même sans fiche', () => {
+    expect(proposeAgents(['gmail'], [])).toEqual(['brief-rendez-vous']);
+    expect(proposeAgents(['outlook'], [])).toEqual(['brief-rendez-vous']);
+    expect(proposeAgents(['fathom'], FICHE)).not.toContain('brief-rendez-vous');
   });
 
   it.each(['gmail', 'outlook'] as const)(
@@ -118,8 +119,8 @@ describe('proposeAgents : chaque agent et ses conditions', () => {
     expect(proposeAgents(['fathom', 'notion'], FICHE)).not.toContain('point-du-jour');
   });
 
-  it('une boîte Gmail et une fiche sans mesure : le point du jour seul', () => {
-    expect(proposeAgents(['gmail'], [ROLE])).toEqual(['point-du-jour']);
+  it('une boîte Gmail et une fiche sans mesure : le brief et le point du jour', () => {
+    expect(proposeAgents(['gmail'], [ROLE])).toEqual(['brief-rendez-vous', 'point-du-jour']);
   });
 });
 
@@ -128,14 +129,20 @@ describe('missingFor : ce qui manque à un agent, dans l’ordre où l’écran 
     expect(AGENTS.map((agent) => missingFor(agent, [], []))).toEqual([
       'reunions',
       'boite',
-      'outlook',
+      'boite',
       'boite',
       'boite',
     ]);
   });
 
-  it('avec ses outils mais sans fiche : la fiche, pour les cinq', () => {
-    expect(AGENTS.map((agent) => missingFor(agent, ALL_TOOLS, []))).toEqual(Array(5).fill('fiche'));
+  it('avec ses outils mais sans fiche : la fiche, sauf pour le brief', () => {
+    expect(AGENTS.map((agent) => missingFor(agent, ALL_TOOLS, []))).toEqual([
+      'fiche',
+      'fiche',
+      null,
+      'fiche',
+      'fiche',
+    ]);
   });
 
   it('une fiche qui ne montre ni réponse ni envoi : ce que la fiche doit montrer, pour les deux agents qui le lisent', () => {
@@ -147,5 +154,14 @@ describe('missingFor : ce qui manque à un agent, dans l’ordre où l’écran 
       null,
     ]);
     expect(AGENTS.map((agent) => missingFor(agent, ALL_TOOLS, FICHE))).toEqual(Array(5).fill(null));
+  });
+});
+
+describe('answerOrDefault', () => {
+  it('sa réponse d’abord ; sans réponse, seul le brief est allumé', () => {
+    expect(answerOrDefault('brief-rendez-vous', undefined)).toBe(true);
+    expect(answerOrDefault('brief-rendez-vous', false)).toBe(false);
+    expect(answerOrDefault('relance', undefined)).toBeNull();
+    expect(answerOrDefault('relance', true)).toBe(true);
   });
 });

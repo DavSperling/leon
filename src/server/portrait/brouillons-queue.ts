@@ -5,10 +5,9 @@ import { reponsesAgent } from '@/server/db/schema/portrait';
 import { withTenant } from '@/server/db/with-tenant';
 import { logError } from '@/server/log';
 import { ensureQueue, getBoss } from '@/server/pipeline/queue';
-import { EN_SERVICE } from './agents';
 import { FicheJobSchema } from './queue';
 
-// La file des passages des agents en service, « Brouillons de réponse » et « Relances », un passage pour les deux
+// La file des passages des deux agents mail, « Brouillons de réponse » et « Relances », un passage pour les deux
 // (brouillons-worker.ts), sur le modèle de `fiche-construire` (queue.ts) : « stately », clé (organisation, personne),
 // donc un seul passage en attente et un seul en cours par personne, et jamais deux appels au modèle au même instant
 // pour le même mail. Un échec (la base) est repris deux fois, de plus en plus tard. Le travail ne porte que la
@@ -45,10 +44,11 @@ export async function enqueueBrouillons(job: {
   return (await boss.send(BROUILLONS_QUEUE, data, { singletonKey })) !== null;
 }
 
-// Demande un passage pour la personne, si elle a dit oui à l'un des agents en service : quand elle lui répond
-// (propositions.ts), quand elle répond aux questions de Leon ou à l'accueil (settings/actions.ts), puis à la fin de
-// chaque relève de sa boîte (connectors/sync.ts). Une demande qui échoue est journalisée sans faire échouer sa réponse
-// ni la relève : la relève suivante en refait une.
+// Demande un passage pour la personne, si elle a dit oui à l'un des deux agents mail (le brief, en service lui aussi,
+// travaille au clic « Préparer », sans passage) : quand elle lui répond (propositions.ts), quand elle répond aux
+// questions de Leon ou à l'accueil (settings/actions.ts), puis à la fin de chaque relève de sa boîte
+// (connectors/sync.ts). Une demande qui échoue est journalisée sans faire échouer sa réponse ni la relève : la relève
+// suivante en refait une.
 export async function requestBrouillons(ctx: TenantContext): Promise<void> {
   try {
     const [oui] = await withTenant(ctx, (tx) =>
@@ -59,7 +59,7 @@ export async function requestBrouillons(ctx: TenantContext): Promise<void> {
           and(
             eq(reponsesAgent.tenantId, ctx.tenantId),
             eq(reponsesAgent.userId, ctx.userId),
-            inArray(reponsesAgent.agent, EN_SERVICE),
+            inArray(reponsesAgent.agent, ['brouillon-reponse', 'relance']),
             eq(reponsesAgent.oui, true),
           ),
         )

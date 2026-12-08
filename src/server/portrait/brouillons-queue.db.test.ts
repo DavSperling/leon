@@ -149,18 +149,22 @@ describe('requestBrouillons : un passage seulement pour qui a dit oui', () => {
     expect(await statesOf(ctx)).toEqual(['created']);
   });
 
-  it('son oui à un autre agent ne demande rien', async () => {
-    const ctx = await julie();
-    await adminPool.query(
-      `insert into reponses_agent (tenant_id, user_id, agent, oui, acl)
-       values ($1, $2, 'point-du-jour', true, array[$2::uuid])`,
-      [ctx.tenantId, ctx.userId],
-    );
+  // Le brief est en service, mais il travaille au clic « Préparer », sans passage.
+  it.each(['point-du-jour', 'brief-rendez-vous'])(
+    'son oui à %s ne demande rien : le passage ne sert qu’aux deux agents mail',
+    async (agent) => {
+      const ctx = await julie();
+      await adminPool.query(
+        `insert into reponses_agent (tenant_id, user_id, agent, oui, acl)
+         values ($1, $2, $3, true, array[$2::uuid])`,
+        [ctx.tenantId, ctx.userId, agent],
+      );
 
-    await requestBrouillons(ctx);
+      await requestBrouillons(ctx);
 
-    expect(await statesOf(ctx)).toEqual([]);
-  });
+      expect(await statesOf(ctx)).toEqual([]);
+    },
+  );
 
   it('une demande qui échoue est journalisée, sans lever', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {});

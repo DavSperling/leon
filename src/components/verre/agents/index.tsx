@@ -24,10 +24,10 @@ import { AgentPreview } from './sheet';
 // (portrait/screen.ts, readAgentsScreen).
 
 // Ce qu'il faut à chaque agent : un outil (une boîte, un enregistreur, Outlook), puis sa fiche.
-const NEEDS: Record<AgentId, 'boite' | 'reunions' | 'outlook'> = {
+const NEEDS: Record<AgentId, 'boite' | 'reunions'> = {
   'suite-reunion': 'reunions',
   'brouillon-reponse': 'boite',
-  'brief-rendez-vous': 'outlook',
+  'brief-rendez-vous': 'boite',
   relance: 'boite',
   'point-du-jour': 'boite',
 };
@@ -36,7 +36,6 @@ const NEEDS: Record<AgentId, 'boite' | 'reunions' | 'outlook'> = {
 const FIX: Partial<Record<Missing, string>> = {
   boite: '/connections',
   reunions: '/connections',
-  outlook: '/connections?outil=outlook',
   fiche: '/settings#fiche',
 };
 

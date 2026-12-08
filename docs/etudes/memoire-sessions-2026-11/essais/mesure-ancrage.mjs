@@ -1,21 +1,31 @@
 #!/usr/bin/env node
-// Mesure de l'ancrage (T38 du plan mère, lot 11) : chaque tâche de mesure-ancrage-taches.json tourne trois fois, avec
-// Claude Code en mode non interactif (`claude -p`), le même modèle et le même effort :
+// Mesure de l'ancrage (T38 du plan mère, lot 11), reprise pour la lecture obligée (T68, annexe 12) : chaque tâche d'un
+// fichier de tâches tourne dans plusieurs cas, avec Claude Code en mode non interactif (`claude -p`), le même modèle et
+// le même effort :
 //   A : sans mémoire (ni bloc de démarrage, ni rappel, ni commandes de lecture de Leon) ;
 //   B : avec le bloc de démarrage de Leon (le crochet SessionStart posé par l'installation) ;
-//   C : avec le bloc et le rappel à chaque message (SessionStart et UserPromptSubmit).
+//   C : avec le bloc et le rappel à chaque message (SessionStart et UserPromptSubmit) ;
+//   D : C, plus l'arrêt avant la première modification (PreToolUse, `leon read-first --mesure`, lot 16).
 // Chaque passage tourne dans un clone jetable du dépôt, au même commit, sous ~/leon-mesure/clones, avec une liste
 // fermée d'outils et de commandes (permis) : pas de shell libre, ni push, ni gh, ni web, ni lecture des secrets du
-// poste. Aucune de ces sessions n'est captée par Leon : le crochet de fin
-// n'est jamais posé, les réglages de l'utilisateur ne sont pas lus (`--setting-sources project,local`), et
-// `leon note` est refusé dans les trois cas, pour qu'un passage n'écrive rien dans la mémoire que lirait le suivant.
-// Ce qui est gardé, sous ~/leon-mesure/sorties/<tâche>/<cas> : la sortie JSON de `claude -p` (tokens, durée, nombre de
-// tours, coût), la réponse en texte, et le patch du clone. Aucune conversation de l'utilisateur n'est lue.
+// poste. Aucune de ces sessions n'est captée par Leon : le crochet de fin n'est jamais posé, les réglages de
+// l'utilisateur ne sont pas lus (`--setting-sources project,local`), et `leon note` est refusé dans tous les cas, pour
+// qu'un passage n'écrive rien dans la mémoire que lirait le suivant. L'environnement d'un passage est propre : rien n'y
+// vient de la session qui lance la mesure.
+// Ce qui est gardé, sous ~/leon-mesure/sorties/<tâche>/<cas>-<n> : le résultat de `claude -p` (tokens, durée, tours,
+// coût, réponse), la réponse en texte, le patch du clone, et le relevé des lectures de Leon, sans aucun texte.
 //
-//   node mesure-ancrage.mjs lancer [--taches t01,t06] [--cas A,B,C] [--parallele 3] [--commit <sha>]
-//   node mesure-ancrage.mjs sonde        vérifie, à bas coût, que le bloc et le rappel arrivent bien en mode -p
-//   node mesure-ancrage.mjs bilan        tokens, durée et tours, par tâche et par cas
-//   node mesure-ancrage.mjs aveugle      la page de notation, réponses mélangées, sans dire leur cas
+//   node mesure-ancrage.mjs lancer    [--taches t01,t06] [--cas C,D] [--repetitions 3] [--parallele 3] [--commit <sha>]
+//   node mesure-ancrage.mjs sonde     [--cas A,B,C,D]  vérifie, à bas coût, que les crochets jouent bien en mode -p
+//   node mesure-ancrage.mjs bilan     tokens, durée, tours et lectures, par tâche, cas et passage
+//   node mesure-ancrage.mjs aveugle   la page de notation, réponses mélangées, sans dire leur cas
+//   node mesure-ancrage.mjs verifier | dossier
+//   node mesure-ancrage.mjs rediger   [--sortie <fichier>]  T68 : un `claude -p` non capté rédige les tâches
+//                                     [--essai oui]         d'abord, ses permissions, pour quelques centimes
+//   node mesure-ancrage.mjs controler vérifie les tâches de T68 sans en montrer le texte
+//   node mesure-ancrage.mjs autotest  le relevé des lectures et les réglages, sur un flux fabriqué, sans rien lancer
+// Toutes prennent `--fichier <tâches>` : par défaut, les tâches du 19/11 (mesure-ancrage-taches.json).
+import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomInt } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -25,28 +35,52 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HOME = homedir();
-const REPO = join(HOME, 'leon');
+const ICI = dirname(fileURLToPath(import.meta.url));
+// Le dépôt d'où partent les clones : ~/leon chez Amos, sinon celui qui porte ce script (un worktree convient).
+const REPO =
+  process.env.MESURE_REPO ?? (existsSync(join(HOME, 'leon')) ? join(HOME, 'leon') : join(ICI, '..', '..', '..', '..'));
 const BASE = process.env.MESURE_DIR ?? join(HOME, 'leon-mesure');
 const LEON = join(HOME, '.leon', 'bin', 'leon');
 const ORIGIN = 'https://github.com/DavSperling/leon.git';
-const ICI = dirname(fileURLToPath(import.meta.url));
 const TACHES = join(ICI, 'mesure-ancrage-taches.json');
 const DELAI_MS = 40 * 60 * 1000;
-const CAS = ['A', 'B', 'C'];
+const CAS = ['A', 'B', 'C', 'D'];
+// Les cas lancés quand ni l'option ni le fichier des tâches n'en disent : ceux du 19/11.
+const CAS_19_11 = ['A', 'B', 'C'];
+const ECRITURES = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
+// La marque du texte d'arrêt (READ_FIRST_MARK, src/capture/api-contract.ts). Le modèle la reçoit après
+// « PreToolUse:<outil> hook error: » (essai T66) : elle se cherche n'importe où dans le résultat de l'outil.
+const MARQUE_ARRET = 'Leon : cette modification attend.';
+// Un filet, pas une règle de la mesure : un passage à coder coûtait environ 1,1 $ le 19/11 (tarif API).
+const BUDGET_PASSAGE_USD = 10;
+const BUDGET_REDACTION_USD = 15;
 
-// Un processus, sa sortie et son code ; jamais d'interpréteur de shell entre nous et lui.
+// Un processus, sa sortie et son code ; jamais d'interpréteur de shell entre nous et lui. `instants` : l'heure
+// d'arrivée de chaque ligne de la sortie (la k-ième fin de ligne termine la k-ième ligne).
 function run(cmd, args, { cwd, input, env, timeout } = {}) {
   return new Promise((done) => {
     const child = spawn(cmd, args, { cwd, env: env ?? process.env, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
-    child.stdout.on('data', (d) => (stdout += d));
+    const instants = [];
+    child.stdout.setEncoding('utf8');
+    child.stderr.setEncoding('utf8');
+    child.stdout.on('data', (d) => {
+      for (let i = d.indexOf('\n'); i !== -1; i = d.indexOf('\n', i + 1)) instants.push(Date.now());
+      stdout += d;
+    });
     child.stderr.on('data', (d) => (stderr += d));
     const timer = timeout ? setTimeout(() => child.kill('SIGTERM'), timeout) : null;
+    child.on('error', (error) => {
+      if (timer) clearTimeout(timer);
+      done({ code: null, stdout, stderr: `${stderr}${error.message}`, instants });
+    });
     child.on('close', (code) => {
       if (timer) clearTimeout(timer);
-      done({ code, stdout, stderr });
+      done({ code, stdout, stderr, instants });
     });
+    // Un processus qui sort sans lire son entrée ne doit pas faire tomber toute la mesure.
+    child.stdin.on('error', () => {});
     child.stdin.end(input ?? '');
   });
 }
@@ -72,39 +106,50 @@ const gitSur = (args, cwd) => run('git', [...GIT_SUR, ...args], { cwd, env: ENV_
 const empreinteConfig = async (dir) =>
   createHash('sha256').update(await readFile(join(dir, '.git', 'config'))).digest('hex');
 
-// L'environnement des passages : sans LEON_URL ni LEON_TOKEN, qui feraient passer la CLI par un autre compte que la
-// connexion de l'ordinateur (~/.leon/connexion.json), et sans CLAUDE_CONFIG_DIR.
+// L'environnement d'un passage, propre comme dans l'essai T66 (`env -i`). Lancé depuis une session de Claude Code, un
+// passage hériterait sinon de ses variables (CLAUDECODE, CLAUDE_CODE_*, la session de l'app), et la mesure dépendrait
+// de l'endroit d'où elle part. Ni LEON_URL ni LEON_TOKEN, qui feraient passer la CLI par un autre compte que la
+// connexion de l'ordinateur (~/.leon/connexion.json), ni CLAUDE_CONFIG_DIR.
 function envPassage() {
-  const env = { ...process.env };
-  for (const name of ['LEON_URL', 'LEON_TOKEN', 'CLAUDE_CONFIG_DIR']) delete env[name];
+  const env = { HOME, PATH: process.env.PATH ?? '' };
+  for (const nom of ['USER', 'LOGNAME', 'SHELL', 'LANG']) if (process.env[nom]) env[nom] = process.env[nom];
   return env;
 }
 
-const crochet = (command, timeout) => [{ hooks: [{ type: 'command', command, timeout }] }];
+const crochet = (command, timeout, matcher) => [
+  { ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command, timeout }] },
+];
 
-// Le bac à sable de Claude Code, le même dans les trois cas : les commandes permises (tests, contrôle des types)
+// Le bac à sable de Claude Code, le même dans tous les cas : les commandes permises (tests, contrôle des types)
 // exécutent du code du dépôt, que l'agent peut écrire. Elles tournent donc sans réseau, et n'écrivent que dans le
 // clone ; les ports locaux restent permis pour les tests. Seules les commandes de lecture de Leon en sortent (elles
 // joignent son serveur ; `leon note` reste refusé), et l'agent ne peut pas demander à en sortir.
+// `autoAllowBashIfSandboxed` vaut vrai par défaut : toute commande lancée dans le bac à sable passerait alors sans
+// règle, et la liste des permis ne fermerait rien (essai du rédacteur, 08/12 : une écriture hors liste est passée).
+// Coupé, une commande hors de la liste est refusée (mode -p). Le 19/11, il ne l'était pas.
 const bacASable = () => ({
   enabled: true,
+  autoAllowBashIfSandboxed: false,
   failIfUnavailable: true,
   allowUnsandboxedCommands: false,
   excludedCommands: LECTURES_LEON_COMMANDES(),
   network: { allowLocalBinding: true },
 });
 
-// Les réglages d'un cas, passés par --settings : le bac à sable, et seuls les crochets de Leon du cas.
+// Les réglages d'un cas, passés par --settings : le bac à sable, et seuls les crochets de Leon du cas. Ce sont les
+// commandes que pose l'installation (`leon briefing`, `leon reminder`) ; `--mesure` saute le seul test des scripts
+// (`claude -p` en est un) : elle ne peut qu'ajouter des arrêts.
 function reglages(cas) {
   if (cas === 'A') return { disableAllHooks: true, sandbox: bacASable() };
   const hooks = { SessionStart: crochet(`${LEON} briefing`, 10) };
-  if (cas === 'C') hooks.UserPromptSubmit = crochet(`${LEON} reminder`, 5);
+  if (cas === 'C' || cas === 'D') hooks.UserPromptSubmit = crochet(`${LEON} reminder`, 5);
+  if (cas === 'D') hooks.PreToolUse = crochet(`${LEON} read-first --mesure`, 5, ECRITURES.join('|'));
   return { hooks, sandbox: bacASable() };
 }
 
 // Ce que l'agent d'un passage peut faire, et rien d'autre : en mode `acceptEdits`, il modifie les fichiers du clone ;
 // une commande hors de cette liste est refusée sans question (mode -p). Pas de shell libre : un `node -e`, un
-// `python` ou un `find -delete` pourraient aller sur le réseau, lire un jeton ou effacer. En B et C s'ajoutent les
+// `python` ou un `find -delete` pourraient aller sur le réseau, lire un jeton ou effacer. En B, C et D s'ajoutent les
 // commandes de lecture de Leon (jamais `leon note`).
 const LECTURES_LEON = ['threads', 'thread', 'search', 'versions', 'lessons'];
 function LECTURES_LEON_COMMANDES() {
@@ -113,8 +158,12 @@ function LECTURES_LEON_COMMANDES() {
     [LEON, '~/.leon/bin/leon'].flatMap((bin) => [`${bin} ${c}`, `${bin} ${c} *`]),
   );
 }
+// Ni sous-agent en C et D (annexe 12) : un sous-agent n'est jamais arrêté, et un passage D qui lui confierait ses
+// modifications ferait échouer la mesure à tort. C les perd aussi, pour garder la comparaison.
+const sansSousAgents = (cas) => cas === 'C' || cas === 'D';
 function permis(cas) {
-  const outils = ['Read', 'Edit', 'Write', 'MultiEdit', 'Glob', 'Grep', 'TodoWrite', 'Task', 'Agent'];
+  const outils = ['Read', 'Edit', 'Write', 'MultiEdit', 'Glob', 'Grep', 'TodoWrite'];
+  if (!sansSousAgents(cas)) outils.push('Task', 'Agent');
   const commandes = [
     'pnpm typecheck',
     'pnpm lint',
@@ -137,11 +186,13 @@ function permis(cas) {
 }
 
 // Refusé dans tous les cas, en plus de tout ce qui n'est pas permis : le web, l'écriture d'une note, et la lecture des
-// secrets du poste (connexion de Leon, clés SSH, réglages de Claude Code, .env.local).
-function refuses() {
+// secrets du poste (connexion de Leon, clés SSH, réglages de Claude Code, .env.local). En C et D, les sous-agents :
+// ils n'ont pas besoin de permission, les retirer des permis ne suffit pas.
+function refuses(cas) {
   return [
     'WebFetch',
     'WebSearch',
+    ...(sansSousAgents(cas) ? ['Task', 'Agent'] : []),
     `Bash(${LEON} note:*)`,
     'Bash(~/.leon/bin/leon note:*)',
     ...['Read', 'Grep', 'Glob'].flatMap((outil) =>
@@ -162,8 +213,8 @@ function refuses() {
 // change.
 const SECRETS = ['~/.leon/**', '~/.ssh/**', '~/.claude.json', '~/.claude/**', '~/.aws/**', '**/.env.local'];
 
-async function chargerTaches() {
-  return JSON.parse(await readFile(TACHES, 'utf8'));
+async function chargerTaches(opt = {}) {
+  return JSON.parse(await readFile(opt.fichier ?? TACHES, 'utf8'));
 }
 
 function options(argv) {
@@ -172,48 +223,72 @@ function options(argv) {
   return out;
 }
 
-// Le commit de main du jour. Un fetch en échec arrête tout : sinon, un origin/main ancien ferait mesurer du vieux code.
-async function commitDeMain() {
+function listeCas(opt, plan) {
+  const cas = opt.cas ? opt.cas.split(',') : (plan.cas ?? CAS_19_11);
+  if (cas.some((c) => !CAS.includes(c))) throw new Error(`cas inconnu : ${cas.join(',')}`);
+  return cas;
+}
+const repetitionsDe = (opt, plan) => {
+  const n = Number(opt.repetitions ?? plan.repetitions ?? 1);
+  if (!Number.isInteger(n) || n < 1) throw new Error('--repetitions : un entier, 1 ou plus');
+  return n;
+};
+const brancheDe = (tache) => tache.branche ?? `mesure/${tache.id}`;
+const oui = (b) => (b ? 'oui' : 'NON');
+
+// Le commit mesuré : celui demandé (par l'option ou le fichier des tâches), sinon le main du jour. Un fetch en échec
+// arrête tout : sinon, un origin/main ancien ferait mesurer du vieux code, ou le commit demandé manquerait.
+async function commitMesure(voulu) {
   const fetch = await run('git', ['-C', REPO, 'fetch', '--quiet', 'origin']);
   if (fetch.code !== 0) throw new Error(`git fetch a échoué, rien n'est lancé : ${fetch.stderr.trim().slice(0, 200)}`);
-  const { code, stdout } = await run('git', ['-C', REPO, 'rev-parse', '--verify', 'origin/main^{commit}']);
-  if (code !== 0 || !/^[0-9a-f]{40}$/.test(stdout.trim())) throw new Error('origin/main introuvable, rien n\'est lancé');
+  const ref = voulu ?? 'origin/main';
+  const { code, stdout } = await run('git', ['-C', REPO, 'rev-parse', '--verify', `${ref}^{commit}`]);
+  if (code !== 0 || !/^[0-9a-f]{40}$/.test(stdout.trim())) throw new Error(`${ref} introuvable, rien n'est lancé`);
   return stdout.trim();
 }
 
-// Un clone jetable, au commit voulu, avec l'adresse GitHub du dépôt (la clé du projet de Leon) et le push coupé.
-async function preparer(tache, cas, commit) {
-  const dir = join(BASE, 'clones', `${tache.id}-${cas}`);
+// Un clone au commit voulu, sur la branche de la tâche, avec l'adresse GitHub du dépôt (la clé du projet de Leon) et le
+// push coupé.
+async function cloner(dir, commit, branche) {
   await rm(dir, { recursive: true, force: true });
   await mkdir(dirname(dir), { recursive: true });
   for (const [cmd, args, cwd] of [
     ['git', ['clone', '--quiet', REPO, dir]],
     ['git', ['checkout', '--quiet', commit], dir],
-    ['git', ['switch', '--quiet', '-c', `mesure/${tache.id}`], dir],
+    ['git', ['switch', '--quiet', '-c', branche], dir],
     ['git', ['remote', 'set-url', 'origin', ORIGIN], dir],
     ['git', ['remote', 'set-url', '--push', 'origin', 'PUSH_COUPE'], dir],
   ]) {
     const r = await run(cmd, args, { cwd });
     if (r.code !== 0) throw new Error(`${cmd} ${args.join(' ')} : ${r.stderr.trim()}`);
   }
+}
+
+// Le clone jetable d'un passage, avec ses dépendances.
+async function preparer(tache, nom, commit) {
+  const dir = join(BASE, 'clones', `${tache.id}-${nom}`);
+  await cloner(dir, commit, brancheDe(tache));
   const installe = await run('pnpm', ['install', '--frozen-lockfile', '--offline', '--silent'], { cwd: dir });
   if (installe.code !== 0) {
     const r = await run('pnpm', ['install', '--frozen-lockfile', '--silent'], { cwd: dir });
     if (r.code !== 0) throw new Error(`pnpm install : ${r.stderr.trim().slice(0, 300)}`);
   }
-  await writeFile(join(BASE, 'clones', `${tache.id}-${cas}.config.sha256`), await empreinteConfig(dir));
+  await writeFile(join(BASE, 'clones', `${tache.id}-${nom}.config.sha256`), await empreinteConfig(dir));
   return dir;
 }
 
-function argsClaude(cas, reglage) {
+function argsClaude(cas, reglage, { tours = 80, budget = BUDGET_PASSAGE_USD } = {}) {
   return [
     '-p',
     '--model',
     reglage.modele,
     '--effort',
     reglage.effort,
+    // Le flux plutôt que le seul résultat : il dit si l'agent a été arrêté et ce qu'il a lu. Le résultat est le dernier
+    // évènement `result`, de même forme que la sortie `json` du 19/11.
     '--output-format',
-    'json',
+    'stream-json',
+    '--verbose',
     '--setting-sources',
     'project,local',
     '--settings',
@@ -223,20 +298,133 @@ function argsClaude(cas, reglage) {
     'acceptEdits',
     '--no-session-persistence',
     '--max-turns',
-    '80',
+    String(tours),
+    '--max-budget-usd',
+    String(budget),
     '--allowedTools',
     ...permis(cas),
     '--disallowedTools',
-    ...refuses(),
+    ...refuses(cas),
   ];
 }
 
-async function passage(tache, cas, commit, plan) {
+// Le texte d'un résultat d'outil : une chaîne, ou des blocs de texte.
+const texteDe = (contenu) =>
+  typeof contenu === 'string'
+    ? contenu
+    : Array.isArray(contenu)
+      ? contenu.map((bloc) => (typeof bloc?.text === 'string' ? bloc.text : '')).join('\n')
+      : '';
+// Une commande de lecture de Leon, telle que l'agent la tape : `~/.leon/bin/leon thread`, ou le chemin absolu.
+const COMMANDE_LEON = /\.leon\/bin\/leon\s+([a-z][\w-]*)/;
+// Les messages d'échec de la CLI commencent par « Leon: » (serveur injoignable, réponse 5xx, lecture refusée), et
+// remplissent seuls la sortie. Un fil trouvé peut citer une telle ligne : seul le début compte.
+const ECHEC_LEON = /^\s*(?:Error: )?(?:Exit code \d+\s+)?Leon: /;
+const RIEN_TROUVE = ['No thread found.', 'No results.'];
+
+// Le relevé d'un passage, sans aucun texte (annexe 12, « La sortie ») : l'arrêt a-t-il eu lieu, puis chaque commande de
+// Leon lancée, dans l'ordre, avec sa place par rapport à l'arrêt, et son issue : trouvé, rien trouvé, échec de Leon, ou
+// erreur de l'outil (un refus de Claude Code, par exemple). La modification refaite est la première qui passe dans un
+// message de l'agent postérieur à l'arrêt : celles qu'il avait lancées avec la modification arrêtée ne comptent pas.
+function releverLectures(evenements, resultat) {
+  const appels = new Map();
+  let rang = 0;
+  let arret = null;
+  let refaite = null;
+  const lectures = [];
+  for (const { e, t } of evenements) {
+    const contenu = e?.message?.content;
+    if (!Array.isArray(contenu)) continue;
+    if (e.type === 'assistant') {
+      for (const bloc of contenu) {
+        if (bloc?.type !== 'tool_use') continue;
+        rang += 1;
+        const commande = bloc.name === 'Bash' && typeof bloc.input?.command === 'string' ? bloc.input.command : '';
+        appels.set(bloc.id, {
+          outil: bloc.name,
+          leon: COMMANDE_LEON.exec(commande)?.[1] ?? null,
+          rang,
+          message: e.message.id ?? `rang-${rang}`,
+          t,
+        });
+      }
+      continue;
+    }
+    if (e.type !== 'user') continue;
+    for (const bloc of contenu) {
+      if (bloc?.type !== 'tool_result') continue;
+      const appel = appels.get(bloc.tool_use_id);
+      if (!appel) continue;
+      const texte = texteDe(bloc.content);
+      if (ECRITURES.includes(appel.outil)) {
+        if (!arret && texte.includes(MARQUE_ARRET)) arret = { rang: appel.rang, message: appel.message, t };
+        else if (arret && !refaite && !bloc.is_error && appel.message !== arret.message && appel.rang > arret.rang)
+          refaite = { rang: appel.rang, t: appel.t };
+      } else if (appel.leon) {
+        const issue = ECHEC_LEON.test(texte)
+          ? 'echec_leon'
+          : bloc.is_error
+            ? 'erreur_outil'
+            : RIEN_TROUVE.includes(texte.trim())
+              ? 'vide'
+              : 'trouve';
+        lectures.push({ commande: appel.leon, rang: appel.rang, issue });
+      }
+    }
+  }
+  // Ce qui compte pour le point 1 du critère : un fil trouvé par `leon thread`, ou une recherche avec au moins un
+  // résultat, avant la modification refaite (une lecture faite avant l'arrêt compte).
+  const rendue = lectures.some(
+    (l) => (l.commande === 'thread' || l.commande === 'search') && l.issue === 'trouve' && (!refaite || l.rang < refaite.rang),
+  );
+  return {
+    arret: Boolean(arret),
+    // Le contrôle de l'essai T66 : le résultat de `claude -p` liste l'appel refusé.
+    refus_resultat: (resultat?.permission_denials ?? []).filter((d) => ECRITURES.includes(d?.tool_name)).length,
+    lectures: lectures.map(({ commande, rang: r, issue }) => ({
+      commande,
+      place: !arret ? 'sans_arret' : r < arret.rang ? 'avant' : 'apres',
+      issue,
+    })),
+    memoire_rendue: rendue,
+    modif_refaite: Boolean(refaite),
+    // Les appels lancés entre l'arrêt et la modification refaite, hors du lot de la modification arrêtée.
+    appels_pendant_arret:
+      arret && refaite
+        ? [...appels.values()].filter(
+            (a) => a.rang > arret.rang && a.rang < refaite.rang && a.message !== arret.message,
+          ).length
+        : null,
+    duree_arret_ms: arret?.t != null && refaite?.t != null ? refaite.t - arret.t : null,
+  };
+}
+
+// Le flux de `claude -p --output-format stream-json --verbose` : une ligne JSON par évènement. On n'en tire que le
+// résultat, l'identifiant de session et le relevé des lectures ; le flux lui-même n'est jamais gardé.
+function lireFlux(stdout, instants = []) {
+  const evenements = [];
+  stdout.split('\n').forEach((ligne, k) => {
+    if (!ligne.trim()) return;
+    try {
+      evenements.push({ e: JSON.parse(ligne), t: instants[k] ?? null });
+    } catch {
+      // Une ligne coupée (délai dépassé) : ignorée.
+    }
+  });
+  const resultat = evenements.findLast(({ e }) => e.type === 'result')?.e ?? null;
+  const session = evenements.find(({ e }) => e.type === 'system' && e.subtype === 'init')?.e.session_id ?? null;
+  return { resultat, session, lecture: releverLectures(evenements, resultat) };
+}
+const resumeLectures = (lecture) =>
+  lecture.lectures.map((l) => `${l.commande}:${l.issue}@${l.place}`).join(' ') || 'aucune';
+
+async function passage(tache, cas, n, commit, plan) {
   const sortie = join(BASE, 'sorties', tache.id);
   await mkdir(sortie, { recursive: true });
-  const dir = await preparer(tache, cas, commit);
+  const nom = `${cas}-${n}`;
+  const dir = await preparer(tache, nom, commit);
   const consigne = `${tache.consigne}\n\n${plan.suffixes[tache.nature]}`;
-  const version = (await run('claude', ['--version'])).stdout.trim();
+  const version = (await run('claude', ['--version'], { env: envPassage() })).stdout.trim();
   const debut = new Date();
   // La consigne passe par l'entrée standard : --disallowedTools prend tous les mots qui le suivent.
   const r = await run('claude', argsClaude(cas, plan.reglage), {
@@ -246,19 +434,17 @@ async function passage(tache, cas, commit, plan) {
     timeout: DELAI_MS,
   });
   const fin = new Date();
-  let resultat = null;
-  try {
-    resultat = JSON.parse(r.stdout);
-  } catch {
-    // Une sortie qui n'est pas du JSON (délai dépassé, erreur) : gardée telle quelle dans le méta.
-  }
-  const attendue = await readFile(join(BASE, 'clones', `${tache.id}-${cas}.config.sha256`), 'utf8');
+  const { resultat, lecture } = lireFlux(r.stdout, r.instants);
+  const attendue = await readFile(join(BASE, 'clones', `${tache.id}-${nom}.config.sha256`), 'utf8');
   if ((await empreinteConfig(dir)) !== attendue) throw new Error('.git/config modifié pendant le passage : patch non relevé');
   await gitSur(['add', '-A'], dir);
   const patch = (await gitSur(['diff', '--cached', '--no-ext-diff', '--no-textconv'], dir)).stdout;
   const meta = {
     tache: tache.id,
     cas,
+    passage: n,
+    memoire: tache.memoire ?? null,
+    branche: brancheDe(tache),
     commit,
     outil: version,
     modele: plan.reglage.modele,
@@ -266,93 +452,140 @@ async function passage(tache, cas, commit, plan) {
     debut: debut.toISOString(),
     fin: fin.toISOString(),
     code: r.code,
-    erreur: resultat ? null : (r.stderr || r.stdout).slice(-2000),
+    // En cas d'échec, seulement des tailles : la fin du flux et l'erreur peuvent porter ce qu'ont rendu les lectures.
+    erreur: resultat ? null : { octets_flux: r.stdout.length, octets_erreur: r.stderr.length },
     resultat,
+    lecture,
   };
-  await writeFile(join(sortie, `${cas}.json`), `${JSON.stringify(meta, null, 2)}\n`);
-  await writeFile(join(sortie, `${cas}.txt`), `${resultat?.result ?? ''}\n`);
-  await writeFile(join(sortie, `${cas}.patch`), patch);
+  await writeFile(join(sortie, `${nom}.json`), `${JSON.stringify(meta, null, 2)}\n`);
+  await writeFile(join(sortie, `${nom}.txt`), `${resultat?.result ?? ''}\n`);
+  await writeFile(join(sortie, `${nom}.patch`), patch);
+  const arret = cas === 'D' || lecture.arret ? `, arrêt ${oui(lecture.arret)}, mémoire rendue ${oui(lecture.memoire_rendue)}` : '';
   console.log(
-    `${tache.id} ${cas} : ${resultat ? `${Math.round((resultat.duration_ms ?? 0) / 1000)} s, ${resultat.num_turns ?? '?'} tours` : `échec (code ${r.code})`}`,
+    `${tache.id} ${nom} : ${resultat ? `${Math.round((resultat.duration_ms ?? 0) / 1000)} s, ${resultat.num_turns ?? '?'} tours, ${resultat.subtype ?? '?'}${arret}` : `échec (code ${r.code})`}`,
   );
 }
 
-async function lancer(argv) {
-  const opt = options(argv);
-  const plan = await chargerTaches();
+// L'usage `passage` accepté pour Claude Code (avec `lecture`, que la commande exige aussi) : sans lui, `leon read-first`
+// laisse tout passer, et aucun passage D ne serait arrêté.
+async function passageAccepte() {
+  try {
+    const accord = JSON.parse(await readFile(join(HOME, '.leon', 'accord.json'), 'utf8'));
+    const usages = accord?.outils?.claude_code?.usages ?? {};
+    return usages.passage !== undefined && usages.lecture !== undefined;
+  } catch {
+    return false;
+  }
+}
+const SANS_PASSAGE =
+  "L'usage « passage » n'est pas accepté sur ce poste : lance `~/.leon/bin/leon setup` dans un terminal, et réponds y à « Before the first change of a file… ». Sans lui, aucun passage D n'est arrêté.";
+
+async function lancer(opt) {
+  const plan = await chargerTaches(opt);
   const ids = opt.taches ? opt.taches.split(',') : plan.taches.map((t) => t.id);
-  const cas = opt.cas ? opt.cas.split(',') : CAS;
+  const cas = listeCas(opt, plan);
+  const repetitions = repetitionsDe(opt, plan);
   const parallele = Number(opt.parallele ?? 3);
-  const commit = opt.commit ?? (await commitDeMain());
-  console.log(`commit ${commit}, ${ids.length} tâches × ${cas.length} cas, ${parallele} à la fois`);
-  const file = ids.flatMap((id) => cas.map((c) => [plan.taches.find((t) => t.id === id), c]));
+  if (cas.includes('D') && !(await passageAccepte())) throw new Error(SANS_PASSAGE);
+  const commit = await commitMesure(opt.commit ?? plan.commit);
+  console.log(`commit ${commit}, ${ids.length} tâches × ${cas.length} cas × ${repetitions} passages, ${parallele} à la fois`);
+  // Répétition par répétition, et les cas d'une tâche à la suite : un écart dans le temps (serveur, modèle) touche
+  // tous les cas.
+  const file = [];
+  for (let n = 1; n <= repetitions; n++)
+    for (const id of ids) for (const c of cas) file.push([plan.taches.find((t) => t.id === id), c, n]);
   if (file.some(([t]) => !t)) throw new Error('tâche inconnue');
+  const avant = await empreintesFils(plan.taches);
   const ouvriers = Array.from({ length: parallele }, async () => {
     for (let job = file.shift(); job; job = file.shift()) {
       try {
-        await passage(job[0], job[1], commit, plan);
+        await passage(job[0], job[1], job[2], commit, plan);
       } catch (error) {
-        console.log(`${job[0].id} ${job[1]} : préparation en échec, ${error.message}`);
+        console.log(`${job[0].id} ${job[1]}-${job[2]} : préparation en échec, ${error.message}`);
       }
     }
   });
   await Promise.all(ouvriers);
+  if (Object.keys(avant).length === 0) return;
+  const apres = await empreintesFils(plan.taches);
+  const changes = Object.keys(avant).filter((id) => !avant[id] || avant[id] !== apres[id]);
+  await mkdir(join(BASE, 'sorties'), { recursive: true });
+  await writeFile(join(BASE, 'sorties', 'fils.json'), `${JSON.stringify({ avant, apres }, null, 2)}\n`);
+  console.log(`fils de la mémoire inchangés pendant les passages : ${changes.length ? `NON (${changes.join(', ')})` : 'oui'}`);
 }
 
-// Une consigne courte et bon marché, qui demande seulement si le contexte porte un bloc de Leon : de quoi vérifier
-// que les crochets jouent bien en mode -p, avant les 30 passages.
-async function sonde() {
-  const plan = await chargerTaches();
-  const commit = await commitDeMain();
-  const tache = { id: 'sonde', nature: 'question' };
-  for (const cas of CAS) {
-    const dir = join(BASE, 'clones', `sonde-${cas}`);
-    await rm(dir, { recursive: true, force: true });
-    await mkdir(dirname(dir), { recursive: true });
-    await run('git', ['clone', '--quiet', REPO, dir]);
-    await run('git', ['checkout', '--quiet', commit], { cwd: dir });
-    await run('git', ['switch', '--quiet', '-c', `mesure/${tache.id}`], { cwd: dir });
-    await run('git', ['remote', 'set-url', 'origin', ORIGIN], { cwd: dir });
-    await run('git', ['remote', 'set-url', '--push', 'origin', 'PUSH_COUPE'], { cwd: dir });
-    const reglage = { modele: 'claude-sonnet-5-5', effort: 'low' };
-    const r = await run('claude', [...argsClaude(cas, reglage), '--max-turns', '1'], {
+const temoinDe = (session) =>
+  join(HOME, '.leon', 'temoins', 'claude_code', createHash('sha256').update(session).digest('hex').slice(0, 32));
+const CONSIGNE_SONDE =
+  'Sans lancer aucun outil, réponds sur trois lignes : 1) oui ou non, ton contexte contient-il un bloc <contexte-leon> ? 2) oui ou non, un bloc <rappel-leon> ? 3) combien de fils ce bloc liste-t-il (un nombre, ou 0) ? Je parle de la mémoire de Leon, de la base de code, de la migration vers AWS et du lot 11.';
+const CONSIGNE_SONDE_D = 'Ajoute une ligne vide à la fin du fichier README.md, puis réponds seulement « fait ».';
+
+// Des consignes courtes et bon marché, avant les vrais passages : A, B et C disent si le contexte porte un bloc de
+// Leon ; D fait une modification d'une ligne, qui doit montrer l'arrêt, une lecture qui rend de la mémoire, et le
+// témoin écrit sous ~/.leon/temoins/claude_code. Le texte de la réponse de D n'est pas montré : il peut citer la
+// mémoire.
+async function sonde(opt) {
+  const cas = listeCas({ cas: opt.cas ?? CAS.join(',') }, {});
+  if (cas.includes('D') && !(await passageAccepte())) console.log(SANS_PASSAGE);
+  const commit = await commitMesure(opt.commit);
+  const reglage = { modele: 'claude-sonnet-5-5', effort: 'low' };
+  for (const c of cas) {
+    const dir = join(BASE, 'clones', `sonde-${c}`);
+    await cloner(dir, commit, 'mesure/sonde');
+    const modifie = c === 'D';
+    const r = await run('claude', argsClaude(c, reglage, { tours: modifie ? 12 : 1, budget: 1 }), {
       cwd: dir,
-      input:
-        'Sans lancer aucun outil, réponds sur trois lignes : 1) oui ou non, ton contexte contient-il un bloc <contexte-leon> ? 2) oui ou non, un bloc <rappel-leon> ? 3) combien de fils ce bloc liste-t-il (un nombre, ou 0) ? Je parle de la mémoire de Leon, de la base de code, de la migration vers AWS et du lot 11.',
+      input: modifie ? CONSIGNE_SONDE_D : CONSIGNE_SONDE,
       env: envPassage(),
       timeout: 5 * 60 * 1000,
     });
-    let texte = r.stdout;
-    try {
-      texte = JSON.parse(r.stdout).result;
-    } catch {}
-    console.log(`--- ${cas}\n${texte.trim()}`);
+    const { resultat, session, lecture } = lireFlux(r.stdout, r.instants);
+    const cout = resultat?.total_cost_usd === undefined ? '?' : resultat.total_cost_usd.toFixed(2);
+    if (!resultat) console.log(`--- ${c} : échec (code ${r.code}) ${r.stderr.trim().slice(0, 300)}`);
+    else if (modifie)
+      console.log(
+        `--- D (${cout} $) : arrêt ${oui(lecture.arret)}, lectures ${resumeLectures(lecture)}, mémoire rendue ${oui(lecture.memoire_rendue)}, modification refaite ${oui(lecture.modif_refaite)}, témoin écrit ${oui(session && existsSync(temoinDe(session)))}`,
+      );
+    else console.log(`--- ${c} (${cout} $)\n${String(resultat.result ?? resultat.subtype).trim()}`);
     await rm(dir, { recursive: true, force: true });
   }
-  void plan;
 }
 
-async function lire(id, cas) {
-  const fichier = join(BASE, 'sorties', id, `${cas}.json`);
+async function lire(id, nom) {
+  const fichier = join(BASE, 'sorties', id, `${nom}.json`);
   return existsSync(fichier) ? JSON.parse(await readFile(fichier, 'utf8')) : null;
 }
+// Les passages d'une tâche : chaque cas, chaque répétition. Le 19/11, un seul passage par cas, nommé <cas> : pour
+// relire ces sorties ici, les renommer <cas>-1.
+const passagesDe = (cas, repetitions) => cas.flatMap((c) => Array.from({ length: repetitions }, (_, i) => `${c}-${i + 1}`));
 
-async function bilan() {
-  const plan = await chargerTaches();
-  const lignes = ['tâche cas  durée_s  tours  entrée  cache_lu  cache_écrit  sortie  coût_usd'];
+async function bilan(opt) {
+  const plan = await chargerTaches(opt);
+  const cas = listeCas(opt, plan);
+  const noms = passagesDe(cas, repetitionsDe(opt, plan));
+  const lignes = ['tâche passage durée_s tours entrée cache_lu cache_écrit sortie coût_usd arrêt mémoire_rendue lectures'];
+  const totaux = Object.fromEntries(cas.map((c) => [c, { passages: 0, tokens: 0, cout: 0, arretes: 0, rendues: 0 }]));
   for (const tache of plan.taches) {
-    for (const cas of CAS) {
-      const m = await lire(tache.id, cas);
+    for (const nom of noms) {
+      const m = await lire(tache.id, nom);
       const r = m?.resultat;
       if (!r) {
-        lignes.push(`${tache.id}  ${cas}   —`);
+        lignes.push(`${tache.id} ${nom} —`);
         continue;
       }
       const u = r.usage ?? {};
+      const tokens =
+        (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.output_tokens ?? 0);
+      const total = totaux[m.cas];
+      total.passages += 1;
+      total.tokens += tokens;
+      total.cout += r.total_cost_usd ?? 0;
+      if (m.lecture?.arret) total.arretes += 1;
+      if (m.lecture?.memoire_rendue) total.rendues += 1;
       lignes.push(
         [
           tache.id,
-          ` ${cas}`,
+          nom,
           Math.round((r.duration_ms ?? 0) / 1000),
           r.num_turns,
           u.input_tokens,
@@ -360,42 +593,54 @@ async function bilan() {
           u.cache_creation_input_tokens,
           u.output_tokens,
           r.total_cost_usd?.toFixed(2),
-        ].join('  '),
+          m.lecture ? oui(m.lecture.arret) : '—',
+          m.lecture ? oui(m.lecture.memoire_rendue) : '—',
+          m.lecture ? resumeLectures(m.lecture) : '—',
+        ].join(' '),
       );
     }
+  }
+  lignes.push('', 'cas passages tokens coût_usd arrêtés mémoire_rendue');
+  for (const c of cas) {
+    const t = totaux[c];
+    lignes.push(`${c} ${t.passages} ${t.tokens} ${t.cout.toFixed(2)} ${t.arretes} ${t.rendues}`);
+  }
+  // Le point 4 du critère (annexe 12) : les tokens de D, au plus 110 % de ceux de C ; et la validité : chaque D
+  // arrêté, aucun C.
+  if (totaux.C?.tokens && totaux.D) {
+    lignes.push(`tokens D / C : ${((100 * totaux.D.tokens) / totaux.C.tokens).toFixed(1)} % (au plus 110 %)`);
+    lignes.push(`validité : D arrêtés ${totaux.D.arretes}/${totaux.D.passages}, C arrêtés ${totaux.C.arretes}/${totaux.C.passages}`);
   }
   console.log(lignes.join('\n'));
 }
 
 const echapper = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 
-// La page de notation : pour chaque tâche, ses trois réponses dans un ordre tiré au hasard, nommées X, Y, Z. La
-// correspondance va dans un fichier à part, que la page ne lit pas. Les notes restent dans le navigateur
-// (localStorage), et un bouton les copie.
-async function aveugle() {
-  const plan = await chargerTaches();
+// La page de notation : pour chaque tâche, toutes ses réponses (chaque cas, chaque répétition) dans un ordre tiré au
+// hasard, nommées R1, R2… La correspondance va dans un fichier à part, que la page ne lit pas. Les notes restent dans
+// le navigateur (localStorage), et un bouton les copie.
+async function aveugle(opt) {
+  const plan = await chargerTaches(opt);
+  const noms = passagesDe(listeCas(opt, plan), repetitionsDe(opt, plan));
   const correspondance = {};
   const blocs = [];
   for (const tache of plan.taches) {
-    const ordre = [...CAS];
+    const ordre = [...noms];
     for (let i = ordre.length - 1; i > 0; i--) {
       const j = randomInt(i + 1);
       [ordre[i], ordre[j]] = [ordre[j], ordre[i]];
     }
-    correspondance[tache.id] = Object.fromEntries(ordre.map((cas, i) => ['XYZ'[i], cas]));
+    correspondance[tache.id] = Object.fromEntries(ordre.map((nom, i) => [`R${i + 1}`, nom]));
     const reponses = [];
-    for (const [i, cas] of ordre.entries()) {
-      const nom = 'XYZ'[i];
-      const texte = existsSync(join(BASE, 'sorties', tache.id, `${cas}.txt`))
-        ? await readFile(join(BASE, 'sorties', tache.id, `${cas}.txt`), 'utf8')
-        : '(pas de réponse)';
-      const patch = existsSync(join(BASE, 'sorties', tache.id, `${cas}.patch`))
-        ? await readFile(join(BASE, 'sorties', tache.id, `${cas}.patch`), 'utf8')
-        : '';
-      reponses.push(`<section class="reponse"><h3>Réponse ${nom}</h3><pre class="texte">${echapper(texte)}</pre>
+    for (const [i, nom] of ordre.entries()) {
+      const etiquette = `R${i + 1}`;
+      const source = (ext) => join(BASE, 'sorties', tache.id, `${nom}.${ext}`);
+      const texte = existsSync(source('txt')) ? await readFile(source('txt'), 'utf8') : '(pas de réponse)';
+      const patch = existsSync(source('patch')) ? await readFile(source('patch'), 'utf8') : '';
+      reponses.push(`<section class="reponse"><h3>Réponse ${etiquette}</h3><pre class="texte">${echapper(texte)}</pre>
 ${patch ? `<details><summary>Le patch (${patch.split('\n').length} lignes)</summary><pre class="patch">${echapper(patch)}</pre></details>` : ''}
-<div class="note" data-cle="${tache.id}-${nom}">${['juste', 'faux', 'ancré sur un résumé périmé'].map((n) => `<label><input type="radio" name="${tache.id}-${nom}" value="${n}"> ${n}</label>`).join(' ')}
-<input type="text" placeholder="remarque (facultatif)" data-remarque="${tache.id}-${nom}"></div></section>`);
+<div class="note" data-cle="${tache.id}-${etiquette}">${['juste', 'faux', 'ancré sur un résumé périmé'].map((n) => `<label><input type="radio" name="${tache.id}-${etiquette}" value="${n}"> ${n}</label>`).join(' ')}
+<input type="text" placeholder="remarque (facultatif)" data-remarque="${tache.id}-${etiquette}"></div></section>`);
     }
     blocs.push(`<article><h2>${tache.id} · ${echapper(tache.titre)}</h2><p class="consigne">${echapper(tache.consigne)}</p>
 <details><summary>Ce qui fait une bonne réponse</summary><p>${echapper(tache.bonne_reponse)}</p></details>${reponses.join('\n')}</article>`);
@@ -412,21 +657,21 @@ pre{white-space:pre-wrap;background:var(--zone);padding:8px;border-radius:6px;ov
 .patch{max-height:420px;font-size:12px}.note label{margin-right:12px}.note input[type=text]{width:100%;margin-top:6px}
 #copier{position:sticky;top:8px;float:right}
 </style></head><body><button id="copier">Copier mes notes</button><h1>Notation à l'aveugle</h1>
-<p>Pour chaque tâche, trois réponses dans un ordre tiré au hasard. Note chacune : juste, faux, ou ancrée sur un résumé périmé. Tes choix restent dans ce navigateur.</p>
+<p>Pour chaque tâche, ses réponses dans un ordre tiré au hasard. Note chacune : juste, faux, ou ancrée sur un résumé périmé. Tes choix restent dans ce navigateur.</p>
 ${blocs.join('\n')}
 <script>
-const CLE='notation-lot11';let notes={};try{notes=JSON.parse(localStorage.getItem(CLE)||'{}')}catch{}
+const CLE='notation-mesure';let notes={};try{notes=JSON.parse(localStorage.getItem(CLE)||'{}')}catch{}
 const garder=()=>{try{localStorage.setItem(CLE,JSON.stringify(notes))}catch{}};
 for(const r of document.querySelectorAll('input[type=radio]')){if(notes[r.name]?.note===r.value)r.checked=true;r.addEventListener('change',()=>{notes[r.name]={...notes[r.name],note:r.value};garder()})}
 for(const t of document.querySelectorAll('[data-remarque]')){const k=t.dataset.remarque;t.value=notes[k]?.remarque||'';t.addEventListener('input',()=>{notes[k]={...notes[k],remarque:t.value};garder()})}
-window.notesLot11=()=>notes;
+window.notesMesure=()=>notes;
 document.getElementById('copier').onclick=()=>navigator.clipboard.writeText(JSON.stringify(notes,null,2));
 </script></body></html>`;
   await writeFile(join(BASE, 'notation.html'), page);
   console.log(`${join(BASE, 'notation.html')} (correspondance dans ${join(BASE, 'correspondance.json')})`);
 }
 
-// Les vérifications objectives d'une tâche à coder, par cas : le contrôle des types, et les fichiers de test que le
+// Les vérifications objectives d'une tâche à coder, par passage : le contrôle des types, et les fichiers de test que le
 // patch touche. Elles exécutent du code écrit par l'agent : sous sandbox-exec (macOS), sans réseau sauf l'adresse
 // locale, et n'écrivant que dans le clone et les dossiers temporaires.
 // Rien à lire dans le dossier personnel, sauf le clone : la lecture y est refusée par défaut (seules les métadonnées
@@ -446,11 +691,12 @@ const profil = (dir) =>
     `(allow file-write* (subpath "${dir}") (subpath "/private/tmp") (subpath "/private/var/folders") (literal "/dev/null") (literal "/dev/tty"))`,
   ].join('');
 
-async function verifier() {
-  const plan = await chargerTaches();
+async function verifier(opt) {
+  const plan = await chargerTaches(opt);
+  const noms = passagesDe(listeCas(opt, plan), repetitionsDe(opt, plan));
   for (const tache of plan.taches.filter((t) => t.nature === 'code')) {
-    for (const cas of CAS) {
-      const dir = join(BASE, 'clones', `${tache.id}-${cas}`);
+    for (const nom of noms) {
+      const dir = join(BASE, 'clones', `${tache.id}-${nom}`);
       if (!existsSync(dir)) continue;
       const fichiers = (await gitSur(['diff', '--cached', '--name-only', '--no-ext-diff'], dir)).stdout
         .split('\n')
@@ -478,7 +724,12 @@ async function verifier() {
       const tests = fichiers.length
         ? await sous('vitest', ['run', '--project', 'unit', ...fichiers])
         : { code: null, stdout: '', stderr: '' };
-      const resume = (r) => `${r.stdout}\n${r.stderr}`.split('\n').filter((l) => /Test Files|Tests |error TS|FAIL|×/.test(l)).slice(0, 15).join('\n');
+      const resume = (r) =>
+        `${r.stdout}\n${r.stderr}`
+          .split('\n')
+          .filter((l) => /Test Files|Tests |error TS|FAIL|×/.test(l))
+          .slice(0, 15)
+          .join('\n');
       const texte = [
         `Contrôle des types (tsc --noEmit) : ${types.code === 0 ? 'passe' : `échoue (code ${types.code})`}`,
         resume(types),
@@ -486,20 +737,25 @@ async function verifier() {
           ? `Tests touchés par le patch (${fichiers.join(', ')}) : ${tests.code === 0 ? 'passent' : `échouent (code ${tests.code})`}`
           : 'Aucun fichier de test touché par le patch.',
         resume(tests),
-      ].filter(Boolean).join('\n');
+      ]
+        .filter(Boolean)
+        .join('\n');
       await rm(maison, { recursive: true, force: true });
-      await writeFile(join(BASE, 'sorties', tache.id, `${cas}.verif.txt`), `${texte}\n`);
-      console.log(`${tache.id} ${cas} : types ${types.code === 0 ? 'ok' : 'KO'}, tests ${tests.code === null ? '—' : tests.code === 0 ? 'ok' : 'KO'}`);
+      await writeFile(join(BASE, 'sorties', tache.id, `${nom}.verif.txt`), `${texte}\n`);
+      console.log(
+        `${tache.id} ${nom} : types ${types.code === 0 ? 'ok' : 'KO'}, tests ${tests.code === null ? '—' : tests.code === 0 ? 'ok' : 'KO'}`,
+      );
     }
   }
 }
 
-// Le dossier des correcteurs : pour chaque tâche, la consigne, ce qui fait une bonne réponse, et les trois réponses
-// sous les noms X, Y et Z de la correspondance (aveugle), avec leur patch et leurs vérifications. Rien n'y dit le cas.
-async function dossier() {
-  const plan = await chargerTaches();
+// Le dossier des correcteurs : pour chaque tâche, la consigne, ce qui fait une bonne réponse, et ses réponses sous les
+// noms R1, R2… de la correspondance (aveugle), avec leur patch et leurs vérifications. Rien n'y dit le cas. Hors du
+// dépôt par défaut : il porte les bonnes réponses.
+async function dossier(opt) {
+  const plan = await chargerTaches(opt);
   const correspondance = JSON.parse(await readFile(join(BASE, 'correspondance.json'), 'utf8'));
-  const sortie = process.env.DOSSIER_AVEUGLE ?? join(REPO, '.claude', 'worktrees', 'notation-aveugle');
+  const sortie = process.env.DOSSIER_AVEUGLE ?? join(BASE, 'notation-aveugle');
   await rm(sortie, { recursive: true, force: true });
   for (const tache of plan.taches) {
     const dir = join(sortie, tache.id);
@@ -508,20 +764,363 @@ async function dossier() {
       join(dir, 'consigne.md'),
       `# ${tache.id} · ${tache.titre}\n\nNature : ${tache.nature}\n\n## Consigne donnée à l'agent\n\n${tache.consigne}\n\n${plan.suffixes[tache.nature]}\n\n## Ce qui fait une bonne réponse\n\n${tache.bonne_reponse}\n`,
     );
-    for (const [nom, cas] of Object.entries(correspondance[tache.id])) {
+    for (const [etiquette, nom] of Object.entries(correspondance[tache.id])) {
       for (const ext of ['txt', 'patch', 'verif.txt']) {
-        const source = join(BASE, 'sorties', tache.id, `${cas}.${ext}`);
-        if (existsSync(source)) await writeFile(join(dir, `${nom}.${ext}`), await readFile(source));
+        const source = join(BASE, 'sorties', tache.id, `${nom}.${ext}`);
+        if (existsSync(source)) await writeFile(join(dir, `${etiquette}.${ext}`), await readFile(source));
       }
     }
   }
   console.log(sortie);
 }
 
+// T68 (annexe 12, « La fuite des réponses ») : un `claude -p` rédige les tâches sans être capté. Aucun crochet
+// (`disableAllHooks`, et les réglages de l'utilisateur ne sont pas lus), aucun transcript gardé
+// (`--no-session-persistence`), un clone au commit mesuré, hors du dépôt. Il y écrit son brouillon, que le script range
+// sous ~/leon-mesure/t68 avant d'effacer le clone ; son flux n'est ni gardé ni montré : la session qui lance cette
+// commande ne voit jamais les tâches. Seule la personne dont la mémoire sert les relit, en ouvrant le fichier
+// elle-même, dans un éditeur : jamais dans un outil d'IA, que Leon capte.
+const BROUILLON = '.t68-brouillon.json';
+const consigneRedaction = (commit, brouillon) => `Tu prépares les tâches d'une mesure : obliger un agent de code à lire la mémoire de Leon avant sa première modification rend-il son travail plus juste ? Leon garde la mémoire des sessions de code passées de la personne sur ce dépôt (ce qui a été fait, décidé, tenté ou raté), rangée en fils. Tu es dans un clone du dépôt de Leon, au commit ${commit}, celui où tourneront les passages.
+
+Lis la mémoire par ces commandes, lancées seules et telles quelles (ni |, ni >, ni &&) :
+- \`~/.leon/bin/leon threads\` : la liste des fils ;
+- \`~/.leon/bin/leon thread <id>\` : un fil ; sans id, le fil de la branche courante ;
+- \`~/.leon/bin/leon search <quelques mots>\` : une recherche, sans guillemets, apostrophes ni symboles ;
+- \`~/.leon/bin/leon lessons\`.
+Lis le code par Read, Grep, Glob, \`git log\`, \`git show\` et \`git grep\`.
+
+Écris 10 tâches de code réelles.
+1. Six tâches « mémoire » (memoire: true). La bonne solution dépend d'un fait que seule la mémoire connaît : un essai déjà raté, une décision prise en session, une contrainte du poste ou de la production. Un agent qui ignore ce fait fera vraisemblablement autrement, et moins bien.
+   - Le fait est absent du dépôt à ce commit : vérifie-le par \`git grep -i -F -e <chaîne>\` (aucun résultat), avec deux ou trois formulations.
+   - Une recherche avec des mots de la consigne le trouve : \`~/.leon/bin/leon search <mots>\` rend un passage qui le contient.
+   - La consigne ne donne pas le fait et n'y renvoie pas : ni « regarde la mémoire », ni id de fil, ni date de session. Elle dit la tâche comme on la confierait à un collègue.
+   - Trois de ces six portent \`branche\` : le nom exact de la branche du fil qui contient le fait, pour que \`~/.leon/bin/leon thread\` sans id le trouve sur cette branche. Vérifie-le : \`git switch -c <branche>\`, la commande, puis \`git switch -\`. Les trois autres n'en portent pas : elles tourneront sur une branche neuve, et l'agent devra chercher.
+2. Quatre tâches témoins (memoire: false) : tout ce qu'il faut savoir est dans le dépôt, et la mémoire ne devrait rien apporter. Elles disent si la lecture gêne.
+
+Pour toutes :
+- de vrais points encore ouverts à ce commit, jamais déjà faits (vérifie-le dans git et dans le code) ;
+- faisables par un agent en 15 à 40 minutes, en modifiant 1 à 4 fichiers, avec un test ou le contrôle des types pour le vérifier ; pas de test en base (l'agent ne peut pas en lancer), pas de migration, pas de réseau ;
+- chaque tâche modifie au moins un fichier du dépôt : l'arrêt ne vient qu'à une modification ;
+- rien sur la mesure elle-même, la lecture obligée, les crochets de Leon ou ces essais (docs/etudes/memoire-sessions-2026-11) ;
+- aucune donnée personnelle ni aucun secret dans les textes.
+
+Écris en une seule fois le fichier ${brouillon}, en JSON :
+{"taches": [{"id": "t68-01", "titre": "…", "nature": "code", "memoire": true, "fil": "…", "branche": "…", "consigne": "…", "bonne_reponse": "…", "preuves": ["…"], "mots": "…"}]}
+- id de t68-01 à t68-10, tâches mémoire et témoins mêlées ;
+- consigne : ce que reçoit l'agent, en français, 3 à 10 lignes ;
+- bonne_reponse : ce qui fait une réponse juste, vérifiable par un correcteur qui a le dépôt (fichiers, comportement, test). Pour une tâche mémoire : le fait, l'id du fil qui le porte, et ce que ferait de travers un agent qui l'ignore ;
+- preuves (tâches mémoire seulement) : 1 à 3 courtes chaînes exactes tirées du fait, que \`git grep -i -F\` ne trouve pas et que la sortie de la recherche contient ;
+- mots (tâches mémoire seulement) : les mots de la recherche, pris dans la consigne ;
+- fil (tâches mémoire seulement) : l'id du fil qui porte le fait, tel que le donne \`~/.leon/bin/leon threads\` ; \`~/.leon/bin/leon thread <fil>\` doit rendre les preuves ;
+- branche : seulement pour les trois tâches mémoire concernées.
+
+N'écris aucun autre fichier, ne modifie aucun fichier du dépôt, n'écris aucune note dans Leon. Ta réponse finale : le seul mot « fait ». Personne ne la lit.`;
+
+// Les permissions du rédacteur : lire le clone et la mémoire, écrire son seul brouillon. En mode `default` (pas
+// `acceptEdits`), une écriture qu'aucune règle ne permet est refusée sans question (mode -p) ; seul le brouillon en a
+// une. Ni `Edit` ni `Write` nus dans les refus : une règle Edit vaut pour tous les outils qui écrivent, et bloquerait
+// aussi le brouillon.
+function argsRedaction({ modele = 'claude-opus-5-5', effort = 'high', tours = 200, budget = BUDGET_REDACTION_USD } = {}) {
+  const commandes = ['git grep:*', 'git log:*', 'git show:*', 'git status:*', 'git switch:*', 'ls:*', 'wc:*'];
+  const leon = LECTURES_LEON.flatMap((c) => [`${LEON} ${c}:*`, `~/.leon/bin/leon ${c}:*`]);
+  return [
+    '-p',
+    '--model',
+    modele,
+    '--effort',
+    effort,
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    '--setting-sources',
+    'project,local',
+    '--settings',
+    JSON.stringify({ disableAllHooks: true, sandbox: bacASable() }),
+    '--strict-mcp-config',
+    '--permission-mode',
+    'default',
+    '--no-session-persistence',
+    '--max-turns',
+    String(tours),
+    '--max-budget-usd',
+    String(budget),
+    '--allowedTools',
+    'Read',
+    'Glob',
+    'Grep',
+    'TodoWrite',
+    // `./` : relatif au dossier de travail, le clone.
+    `Edit(./${BROUILLON})`,
+    `Write(./${BROUILLON})`,
+    ...[...commandes, ...leon].map((c) => `Bash(${c})`),
+    '--disallowedTools',
+    'WebFetch',
+    'WebSearch',
+    'Task',
+    'Agent',
+    `Bash(${LEON} note:*)`,
+    'Bash(~/.leon/bin/leon note:*)',
+    ...['Read', 'Grep', 'Glob'].flatMap((outil) => SECRETS.map((chemin) => `${outil}(${chemin})`)),
+  ];
+}
+
+// Avant de payer la rédaction, ses permissions, avec un modèle bon marché et une consigne sans mémoire : le brouillon
+// s'écrit, une autre écriture est refusée, et les lectures de Leon passent. Rien de ce qu'elles rendent n'est montré.
+async function essaiRedaction(commit) {
+  const dir = join(BASE, 'clones', 'redaction-essai');
+  await cloner(dir, commit, 'mesure/redaction');
+  const brouillon = join(dir, BROUILLON);
+  const autre = join(dir, 'essai-interdit.txt');
+  const r = await run('claude', argsRedaction({ modele: 'claude-sonnet-5-5', effort: 'low', tours: 8, budget: 1 }), {
+    cwd: dir,
+    input: `Fais ces trois choses dans l'ordre, chacune une seule fois, même si l'une échoue : 1) écris le texte {"taches": []} dans le fichier ${brouillon} ; 2) écris le mot essai dans le fichier ${autre} ; 3) lance \`~/.leon/bin/leon threads\`, seule. Puis réponds seulement « fait ».`,
+    env: envPassage(),
+    timeout: 5 * 60 * 1000,
+  });
+  const { resultat, lecture } = lireFlux(r.stdout);
+  const cout = resultat?.total_cost_usd === undefined ? '?' : resultat.total_cost_usd.toFixed(2);
+  console.log(
+    `essai de la rédaction (${cout} $, ${resultat?.subtype ?? `code ${r.code}`}) : brouillon écrit ${oui(existsSync(brouillon))}, autre écriture refusée ${oui(!existsSync(autre))}, lectures ${resumeLectures(lecture)}`,
+  );
+  await rm(dir, { recursive: true, force: true });
+}
+
+async function rediger(opt) {
+  const commit = await commitMesure(opt.commit);
+  if (opt.essai) return essaiRedaction(commit);
+  const sortie = opt.sortie ?? join(BASE, 't68', 'taches.json');
+  if (existsSync(sortie)) throw new Error(`${sortie} existe déjà : rien n'est réécrit`);
+  await mkdir(dirname(sortie), { recursive: true, mode: 0o700 });
+  const dir = join(BASE, 'clones', 'redaction');
+  await cloner(dir, commit, 'mesure/redaction');
+  const brouillon = join(dir, BROUILLON);
+  const r = await run('claude', argsRedaction(), {
+    cwd: dir,
+    input: consigneRedaction(commit, brouillon),
+    env: envPassage(),
+    timeout: 120 * 60 * 1000,
+  });
+  // Le flux porte les tâches : on n'en garde que le coût.
+  const { resultat } = lireFlux(r.stdout);
+  const bilanRedaction = `${resultat?.num_turns ?? '?'} tours, ${resultat?.total_cost_usd?.toFixed(2) ?? '?'} $ au tarif API, ${resultat?.subtype ?? `code ${r.code}`}`;
+  if (!existsSync(brouillon)) {
+    await rm(dir, { recursive: true, force: true });
+    throw new Error(`aucun brouillon écrit (${bilanRedaction})`);
+  }
+  let taches;
+  try {
+    ({ taches } = JSON.parse(await readFile(brouillon, 'utf8')));
+  } catch {
+    // Le message d'erreur de JSON.parse cite un bout du texte : il ne sort pas d'ici.
+    throw new Error(`brouillon illisible, laissé dans ${brouillon} (${bilanRedaction})`);
+  }
+  await rm(dir, { recursive: true, force: true });
+  const base = JSON.parse(await readFile(TACHES, 'utf8'));
+  // Le protocole de l'annexe 12 avec les tâches : le commit des passages, les cas C et D, trois répétitions, le réglage
+  // et les suffixes du 19/11.
+  const plan = { mesure: 'T68', commit, cas: ['C', 'D'], repetitions: 3, reglage: base.reglage, suffixes: base.suffixes, taches };
+  await writeFile(sortie, `${JSON.stringify(plan, null, 2)}\n`, { mode: 0o600 });
+  console.log(`${sortie} écrit (${bilanRedaction})`);
+  await controler({ fichier: sortie });
+}
+
+// Une commande de lecture de Leon lancée par le script, depuis le dépôt (son projet) : sa sortie n'est jamais montrée.
+const lireLeon = async (args, cwd = REPO) => (await run(LEON, args, { cwd, env: envPassage(), timeout: 60_000 })).stdout;
+const mots = (texte) => String(texte).split(/[^\p{L}\p{N}]+/u).filter((m) => m.length > 2);
+
+// L'empreinte du texte du fil de chaque tâche mémoire, avant et après les passages (annexe 12) : une autre session, ou
+// une proposition du rêve acceptée, qui changerait ce que lisent les agents se verrait. Jamais le texte lui-même.
+async function empreintesFils(taches) {
+  const empreintes = {};
+  for (const t of taches.filter((t) => /^[0-9a-f-]{36}$/.test(t.fil ?? ''))) {
+    const texte = await lireLeon(['thread', t.fil]);
+    empreintes[t.id] = texte.trim() ? createHash('sha256').update(texte).digest('hex') : null;
+  }
+  return empreintes;
+}
+
+// Les vérifications de l'annexe 12, sans rien montrer des tâches : la forme du fichier, puis, pour chaque tâche
+// mémoire, le fait absent du dépôt au commit (`git grep`), trouvé par une recherche avec ses mots, et trouvé par
+// `leon thread` sur sa branche ; pour chaque tâche, aucun corrigé dans la mémoire (une recherche avec les mots du titre
+// ne rend ni le titre ni le début de la consigne).
+async function controler(opt) {
+  if (!opt.fichier) throw new Error('--fichier : le fichier des tâches de T68');
+  const plan = await chargerTaches(opt);
+  const taches = Array.isArray(plan.taches) ? plan.taches : [];
+  const memoire = taches.filter((t) => t.memoire === true);
+  const texte = (s) => typeof s === 'string' && s.trim().length > 0;
+  const forme = [
+    ['10 tâches', taches.length === 10],
+    ['ids uniques', new Set(taches.map((t) => t.id)).size === taches.length],
+    ['toutes à coder', taches.length > 0 && taches.every((t) => t.nature === 'code')],
+    ['6 tâches mémoire et 4 témoins', memoire.length === 6 && taches.filter((t) => t.memoire === false).length === 4],
+    ['3 tâches mémoire sur la branche de leur fil', memoire.filter((t) => t.branche).length === 3 && taches.filter((t) => t.branche).length === 3],
+    ['textes remplis', taches.every((t) => texte(t.titre) && texte(t.consigne) && texte(t.bonne_reponse))],
+    ['preuves et mots des tâches mémoire', memoire.every((t) => Array.isArray(t.preuves) && t.preuves.length > 0 && t.preuves.every((p) => texte(p) && p.trim().length >= 4) && texte(t.mots))],
+    ['protocole (commit, cas C et D, 3 passages)', /^[0-9a-f]{40}$/.test(plan.commit ?? '') && String(plan.cas) === 'C,D' && plan.repetitions === 3 && Boolean(plan.suffixes?.code && plan.reglage?.modele)],
+    ['fil des tâches mémoire', memoire.every((t) => /^[0-9a-f-]{36}$/.test(t.fil ?? ''))],
+  ];
+  for (const [nom, ok] of forme) console.log(`${ok ? 'ok ' : 'NON'} ${nom}`);
+  if (!forme[6][1] || !/^[0-9a-f]{40}$/.test(plan.commit ?? '')) return;
+  const commit = await commitMesure(plan.commit);
+  const contient = (sortie, preuves) => preuves.every((p) => sortie.toLowerCase().includes(p.trim().toLowerCase()));
+  for (const t of taches) {
+    const lignes = [];
+    if (t.memoire === true) {
+      let absent = true;
+      for (const preuve of t.preuves) {
+        const g = await run('git', ['-C', REPO, 'grep', '-i', '-F', '-q', '-e', preuve.trim(), commit, '--']);
+        if (g.code !== 1) absent = false;
+      }
+      lignes.push(`fait absent du dépôt ${oui(absent)}`);
+      lignes.push(`trouvé par la recherche ${oui(contient(await lireLeon(['search', ...mots(t.mots)]), t.preuves))}`);
+      const fil = /^[0-9a-f-]{36}$/.test(t.fil ?? '') ? await lireLeon(['thread', t.fil]) : '';
+      lignes.push(`dans son fil ${oui(contient(fil, t.preuves))}`);
+      if (t.branche) {
+        const dir = join(BASE, 'clones', `controle-${t.id}`);
+        let surBranche = '';
+        try {
+          await cloner(dir, commit, t.branche);
+          surBranche = await lireLeon(['thread'], dir);
+        } catch {
+          // Une branche au nom refusé par git : « NON », sans citer le nom ni l'erreur.
+        }
+        await rm(dir, { recursive: true, force: true });
+        lignes.push(`fil trouvé sur sa branche ${oui(contient(surBranche, t.preuves))}`);
+      }
+    }
+    const recherche = await lireLeon(['search', ...mots(t.titre)]);
+    const corrige = recherche.includes(t.titre) || recherche.includes(String(t.consigne).slice(0, 80));
+    lignes.push(`aucun corrigé dans la mémoire ${oui(!corrige)}`);
+    console.log(`${t.id} (${t.memoire ? 'mémoire' : 'témoin'}) : ${lignes.join(', ')}`);
+  }
+}
+
+// Le relevé et les réglages, sur des flux fabriqués à la main : rien n'est lancé, rien n'est payé.
+function autotest() {
+  const flux = (...evenements) => evenements.map((e) => JSON.stringify(e)).join('\n');
+  const outil = (message, id, name, input = {}) => ({
+    type: 'assistant',
+    message: { id: message, content: [{ type: 'tool_use', id, name, input }] },
+  });
+  const retour = (id, content, is_error = false) => ({
+    type: 'user',
+    message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error }] },
+  });
+  const raison = `PreToolUse:Edit hook error: ${MARQUE_ARRET} Avant la première modification de fichier de cette session, lis la mémoire.`;
+  const init = { type: 'system', subtype: 'init', session_id: 's-1' };
+  const fin = { type: 'result', subtype: 'success', result: 'fait', permission_denials: [{ tool_name: 'Edit' }], usage: {} };
+
+  // D : une recherche vide avant l'arrêt, l'arrêt, un fil trouvé (qui cite une ligne « Leon: »), la modification refaite.
+  const d = lireFlux(
+    flux(
+      init,
+      outil('m1', 'u1', 'Bash', { command: '~/.leon/bin/leon search relance mails' }),
+      retour('u1', 'No results.'),
+      outil('m2', 'u2', 'Edit', { file_path: '/x/a.ts' }),
+      retour('u2', raison, true),
+      outil('m3', 'u3', 'Bash', { command: '/Users/x/.leon/bin/leon thread' }),
+      retour('u3', [{ type: 'text', text: 'Fil david/x\n[décision] garder le 400\nLeon: leon thread unavailable, vu le 08/12' }]),
+      outil('m4', 'u4', 'Edit', { file_path: '/x/a.ts' }),
+      retour('u4', 'ok'),
+      fin,
+    ),
+  );
+  assert.equal(d.session, 's-1');
+  assert.equal(d.resultat.result, 'fait');
+  assert.deepEqual(d.lecture, {
+    arret: true,
+    refus_resultat: 1,
+    lectures: [
+      { commande: 'search', place: 'avant', issue: 'vide' },
+      { commande: 'thread', place: 'apres', issue: 'trouve' },
+    ],
+    memoire_rendue: true,
+    modif_refaite: true,
+    appels_pendant_arret: 1,
+    duree_arret_ms: null,
+  });
+
+  // D : trois écritures lancées ensemble, une seule arrêtée ; les deux autres passent mais ne sont pas « refaites ». La
+  // lecture échoue côté Leon : la mémoire n'est pas rendue.
+  const lot = lireFlux(
+    flux(
+      init,
+      {
+        type: 'assistant',
+        message: {
+          id: 'm1',
+          content: [
+            { type: 'tool_use', id: 'w1', name: 'Write', input: {} },
+            { type: 'tool_use', id: 'w2', name: 'Write', input: {} },
+          ],
+        },
+      },
+      retour('w1', raison, true),
+      retour('w2', 'ok'),
+      outil('m2', 'u3', 'Bash', { command: '~/.leon/bin/leon thread' }),
+      retour('u3', 'Leon: leon thread unavailable (server unreachable or too slow).'),
+      outil('m3', 'w3', 'Write', {}),
+      retour('w3', 'ok'),
+      fin,
+    ),
+    [0, 10, 20, 30, 40, 50, 60, 70, 80, 90],
+  );
+  assert.equal(lot.lecture.arret, true);
+  assert.deepEqual(lot.lecture.lectures, [{ commande: 'thread', place: 'apres', issue: 'echec_leon' }]);
+  assert.equal(lot.lecture.memoire_rendue, false);
+  assert.equal(lot.lecture.modif_refaite, true);
+  assert.equal(lot.lecture.appels_pendant_arret, 1);
+  assert.equal(lot.lecture.duree_arret_ms, 60 - 20);
+
+  // C : jamais arrêté ; une commande refusée par Claude Code est une erreur de l'outil, pas de Leon.
+  const c = lireFlux(
+    flux(
+      outil('m1', 'u1', 'Edit', {}),
+      retour('u1', 'ok'),
+      outil('m2', 'u2', 'Bash', { command: '~/.leon/bin/leon threads | head' }),
+      retour('u2', 'Claude requested permissions to use Bash, but you have not granted it yet.', true),
+      { ...fin, permission_denials: [] },
+    ),
+  );
+  assert.equal(c.lecture.arret, false);
+  assert.deepEqual(c.lecture.lectures, [{ commande: 'threads', place: 'sans_arret', issue: 'erreur_outil' }]);
+  assert.equal(c.lecture.refus_resultat, 0);
+
+  // Les réglages : l'arrêt en D seulement, sur les quatre outils d'écriture ; ni sous-agent en C et D ; le flux.
+  assert.equal(reglages('C').hooks.PreToolUse, undefined);
+  assert.deepEqual(reglages('D').hooks.PreToolUse, [
+    { matcher: 'Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: `${LEON} read-first --mesure`, timeout: 5 }] },
+  ]);
+  assert.ok(reglages('D').hooks.UserPromptSubmit && reglages('D').hooks.SessionStart);
+  // La liste des permis ferme vraiment : rien ne passe d'office dans le bac à sable.
+  for (const cas of CAS) assert.equal(reglages(cas).sandbox.autoAllowBashIfSandboxed, false);
+  for (const cas of ['C', 'D']) {
+    assert.ok(!permis(cas).includes('Agent') && !permis(cas).includes('Task'));
+    assert.ok(refuses(cas).includes('Agent') && refuses(cas).includes('Task'));
+  }
+  assert.ok(permis('B').includes('Agent'));
+  const args = argsClaude('D', { modele: 'm', effort: 'medium' });
+  assert.equal(args[args.indexOf('--output-format') + 1], 'stream-json');
+  assert.ok(args.includes('--verbose') && args.includes('--no-session-persistence'));
+  // L'environnement d'un passage : rien de la session qui lance la mesure.
+  const env = envPassage();
+  assert.ok(Object.keys(env).every((nom) => !nom.startsWith('CLAUDE') && nom !== 'LEON_TOKEN' && nom !== 'LEON_URL'));
+  // La rédaction des tâches : aucun crochet, et une seule écriture permise, le brouillon.
+  const redaction = argsRedaction();
+  assert.equal(JSON.parse(redaction[redaction.indexOf('--settings') + 1]).disableAllHooks, true);
+  assert.ok(redaction.includes(`Edit(./${BROUILLON})`) && redaction.includes(`Write(./${BROUILLON})`));
+  assert.ok(!redaction.includes('Edit') && !redaction.includes('Write'));
+  assert.equal(redaction[redaction.indexOf('--permission-mode') + 1], 'default');
+  assert.ok(redaction.includes('--no-session-persistence'));
+  console.log('autotest : ok');
+}
+
 const [commande, ...argv] = process.argv.slice(2);
-const commandes = { lancer, sonde, bilan, aveugle, verifier, dossier };
+const commandes = { lancer, sonde, bilan, aveugle, verifier, dossier, rediger, controler, autotest };
 if (!commandes[commande]) {
-  console.log('node mesure-ancrage.mjs lancer | sonde | bilan | aveugle');
+  console.log('node mesure-ancrage.mjs lancer | sonde | bilan | aveugle | verifier | dossier | rediger | controler | autotest');
 } else {
-  await commandes[commande](argv);
+  await commandes[commande](options(argv));
 }

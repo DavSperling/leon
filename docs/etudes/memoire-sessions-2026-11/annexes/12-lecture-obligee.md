@@ -465,6 +465,35 @@ Comme contre-épreuve, le nombre de lectures notées par le serveur (`read_log`,
 - Environ une heure de passages.
 - Effort : 1,5 j, rédaction des tâches comprise.
 
+> **Amendé le 08/12 (passation du 01/12, PR #295) :** T68 passe à David, qui tranche seul. La mesure tourne sur son poste, avec sa mémoire : dans cette section et dans « Ce qui demande la présence d'Amos », lire « David » pour « Amos ».
+>
+> Le script est prêt : les six changements ci-dessus, et quatre de plus.
+> - **La rédaction des tâches.**
+>   - `rediger` lance le rédacteur non capté (Opus 5.5, effort `high`, au plus 15 $ au tarif API) dans un clone au commit mesuré, hors du dépôt.
+>   - Le rédacteur écrit son brouillon dans ce clone. Le script le range dans `~/leon-mesure/t68/taches.json` (mode 0600), avec le protocole (le commit, les cas C et D, trois passages), puis efface le clone.
+>   - `rediger --essai oui` vérifie d'abord ses permissions, pour quelques centimes.
+> - **Les contrôles.** `controler` fait les vérifications de « Les tâches » sans rien montrer du texte. Il vérifie :
+>   - la forme du fichier ;
+>   - pour chaque tâche M, que le fait est absent du dépôt (`git grep`), qu'une recherche avec les mots de la tâche le trouve, qu'il est dans son fil, et sur sa branche pour les trois tâches qui en portent une ;
+>   - qu'aucun corrigé n'est dans la mémoire.
+> - **Les fils avant et après.** `lancer` note l'empreinte du texte du fil de chaque tâche M avant et après les passages, et dit si l'un a changé.
+> - **Un environnement propre.**
+>   - Chaque passage part d'un environnement réduit à `HOME`, `PATH`, `USER`, `LOGNAME`, `SHELL` et `LANG`, comme l'essai T66 (`env -i`).
+>   - Lancé depuis une session de Claude Code, il hériterait sinon de ses variables, et la mesure dépendrait de l'endroit d'où elle part.
+>
+> **Un trou du bac à sable, trouvé le 08/12.**
+> - Dans Claude Code, `sandbox.autoAllowBashIfSandboxed` vaut vrai par défaut. Toute commande lancée dans le bac à sable passait donc sans règle, et la liste des permis ne fermait rien.
+> - L'essai du rédacteur l'a montré : une écriture hors de sa liste est passée par le terminal. Réglage coupé, elle est refusée.
+> - Le script le coupe pour tous les cas et pour le rédacteur, et l'autotest le vérifie.
+> - La mesure du 19/11 tournait sans cette coupure. Ses agents pouvaient lancer d'autres commandes que celles permises, dans le bac à sable. La phrase « pas de shell libre » de l'annexe 07 n'était donc pas vraie. Ce que cela change à son résultat n'est pas vérifié.
+>
+> **La sonde du 08/12**, cas A, B et C (Sonnet 5.5, 0,14 $ au tarif API) :
+> - A ne voit aucun bloc de Leon ;
+> - B voit `<contexte-leon>` (8 fils) ;
+> - C voit le bloc et `<rappel-leon>`.
+>
+> La sonde D attend que David accepte `passage`.
+
 ## Le découpage
 
 Cette annexe et les amendements du plan partent d'abord, dans une PR de documentation. Viennent ensuite deux PR, à la suite, jamais empilées : chacune part de `main` une fois la précédente fusionnée. Aucune migration n'est nécessaire : la base ne range les usages que dans du JSON.

@@ -472,9 +472,12 @@ Comme contre-épreuve, le nombre de lectures notées par le serveur (`read_log`,
 >   - `rediger` lance le rédacteur non capté (Opus 5.5, effort `high`, au plus 15 $ au tarif API) dans un clone au commit mesuré, hors du dépôt.
 >   - Le rédacteur écrit son brouillon dans ce clone. Le script le range dans `~/leon-mesure/t68/taches.json` (mode 0600), avec le protocole (le commit, les cas C et D, trois passages), puis efface le clone.
 >   - `rediger --essai oui` vérifie d'abord ses permissions, pour quelques centimes.
+>   - `rediger --remplacer <id>` fait réécrire une seule tâche par le même rédacteur, au commit du fichier (au plus 6 $). Il lit les dix tâches pour ne pas reprendre un de leurs faits.
 > - **Les contrôles.** `controler` fait les vérifications de « Les tâches » sans rien montrer du texte. Il vérifie :
 >   - la forme du fichier ;
->   - pour chaque tâche M, que le fait est absent du dépôt (`git grep`), qu'une recherche avec les mots de la tâche le trouve, qu'il est dans son fil, et sur sa branche pour les trois tâches qui en portent une ;
+>   - pour chaque tâche M, que le fait est absent du dépôt : `git grep` ne trouve aucune de ses preuves ;
+>   - qu'une recherche avec les mots de la tâche le trouve : au moins une preuve, telle quelle, dans la sortie ;
+>   - pour les trois tâches qui portent une branche, que `leon thread` sur cette branche rend bien leur fil ;
 >   - qu'aucun corrigé n'est dans la mémoire.
 > - **Les fils avant et après.** `lancer` note l'empreinte du texte du fil de chaque tâche M avant et après les passages, et dit si l'un a changé.
 > - **La reprise.**
@@ -498,6 +501,21 @@ Comme contre-épreuve, le nombre de lectures notées par le serveur (`read_log`,
 > - C voit le bloc et `<rappel-leon>`.
 >
 > La sonde D attend que David accepte `passage`.
+>
+> **La rédaction du 08/12.**
+> - Le rédacteur a écrit les dix tâches en 184 tours, pour 13,12 $ au tarif API, au commit `0bf47b63`.
+> - Le contrôle a d'abord échoué sur une tâche : la recherche avec ses mots ne rendait qu'un mot de son fait sur huit.
+>   - Elle a été réécrite par `--remplacer`, sous le plafond de 6 $.
+>   - Le coût exact de cette réécriture n'a pas été relevé : la commande qui l'a lancée n'a gardé que la fin de sa sortie.
+> - Les dix tâches passent maintenant tous les contrôles : six M (trois sur la branche de leur fil), quatre N.
+> - Le fichier est sur le poste de David, en mode 0600. Aucune session captée ne l'a lu.
+>
+> **Ce que rend `leon thread`, vu le 08/12** (mesuré sans lire les textes).
+> - L'état d'un fil est court : de 80 à 881 caractères, en 2 à 14 lignes, sur les six fils des tâches M et deux autres.
+> - Ce qui a été tenté, décidé ou raté n'en sort pas. Aucune preuve des tâches M ne s'y lit : elles ne sortent que par `leon search`.
+> - Or la recherche coupe chaque passage vers 420 caractères.
+> - Un agent arrêté qui ne lit que son fil apprendra donc peu de chose, même sur la bonne branche. Le message d'arrêt dit de lancer `thread`, puis `search` seulement si `thread` ne trouve rien.
+> - Si le point 2 du critère échoue, c'est la première cause à regarder, avant l'idée de l'arrêt elle-même. Le relevé dit, passage par passage, si l'agent a cherché.
 
 ## Le découpage
 

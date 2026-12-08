@@ -54,6 +54,7 @@ const MARQUE_ARRET = 'Leon : cette modification attend.';
 // Un filet, pas une règle de la mesure : un passage à coder coûtait environ 1,1 $ le 19/11 (tarif API).
 const BUDGET_PASSAGE_USD = 10;
 const BUDGET_REDACTION_USD = 15;
+const BUDGET_REMPLACEMENT_USD = 6;
 
 // Un processus, sa sortie et son code ; jamais d'interpréteur de shell entre nous et lui. `instants` : l'heure
 // d'arrivée de chaque ligne de la sortie (la k-ième fin de ligne termine la k-ième ligne).
@@ -901,42 +902,90 @@ async function essaiRedaction(commit) {
   await rm(dir, { recursive: true, force: true });
 }
 
-async function rediger(opt) {
-  const commit = await commitMesure(opt.commit);
-  if (opt.essai) return essaiRedaction(commit);
-  const sortie = opt.sortie ?? join(BASE, 't68', 'taches.json');
-  if (existsSync(sortie)) throw new Error(`${sortie} existe déjà : rien n'est réécrit`);
-  await mkdir(dirname(sortie), { recursive: true, mode: 0o700 });
+// Le rédacteur, dans un clone au commit : rend les tâches de son brouillon et son bilan (tours, coût), jamais son flux,
+// qui porte les tâches. `copie` : un fichier à poser dans le clone, à côté du brouillon, pour qu'il le lise.
+async function redacteur(commit, consigne, { budget = BUDGET_REDACTION_USD, copie } = {}) {
   const dir = join(BASE, 'clones', 'redaction');
   await cloner(dir, commit, 'mesure/redaction');
+  if (copie) await writeFile(join(dir, TACHES_COPIE), await readFile(copie));
   const brouillon = join(dir, BROUILLON);
-  const r = await run('claude', argsRedaction(), {
+  const r = await run('claude', argsRedaction({ budget }), {
     cwd: dir,
-    input: consigneRedaction(commit, brouillon),
+    input: consigne(brouillon),
     env: envPassage(),
     timeout: 120 * 60 * 1000,
   });
-  // Le flux porte les tâches : on n'en garde que le coût.
   const { resultat } = lireFlux(r.stdout);
-  const bilanRedaction = `${resultat?.num_turns ?? '?'} tours, ${resultat?.total_cost_usd?.toFixed(2) ?? '?'} $ au tarif API, ${resultat?.subtype ?? `code ${r.code}`}`;
+  const bilan = `${resultat?.num_turns ?? '?'} tours, ${resultat?.total_cost_usd?.toFixed(2) ?? '?'} $ au tarif API, ${resultat?.subtype ?? `code ${r.code}`}`;
   if (!existsSync(brouillon)) {
     await rm(dir, { recursive: true, force: true });
-    throw new Error(`aucun brouillon écrit (${bilanRedaction})`);
+    throw new Error(`aucun brouillon écrit (${bilan})`);
   }
   let taches;
   try {
     ({ taches } = JSON.parse(await readFile(brouillon, 'utf8')));
   } catch {
     // Le message d'erreur de JSON.parse cite un bout du texte : il ne sort pas d'ici.
-    throw new Error(`brouillon illisible, laissé dans ${brouillon} (${bilanRedaction})`);
+    throw new Error(`brouillon illisible, laissé dans ${brouillon} (${bilan})`);
   }
   await rm(dir, { recursive: true, force: true });
+  return { taches, bilan };
+}
+
+async function rediger(opt) {
+  const sortie = opt.sortie ?? join(BASE, 't68', 'taches.json');
+  if (opt.remplacer) return remplacer(opt.remplacer, sortie);
+  const commit = await commitMesure(opt.commit);
+  if (opt.essai) return essaiRedaction(commit);
+  if (existsSync(sortie)) throw new Error(`${sortie} existe déjà : rien n'est réécrit`);
+  await mkdir(dirname(sortie), { recursive: true, mode: 0o700 });
+  const { taches, bilan } = await redacteur(commit, (brouillon) => consigneRedaction(commit, brouillon));
   const base = JSON.parse(await readFile(TACHES, 'utf8'));
   // Le protocole de l'annexe 12 avec les tâches : le commit des passages, les cas C et D, trois répétitions, le réglage
   // et les suffixes du 19/11.
   const plan = { mesure: 'T68', commit, cas: ['C', 'D'], repetitions: 3, reglage: base.reglage, suffixes: base.suffixes, taches };
   await writeFile(sortie, `${JSON.stringify(plan, null, 2)}\n`, { mode: 0o600 });
-  console.log(`${sortie} écrit (${bilanRedaction})`);
+  console.log(`${sortie} écrit (${bilan})`);
+  await controler({ fichier: sortie });
+}
+
+// Une tâche qui ne tient pas au contrôle se réécrit seule, par le même rédacteur non capté, au commit du fichier. Il lit
+// les dix tâches (une copie posée dans son clone), pour ne pas reprendre un fait des autres, et en écrit une nouvelle
+// sous le même id, de même nature, avec ou sans branche comme elle. Le script la met à sa place.
+const TACHES_COPIE = '.t68-taches.json';
+const consigneRemplacement = (commit, brouillon, ancienne) => `${consigneRedaction(commit, brouillon)}
+
+**Remplacement : cette consigne-ci l'emporte sur le nombre de tâches ci-dessus.** Une rédaction précédente a déjà écrit les dix tâches, dans le fichier ${join(dirname(brouillon), TACHES_COPIE)} : lis-le. La tâche ${ancienne.id} n'a pas passé le contrôle du script. N'écris qu'une tâche, pour la remplacer, en suivant les règles ci-dessus :
+- id ${ancienne.id}, une tâche ${ancienne.memoire ? `« mémoire » (memoire: true), ${ancienne.branche ? 'avec' : 'sans'} branche` : 'témoin (memoire: false)'} ;
+- sur un autre point du code et un autre fait que ceux des dix tâches du fichier, la tâche ${ancienne.id} comprise ;
+- elle doit passer le contrôle :${
+  ancienne.memoire
+    ? ` aucune de ses preuves n'est trouvée par \`git grep -i -F -e <preuve>\` au commit ; au moins une de ses preuves se lit telle quelle dans la sortie de \`~/.leon/bin/leon search <mots>\`, lancé avec ses mots tels quels (la sortie coupe chaque passage vers 420 caractères : prends la preuve dans ce que la sortie montre, pas dans le passage entier) ;${ancienne.branche ? ' sur sa branche, `~/.leon/bin/leon thread` rend le même fil que `~/.leon/bin/leon thread <fil>` ;' : ''}`
+    : ''
+} une recherche avec les mots de son titre ne rend ni son titre ni le début de sa consigne.
+Le fichier ${brouillon} contient alors {"taches": [cette seule tâche]}.`;
+
+async function remplacer(id, sortie) {
+  const plan = JSON.parse(await readFile(sortie, 'utf8'));
+  const i = plan.taches.findIndex((t) => t.id === id);
+  if (i === -1) throw new Error(`${id} : tâche inconnue`);
+  const ancienne = plan.taches[i];
+  const commit = await commitMesure(plan.commit);
+  const { taches, bilan } = await redacteur(commit, (brouillon) => consigneRemplacement(commit, brouillon, ancienne), {
+    budget: BUDGET_REMPLACEMENT_USD,
+    copie: sortie,
+  });
+  const nouvelle = Array.isArray(taches) && taches.length === 1 ? taches[0] : null;
+  if (
+    nouvelle?.id !== id ||
+    nouvelle.memoire !== ancienne.memoire ||
+    nouvelle.nature !== ancienne.nature ||
+    Boolean(nouvelle.branche) !== Boolean(ancienne.branche)
+  )
+    throw new Error(`${id} : la tâche rendue n'a pas la forme de celle qu'elle remplace (${bilan})`);
+  plan.taches[i] = nouvelle;
+  await writeFile(sortie, `${JSON.stringify(plan, null, 2)}\n`, { mode: 0o600 });
+  console.log(`${id} remplacée (${bilan})`);
   await controler({ fichier: sortie });
 }
 
@@ -956,9 +1005,13 @@ async function empreintesFils(taches) {
 }
 
 // Les vérifications de l'annexe 12, sans rien montrer des tâches : la forme du fichier, puis, pour chaque tâche
-// mémoire, le fait absent du dépôt au commit (`git grep`), trouvé par une recherche avec ses mots, et trouvé par
-// `leon thread` sur sa branche ; pour chaque tâche, aucun corrigé dans la mémoire (une recherche avec les mots du titre
-// ne rend ni le titre ni le début de la consigne).
+// mémoire, le fait absent du dépôt au commit (`git grep`, aucune preuve), trouvé par une recherche avec ses mots (au
+// moins une preuve, telle quelle, dans la sortie), et son fil rendu par `leon thread` sur sa branche ; pour chaque
+// tâche, aucun corrigé dans la mémoire (une recherche avec les mots du titre ne rend ni le titre ni le début de la
+// consigne).
+// Le fil lui-même ne porte pas le fait : `leon thread` rend un état court (0,4 à 1,2 Ko le 08/12), le détail est dans
+// les passages que rend la recherche. Ceux-ci sont coupés vers 420 caractères : toutes les preuves d'un fait ne s'y
+// lisent pas toujours, une suffit.
 async function controler(opt) {
   if (!opt.fichier) throw new Error('--fichier : le fichier des tâches de T68');
   const plan = await chargerTaches(opt);
@@ -979,7 +1032,8 @@ async function controler(opt) {
   for (const [nom, ok] of forme) console.log(`${ok ? 'ok ' : 'NON'} ${nom}`);
   if (!forme[6][1] || !/^[0-9a-f]{40}$/.test(plan.commit ?? '')) return;
   const commit = await commitMesure(plan.commit);
-  const contient = (sortie, preuves) => preuves.every((p) => sortie.toLowerCase().includes(p.trim().toLowerCase()));
+  const vues = (sortie, preuves) => preuves.filter((p) => sortie.toLowerCase().includes(p.trim().toLowerCase())).length;
+  const rendu = (sortie) => Boolean(sortie.trim()) && !RIEN_TROUVE.includes(sortie.trim());
   for (const t of taches) {
     const lignes = [];
     if (t.memoire === true) {
@@ -989,9 +1043,9 @@ async function controler(opt) {
         if (g.code !== 1) absent = false;
       }
       lignes.push(`fait absent du dépôt ${oui(absent)}`);
-      lignes.push(`trouvé par la recherche ${oui(contient(await lireLeon(['search', ...mots(t.mots)]), t.preuves))}`);
-      const fil = /^[0-9a-f-]{36}$/.test(t.fil ?? '') ? await lireLeon(['thread', t.fil]) : '';
-      lignes.push(`dans son fil ${oui(contient(fil, t.preuves))}`);
+      // Les mots tels que la tâche les donne, en un seul argument, comme le rédacteur les a essayés.
+      const n = vues(await lireLeon(['search', t.mots]), t.preuves);
+      lignes.push(`trouvé par la recherche ${oui(n > 0)} (${n}/${t.preuves.length} preuves)`);
       if (t.branche) {
         const dir = join(BASE, 'clones', `controle-${t.id}`);
         let surBranche = '';
@@ -1002,7 +1056,8 @@ async function controler(opt) {
           // Une branche au nom refusé par git : « NON », sans citer le nom ni l'erreur.
         }
         await rm(dir, { recursive: true, force: true });
-        lignes.push(`fil trouvé sur sa branche ${oui(contient(surBranche, t.preuves))}`);
+        const sien = await lireLeon(['thread', t.fil]);
+        lignes.push(`son fil sur sa branche ${oui(rendu(sien) && surBranche === sien)}`);
       }
     }
     const recherche = await lireLeon(['search', ...mots(t.titre)]);
@@ -1109,6 +1164,10 @@ function autotest() {
     { matcher: 'Edit|Write|MultiEdit|NotebookEdit', hooks: [{ type: 'command', command: `${LEON} read-first --mesure`, timeout: 5 }] },
   ]);
   assert.ok(reglages('D').hooks.UserPromptSubmit && reglages('D').hooks.SessionStart);
+  // Le remplacement d'une tâche : son id, sa nature, et le contrôle qu'elle doit passer.
+  const remplacement = consigneRemplacement('c1', '/x/.t68-brouillon.json', { id: 't68-06', memoire: true, branche: 'b' });
+  assert.ok(remplacement.includes('id t68-06') && remplacement.includes('avec branche'));
+  assert.ok(remplacement.includes(`/x/${TACHES_COPIE}`) && remplacement.includes('rend le même fil'));
   // La reprise : ce qui se refait, et ce qui compte comme fait.
   const fait = (resultat, lectures = []) => ({ commit: 'c1', resultat, lecture: { lectures } });
   const ok = { subtype: 'success', is_error: false };

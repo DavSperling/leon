@@ -532,6 +532,12 @@ Comme contre-épreuve, le nombre de lectures notées par le serveur (`read_log`,
 > - Or la recherche coupe chaque passage vers 420 caractères.
 > - Un agent arrêté qui ne lit que son fil apprendra donc peu de chose, même sur la bonne branche. Le message d'arrêt dit de lancer `thread`, puis `search` seulement si `thread` ne trouve rien.
 > - Si le point 2 du critère échoue, c'est la première cause à regarder, avant l'idée de l'arrêt elle-même. Le relevé dit, passage par passage, si l'agent a cherché.
+>
+> **Le message V3 (09/12, PR #325).**
+> - David a tranché après la sonde D : l'arrêt demande le fil de la branche, puis toujours une recherche avec quelques mots de la tâche. Le message le justifie à l'agent : « le fil dit où en est la branche, la recherche rend les faits ».
+> - Avec plusieurs commandes, la fin devient « Si une commande échoue, n'insiste pas : passe à la suite. »
+> - La phrase d'accord de `leon setup` suit (« then a search », au lieu de « or else a search »). Un accord déjà donné reste valable : il ne dépend pas du texte.
+> - T68 mesure donc le V3, et non plus le V2 du 23/11.
 
 ## Le découpage
 

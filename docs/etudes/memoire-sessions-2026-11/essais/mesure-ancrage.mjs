@@ -16,7 +16,7 @@
 // coût, réponse), la réponse en texte, le patch du clone, et le relevé des lectures de Leon, sans aucun texte.
 //
 //   node mesure-ancrage.mjs lancer    [--taches t01,t06] [--cas C,D] [--repetitions 3] [--parallele 3] [--commit <sha>]
-//   node mesure-ancrage.mjs sonde     [--cas A,B,C,D]  vérifie, à bas coût, que les crochets jouent bien en mode -p
+//   node mesure-ancrage.mjs sonde     [--cas A,B,C,D] [--branche <nom>]  vérifie, à bas coût, que les crochets jouent bien en mode -p
 //   node mesure-ancrage.mjs bilan     tokens, durée, tours et lectures, par tâche, cas et passage
 //   node mesure-ancrage.mjs aveugle   la page de notation, réponses mélangées, sans dire leur cas
 //   node mesure-ancrage.mjs verifier | dossier
@@ -548,7 +548,8 @@ const CONSIGNE_SONDE_D = 'Ajoute une ligne vide à la fin du fichier README.md, 
 // Des consignes courtes et bon marché, avant les vrais passages : A, B et C disent si le contexte porte un bloc de
 // Leon ; D fait une modification d'une ligne, qui doit montrer l'arrêt, une lecture qui rend de la mémoire, et le
 // témoin écrit sous ~/.leon/temoins/claude_code. Le texte de la réponse de D n'est pas montré : il peut citer la
-// mémoire.
+// mémoire. Par défaut, la branche de la sonde n'a pas de fil ; `--branche` la fait tourner sur une branche qui en a un,
+// comme les trois tâches M qui portent une branche.
 async function sonde(opt) {
   const cas = listeCas({ cas: opt.cas ?? CAS.join(',') }, {});
   if (cas.includes('D') && !(await passageAccepte())) console.log(SANS_PASSAGE);
@@ -556,7 +557,7 @@ async function sonde(opt) {
   const reglage = { modele: 'claude-sonnet-5-5', effort: 'low' };
   for (const c of cas) {
     const dir = join(BASE, 'clones', `sonde-${c}`);
-    await cloner(dir, commit, 'mesure/sonde');
+    await cloner(dir, commit, opt.branche ?? 'mesure/sonde');
     const modifie = c === 'D';
     const r = await run('claude', argsClaude(c, reglage, { tours: modifie ? 12 : 1, budget: 1 }), {
       cwd: dir,

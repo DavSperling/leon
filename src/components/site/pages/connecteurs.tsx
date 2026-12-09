@@ -20,6 +20,7 @@ export function ConnecteursPage() {
   return (
     <div className="s-page">
       <PageHero
+        storm
         title={t('heroTitle', { count: TOOL_COUNT })}
         accent={t('heroAccent')}
         tone={2}

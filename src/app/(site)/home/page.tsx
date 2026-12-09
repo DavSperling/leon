@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getTranslations } from 'next-intl/server';
-import { HomeSignal } from '@/components/site/home/signal';
+import { Tempete } from '@/components/site/tempete/tempete';
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations('site.meta');
@@ -13,5 +13,5 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default function AccueilPage() {
-  return <HomeSignal />;
+  return <Tempete />;
 }

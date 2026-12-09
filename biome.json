@@ -21,6 +21,15 @@
     "rules": { "preset": "recommended" },
     "domains": { "next": "recommended", "react": "recommended" }
   },
-  "overrides": [{ "includes": ["src/components/ui/**"], "linter": { "enabled": false } }],
+  "overrides": [
+    { "includes": ["src/components/ui/**"], "linter": { "enabled": false } },
+    {
+      "includes": [
+        "src/components/site/tempete/scene.tsx",
+        "src/components/site/tempete/contact-shadows.tsx"
+      ],
+      "linter": { "rules": { "style": { "noNonNullAssertion": "off" } } }
+    }
+  ],
   "assist": { "actions": { "source": { "organizeImports": "on" } } }
 }

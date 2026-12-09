@@ -1,6 +1,6 @@
 /* biome-ignore-all lint/style/noDescendingSpecificity: les règles suivent l'ordre des sections de la page ; chacune vise sa propre classe s-. */
 /* Site public « Papier » (accueil, produit, cas d'usage, connecteurs, sécurité, tarifs, documentation) et l'en-tête des
-   pages de connexion. Une page blanche, des bandes de bureau bord à bord, deux bandes d'encre ; une grille de 12
+   pages de connexion. Une page de papier, des bandes de bureau bord à bord, deux bandes d'encre ; une grille de 12
    colonnes (marges 48/24/16, gouttières 24, 1344 px au plus) ; cinq tailles de texte hors fragments : 56 (titre), 40
    (sections ; 48 et 32 sur les pages intérieures), 18 (chapeau), 16 (texte), 13,5 (notes).
    Tout est dans son état final ici : le mouvement ne fait qu'ajouter l'arrivée, et il s'arrête avec la règle globale
@@ -24,11 +24,11 @@
   --s-r: 6px;
   --s-ease: cubic-bezier(0.16, 1, 0.3, 1);
   --s-ease-flag: cubic-bezier(0.34, 1.56, 0.64, 1);
-  /* la page, les bandes de bureau, les feuilles posées dessus */
-  --s-ground: var(--glass);
-  --s-desk: var(--bg);
-  --s-desk-2: #e6e6e1;
-  --s-desk-3: #dbdbd5;
+  /* la page (le papier de la tempête, celui de l'accueil), les bandes de bureau un ton plus bas, les feuilles posées dessus */
+  --s-ground: var(--bg);
+  --s-desk: #e7e7e1;
+  --s-desk-2: #dcdcd6;
+  --s-desk-3: #d0d0c9;
   --s-sheet: var(--glass);
   --s-shadow: 0 1px 0 rgba(15, 15, 13, 0.05), 0 16px 28px -16px rgba(15, 15, 13, 0.22);
   /* la bande d'encre (développeurs, en cours, pied) et le terminal posé dessus */
@@ -564,6 +564,44 @@ html:has(.s-nav) {
     margin-top: 56px;
     padding: 48px 0 44px;
     background: var(--s-desk);
+  }
+
+  /* Le haut dans l'œil de la tempête (tempete/stage.tsx) : la scène derrière, le texte empilé à gauche */
+  .s-top.s-top--storm {
+    padding-top: var(--s-nav-h);
+  }
+  .s-storm {
+    position: relative;
+    display: flex;
+    align-items: center;
+    height: clamp(560px, calc(100svh - var(--s-nav-h) - 112px), 760px);
+    overflow: hidden;
+  }
+  .s-storm__col {
+    max-width: min(100%, 52rem);
+  }
+  .s-storm .s-top__lead {
+    max-width: 34rem;
+    margin-top: 24px;
+  }
+  .s-storm .s-top__cta {
+    margin-top: 28px;
+  }
+  /* plein, pour rester lisible quand une feuille passe derrière */
+  .s-storm .s-btn--line {
+    background: var(--s-ground);
+  }
+  /* la bande de bureau qui suit touche la tempête : les feuilles glissent dessous */
+  .s-top--storm .s-stage,
+  .s-top--storm + .s-stage {
+    margin-top: 0;
+  }
+  @media (max-width: 1023px) {
+    .s-storm {
+      align-items: flex-start;
+      padding-top: 44px;
+      height: clamp(600px, calc(100svh - var(--s-nav-h) - 64px), 820px);
+    }
   }
   .s-sec {
     padding-block: var(--s-gap);

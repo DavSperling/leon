@@ -46,6 +46,7 @@ export function TarifsPage() {
   return (
     <div className="s-page">
       <PageHero
+        storm
         title={t('heroTitle')}
         accent={t('heroAccent')}
         tone={1}

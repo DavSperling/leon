@@ -6,7 +6,7 @@ import { SiteFooter } from './site-footer';
 import { SiteHeader } from './site-header';
 import './site.css';
 
-/** Cadre du site public (accueil, produit, cas d'usage, connecteurs…) : une page blanche, l'en-tête, le pied. */
+/** Cadre du site public (accueil, produit, cas d'usage, connecteurs…) : une page de papier, l'en-tête, le pied. */
 export function SiteShell({ children, footer = true }: { children: ReactNode; footer?: boolean }) {
   const t = useTranslations('site.shell');
   return (

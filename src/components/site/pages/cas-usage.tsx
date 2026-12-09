@@ -126,6 +126,7 @@ export function CasUsagePage() {
   return (
     <div className="s-page">
       <PageHero
+        storm
         title={t('heroTitle')}
         accent={t('heroAccent')}
         tone={4}

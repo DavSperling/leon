@@ -2,7 +2,6 @@
 
 import { useTranslations } from 'next-intl';
 import { type CSSProperties, type ReactNode, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { cn } from '@/lib/verre/cn';
 import { nb } from '@/lib/verre/nb';
 import { type Demo, type DemoSource, toolLabel } from './content';
@@ -293,26 +292,16 @@ export function DemoScene({
   demo,
   className,
   pile = true,
-  stage,
-  onSelect,
 }: {
   demo: Demo;
   className?: string;
   pile?: boolean;
-  /** L'accueil : la réponse s'écrit phrase par phrase (« load » au chargement, « calm » à une autre question, « end » :
-   *  déjà écrite). Le mouvement est en CSS (motion/motion.css). */
-  stage?: 'load' | 'calm' | 'end';
-  /** L'accueil : le mouvement enveloppe le choix d'une source (commit pose l'état, tout de suite). */
-  onSelect?: (n: number, commit: () => void) => void;
 }) {
   const [active, setActive] = useState(1);
   const shown = Math.min(active, Math.max(demo.sources.length, 1));
-  const pick = (n: number) => {
-    if (onSelect) onSelect(n, () => flushSync(() => setActive(n)));
-    else setActive(n);
-  };
+  const pick = setActive;
   return (
-    <div className={cn('s-grid items-center', className)} data-stage={stage}>
+    <div className={cn('s-grid items-center', className)}>
       <AnswerSheet
         demo={demo}
         active={shown}

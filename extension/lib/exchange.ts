@@ -37,8 +37,12 @@ export const CaptureRejectionSchema = z.object({
 export type CaptureRejection = z.infer<typeof CaptureRejectionSchema>;
 
 export const CAPTURE_MESSAGE_SOURCE = 'leon-capture';
+// La preuve de vie : un événement annulable que le script de la page envoie sur window ; le script isolé l'annule tant
+// que son extension vit.
+export const CAPTURE_ALIVE_EVENT = 'leon-capture-alive';
 // monde MAIN → monde isolé : window.postMessage({ source: CAPTURE_MESSAGE_SOURCE, exchange }, window.location.origin)
-// (ou { source, rejection } pour un rejet)
+// (ou { source, rejection } pour un rejet, { source, ready: true } pour demander l'état)
+// monde isolé → monde MAIN : window.postMessage({ source: CAPTURE_MESSAGE_SOURCE, capture }, window.location.origin)
 // monde isolé → service worker : browser.runtime.sendMessage({ type: 'leon/exchange', exchange })
 // (ou { type: 'leon/rejection', site, reason })
 export type CaptureMessage = { exchange: CapturedExchange } | { rejection: CaptureRejection };

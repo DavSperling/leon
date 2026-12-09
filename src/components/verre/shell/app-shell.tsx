@@ -9,7 +9,7 @@ import { Strokes } from '@/components/verre/ui/marks';
 import type { RendezVous } from '@/lib/agenda';
 import { cn } from '@/lib/verre/cn';
 import { ASK_ID, CommandPalette } from './command-palette';
-import { MobileMenu } from './mobile-bar';
+import { MobileMenu, MobileMenuContext } from './mobile-bar';
 import { PaletteContext, usePalette } from './palette-context';
 import { EASE, EASE_FOLD, isDesktop, toggleRail, useRailCollapsed } from './rail';
 import { Sidebar, type SidebarData } from './sidebar';
@@ -25,16 +25,11 @@ export type AppShellProps = Viewer &
     briefs?: RendezVous[];
   };
 
-/**
- * Un seul endroit où demander par écran : la barre du haut ne se montre pas là où l'écran a son propre champ
- * (l'Accueil et les résultats d'une recherche, une discussion, une nouvelle discussion).
- */
+/** Le champ de la barre du haut : il ouvre la barre de commande. */
 function AskBar() {
   const t = useTranslations('shell');
   const { openPalette } = usePalette();
   const modKey = useModKey();
-  const pathname = usePathname();
-  if (pathname === '/' || pathname.startsWith('/discussions')) return null;
   return (
     <button
       type="button"
@@ -42,7 +37,7 @@ function AskBar() {
       onClick={openPalette}
       aria-haspopup="dialog"
       aria-keyshortcuts="Meta+K Control+K"
-      className="group flex h-[52px] w-[min(720px,100%)] min-w-0 cursor-text items-center gap-3.5 rounded-card border border-line bg-sheet pr-3.5 pl-[18px] text-left text-lead text-muted shadow-sheet transition-[border-color,box-shadow] duration-150 hover:border-line-strong hover:shadow-lift max-shell:h-12 max-shell:flex-1 max-shell:pl-3.5"
+      className="group flex h-[52px] w-[min(720px,100%)] min-w-0 cursor-text items-center gap-3.5 rounded-card border border-line bg-sheet pr-3.5 pl-[18px] text-left text-lead text-muted shadow-sheet transition-[border-color,box-shadow] duration-150 hover:border-line-strong hover:shadow-lift max-shell:h-11 max-shell:flex-1 max-shell:pl-3.5"
     >
       <Strokes />
       <span className="min-w-0 flex-1 truncate">{t('askOrSearch')}</span>
@@ -68,6 +63,7 @@ export function AppShell({
   ...viewer
 }: AppShellProps) {
   const t = useTranslations('shell');
+  const nav = useTranslations('navigation');
   const pathname = usePathname();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [stuck, setStuck] = useState(false);
@@ -76,6 +72,7 @@ export function AppShell({
   const shownPath = useRef(pathname);
   const collapsed = useRailCollapsed();
   const side = { recents, reconnect, stale };
+  const menu = <MobileMenu {...viewer} {...side} />;
 
   // ⌘K / Ctrl+K ouvre ou ferme la barre de commande ; là où l'écran a son propre champ, il y va. « [ » replie ou déplie la barre latérale
   // (comme Linear), sauf dans un champ, une fenêtre ou un menu ; ⌘[ reste « page précédente », AltGr et ⌥ (le « [ » des
@@ -173,36 +170,47 @@ export function AppShell({
       </a>
       <Sidebar {...viewer} {...side} className="max-shell:hidden" />
       {/* La page, dessin de la maquette du 02/12 : une carte posée à côté de la barre, qui défile d'elle-même. Sous
-          861 px, la fenêtre défile et la bande du haut porte le bouton du menu et la barre où l'on demande. */}
-      <main
-        ref={mainRef}
-        id="contenu"
-        tabIndex={-1}
-        className={cn(
-          'outline-none max-shell:min-h-dvh max-shell:overflow-x-clip max-shell:px-[var(--gut)] max-shell:pb-6',
-          'shell:fixed shell:top-2 shell:right-2 shell:bottom-2 shell:z-10 shell:overflow-y-auto shell:overscroll-contain shell:rounded-[22px] shell:border shell:border-line shell:bg-sheet shell:shadow-[0_1px_3px_rgba(15,15,13,0.05)] shell:transition-[left]',
-          EASE,
-          collapsed ? cn('shell:left-[var(--rail-w)]', EASE_FOLD) : 'shell:left-[var(--side-w)]',
-        )}
-      >
-        <div
+          861 px, la fenêtre défile sous une seule barre en haut (56 px) : le menu, puis le champ où l'on demande. */}
+      <MobileMenuContext.Provider value={menu}>
+        <main
+          ref={mainRef}
+          id="contenu"
+          tabIndex={-1}
           className={cn(
-            'sticky top-0 z-20 -mx-[var(--gut)] flex gap-2 bg-desk px-[var(--gut)] pt-[var(--inset)] pb-2 transition-shadow duration-150 shell:hidden',
-            stuck && 'shadow-[0_1px_0_var(--line)]',
+            'group/main outline-none max-shell:min-h-dvh max-shell:overflow-x-clip max-shell:px-[var(--gut)] max-shell:pb-6 max-shell:has-[[data-page=pleine]]:pb-0',
+            'shell:fixed shell:top-2 shell:right-2 shell:bottom-2 shell:z-10 shell:overflow-y-auto shell:overscroll-contain shell:rounded-[22px] shell:border shell:border-line shell:bg-sheet shell:shadow-[0_1px_3px_rgba(15,15,13,0.05)] shell:transition-[left]',
+            EASE,
+            collapsed ? cn('shell:left-[var(--rail-w)]', EASE_FOLD) : 'shell:left-[var(--side-w)]',
           )}
         >
-          <MobileMenu {...viewer} {...side} />
-          <AskBar />
-        </div>
-        {/* Les pages ont la marge de la maquette ; une page « pleine » (data-page="pleine", une discussion) prend
-            toute la carte et défile elle-même. */}
-        <div
-          ref={wrapRef}
-          className="pt-4 pb-[52px] has-[[data-page=pleine]]:h-full has-[[data-page=pleine]]:p-0 shell:px-12 shell:pt-9 shell:pb-12 max-shell:has-[[data-page=pleine]]:h-[calc(100dvh-var(--top-h))]"
-        >
-          {children}
-        </div>
-      </main>
+          {/* Un seul endroit où demander par écran : l'Accueil (et les résultats d'une recherche) a son champ, la barre
+              y porte son titre ; une discussion (une page « pleine ») a son en-tête, qui prend le menu dans sa ligne,
+              et la barre ne s'y montre pas. Une discussion qui charge ou qui échoue garde la barre, et donc le menu. */}
+          <div
+            className={cn(
+              'sticky top-0 z-20 -mx-[var(--gut)] flex gap-2 bg-desk px-[var(--gut)] py-1.5 transition-shadow duration-150 group-has-[[data-page=pleine]]/main:hidden shell:hidden',
+              stuck && 'shadow-[0_1px_0_var(--line)]',
+            )}
+          >
+            {menu}
+            {pathname === '/' ? (
+              <p className="min-w-0 flex-1 self-center truncate pl-1.5 text-[16px] leading-tight font-semibold tracking-[-0.012em] text-fg">
+                {nav('home')}
+              </p>
+            ) : (
+              <AskBar />
+            )}
+          </div>
+          {/* Les pages ont la marge de la maquette ; une page « pleine » (data-page="pleine", une discussion) prend
+              toute la carte, ou tout l'écran sous 861 px, et défile elle-même. */}
+          <div
+            ref={wrapRef}
+            className="pt-4 pb-[52px] has-[[data-page=pleine]]:h-full has-[[data-page=pleine]]:p-0 shell:px-12 shell:pt-9 shell:pb-12 max-shell:has-[[data-page=pleine]]:h-dvh"
+          >
+            {children}
+          </div>
+        </main>
+      </MobileMenuContext.Provider>
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}

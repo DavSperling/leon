@@ -18,10 +18,10 @@ const geckoIdOf = (serverUrl: string, store: boolean) =>
   manifestFor({ serverUrl, browser: 'firefox', store }).browser_specific_settings?.gecko?.id;
 
 describe('manifestFor', () => {
-  it('Chrome, paquet du magasin : version 1.0.2, nom et description traduits, les deux sites et le serveur, aucune clé', () => {
+  it('Chrome, paquet du magasin : version 1.0.3, nom et description traduits, les deux sites et le serveur, aucune clé', () => {
     const manifest = manifestFor({ serverUrl: SERVER_URL, browser: 'chrome', store: true });
     expect(manifest).toMatchObject({
-      version: '1.0.2',
+      version: '1.0.3',
       name: '__MSG_extName__',
       description: '__MSG_extDescription__',
       default_locale: 'en',
@@ -48,7 +48,7 @@ describe('manifestFor', () => {
       },
     });
     expect(manifest).toMatchObject({
-      version: '1.0.2',
+      version: '1.0.3',
       name: '__MSG_extName__',
       description: '__MSG_extDescription__',
       default_locale: 'en',

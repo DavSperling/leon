@@ -3,7 +3,7 @@ import { DEV_PUBLIC_KEY, STORE_PUBLIC_KEY } from './extension-keys';
 import { hostPermissionsFor } from './permissions';
 
 // La même pour les deux cibles. Chez Mozilla, un numéro ne sert qu'une fois : on monte d'un cran à chaque envoi.
-const VERSION = '1.0.2';
+const VERSION = '1.0.3';
 
 // Le serveur des magasins : une construction pour lui prend les identifiants des magasins, toute autre ceux de
 // développement, que le serveur n'accepte qu'en développement et en test (X2).

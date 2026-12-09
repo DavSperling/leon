@@ -37,7 +37,13 @@ export function SecuritePage() {
   const { securityFacts, notYet } = useSiteContent();
   return (
     <div className="s-page">
-      <PageHero title={t('heroTitle')} accent={t('heroAccent')} tone={3} lead={t('heroLead')} />
+      <PageHero
+        storm
+        title={t('heroTitle')}
+        accent={t('heroAccent')}
+        tone={3}
+        lead={t('heroLead')}
+      />
 
       <section aria-labelledby="regles" className="s-stage pg-desk">
         <div className="s-wrap">

@@ -21,11 +21,22 @@ function enter(env: Env, el: Element, prepare: () => void, play: () => void, sta
 
 const kids = (el: Element) => $$(':scope > *', el);
 
+// comme les feuilles de l'accueil (tempete/marks.tsx, Land) : elle tombe en basculant depuis son bord haut, et se
+// pose à plat
 const landFrom = (el: Element, i = 0) => {
   const side = el.getAttribute('data-pm-from') === 'left' ? -1 : 1;
-  return { opacity: 0, x: side * 56, y: -18, rotate: side * (i % 2 ? 2.2 : 3.4) };
+  return {
+    opacity: 0,
+    x: side * 28,
+    y: -40,
+    rotationX: -44,
+    rotate: side * (i % 2 ? 1.6 : 2.6),
+    transformPerspective: 1000,
+    transformOrigin: '50% 0%',
+  };
 };
-const landTo = { opacity: 1, x: 0, y: 0, rotate: 0, duration: dur.slow, ease: ease.out };
+const landTo = { opacity: 1, x: 0, y: 0, rotationX: 0, rotate: 0, duration: 0.9, ease: ease.out };
+const landClear = 'transform,opacity,transformOrigin';
 
 const gestures: Record<string, Gesture> = {
   rise: (env, el) => rise(env, el, kids(el)),
@@ -35,7 +46,7 @@ const gestures: Record<string, Gesture> = {
       env,
       el,
       () => gsap.set(el, landFrom(el)),
-      () => gsap.to(el, { ...landTo, clearProps: 'transform,opacity' }),
+      () => gsap.to(el, { ...landTo, clearProps: landClear }),
     ),
 
   deal: (env, el) => {
@@ -44,7 +55,7 @@ const gestures: Record<string, Gesture> = {
       env,
       el,
       () => sheets.forEach((s, i) => void gsap.set(s, landFrom(el, i))),
-      () => gsap.to(sheets, { ...landTo, stagger: 0.09, clearProps: 'transform,opacity' }),
+      () => gsap.to(sheets, { ...landTo, stagger: 0.09, clearProps: landClear }),
     );
   },
 

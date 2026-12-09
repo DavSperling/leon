@@ -25,8 +25,6 @@ export type Env = {
   ) => void;
 };
 
-export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) =>
-  root.querySelector<T>(sel);
 export const $$ = <T extends Element = HTMLElement>(sel: string, root: ParentNode = document) =>
   Array.from(root.querySelectorAll<T>(sel));
 
@@ -54,21 +52,6 @@ export const flagPop = (el: Element | null) =>
           clearProps: 'transform,transformOrigin,opacity',
         },
       )
-    : null;
-
-/** Le trait d'un titre se trace de la gauche (--sweep, motion.css) ; il est caché jusque-là. */
-export const hideMark = (el: Element | null) => {
-  if (el) gsap.set(el, { '--sweep': 0 });
-};
-export const drawMark = (el: Element | null, delay = 0) =>
-  el
-    ? gsap.to(el, {
-        '--sweep': 1,
-        duration: dur.base,
-        delay,
-        ease: 'power1.inOut',
-        onComplete: () => void (el as HTMLElement).style.removeProperty('--sweep'),
-      })
     : null;
 
 /** L'arrivée, une fois : 20 px et l'opacité, 600 ms, 70 ms d'écart, quand `trigger` entre (start). `after(delay)` joue

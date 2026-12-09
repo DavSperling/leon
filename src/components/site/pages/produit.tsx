@@ -248,6 +248,7 @@ export function ProduitPage() {
   return (
     <div className="s-page">
       <PageHero
+        storm
         title={t('heroTitle')}
         accent={t('heroAccent')}
         tone={2}

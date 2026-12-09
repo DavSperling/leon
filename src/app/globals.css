@@ -91,7 +91,7 @@
   :root {
     --inset: 8px;
     --gut: 16px;
-    --top-h: 64px;
+    --top-h: 56px; /* la barre du haut du téléphone : 44 px de boutons, 6 px dessus et dessous */
   }
 }
 

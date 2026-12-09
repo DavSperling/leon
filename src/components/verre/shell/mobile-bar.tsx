@@ -3,7 +3,7 @@
 import { LogOut, Menu, Moon, ShieldCheck, Sun } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import { createContext, type ReactNode, useContext, useRef, useState } from 'react';
 import { signOutAction } from '@/app/(app)/actions';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/verre/ui/dialog';
 import { useTheme } from '@/lib/verre/theme';
@@ -14,6 +14,11 @@ import { Identity, type Viewer } from './workspace-menu';
 const ROW =
   'flex h-11 w-full items-center gap-2.5 rounded-item px-2 text-ui font-medium text-fg hover:bg-hover active:bg-n-150 [&>svg]:size-[18px] [&>svg]:shrink-0 [&>svg]:text-icon';
 const ICON = { 'aria-hidden': true, strokeWidth: 1.6 } as const;
+
+// Le bouton du menu, monté par l'ossature : l'en-tête d'une discussion le prend au début de sa ligne (sous 861 px, la
+// barre du haut ne s'y montre pas).
+export const MobileMenuContext = createContext<ReactNode>(null);
+export const useMobileMenu = () => useContext(MobileMenuContext);
 
 /**
  * Sous 861 px : le bouton du menu, à gauche de la barre du haut. Il ouvre en feuille ce que porte la barre latérale :
@@ -43,7 +48,7 @@ export function MobileMenu({
     <Sheet open={open} onOpenChange={setOpen}>
       <SheetTrigger
         aria-label={t('openMenu')}
-        className="grid size-12 shrink-0 place-items-center rounded-card border border-line bg-sheet text-fg shadow-sheet transition-colors duration-150 active:bg-n-150 shell:hidden"
+        className="grid size-11 shrink-0 place-items-center rounded-card border border-line bg-sheet text-fg shadow-sheet transition-colors duration-150 active:bg-n-150 shell:hidden"
       >
         <Menu aria-hidden="true" strokeWidth={1.6} className="size-5" />
       </SheetTrigger>

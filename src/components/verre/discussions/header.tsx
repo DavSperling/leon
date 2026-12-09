@@ -8,19 +8,22 @@ import { useLocale, useTranslations } from 'next-intl';
 import { type ReactNode, useState } from 'react';
 import { deleteDiscussionAction } from '@/app/(app)/discussions/actions';
 import { Popover, PopoverContent, PopoverTrigger, toast } from '@/components/verre';
+import { useMobileMenu } from '@/components/verre/shell/mobile-bar';
 import { cn, formatRelative, nb } from '@/lib/verre';
 
 // L'en-tête d'une discussion (maquette du 02/12) : « Historique » ouvre la liste des discussions avec sa recherche, puis
 // le titre, « Visible par vous seul », la corbeille (confirmation sur place), « Nouvelle discussion » et « Sources », qui
 // ouvre ou ferme la colonne des sources. Les discussions ne sont visibles que de leur auteur : la base le garantit.
+// Sous 861 px, c'est la seule barre en haut de l'écran : elle prend le menu au début de sa ligne, d'un bord à l'autre.
 
 export type HistoryRow = { id: string; title: string; updatedAt: Date };
 
 export const EASE = [0.16, 1, 0.3, 1] as const;
 
-// Un bouton d'en-tête : 36 px, son texte en 14 px ; ouvert ou enfoncé, il est sur le papier.
+// Un bouton d'en-tête : 36 px, son texte en 14 px ; ouvert ou enfoncé, il est sur le papier. Au doigt, 44 px, et carré
+// sous 640 px, où il n'a plus que son icône.
 const HEAD_BUTTON =
-  'flex h-9 shrink-0 items-center gap-2 rounded-xl px-3 text-[14px] font-medium text-muted transition-colors hover:bg-selected hover:text-fg data-[state=open]:bg-selected data-[state=open]:text-fg aria-pressed:bg-selected aria-pressed:text-fg max-shell:h-11';
+  'flex h-9 shrink-0 items-center gap-2 rounded-xl px-3 text-[14px] font-medium text-muted transition-colors hover:bg-selected hover:text-fg data-[state=open]:bg-selected data-[state=open]:text-fg aria-pressed:bg-selected aria-pressed:text-fg max-shell:h-11 max-sm:w-11 max-sm:justify-center max-sm:px-0';
 // Un panneau qui tombe d'un bouton de l'en-tête.
 const POP = 'rounded-2xl border border-line bg-menu shadow-[0_24px_48px_-20px_rgba(15,15,13,0.4)]';
 
@@ -41,10 +44,12 @@ export function DiscussionHeader({
 }) {
   const t = useTranslations('discussions');
   const tt = useTranslations('thread');
+  const menu = useMobileMenu();
   return (
-    <header className="relative z-20 flex h-14 shrink-0 items-center gap-2 border-b border-line px-4 max-sm:px-2">
+    <header className="relative z-20 flex h-14 shrink-0 items-center gap-2 border-b border-line px-4 max-shell:-mx-[var(--gut)] max-shell:pr-1.5 max-shell:pl-[var(--gut)]">
+      {menu}
       <History rows={rows} current={current} />
-      <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-line" />
+      <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-line max-sm:hidden" />
       <AnimatePresence mode="wait" initial={false}>
         <motion.h1
           key={current ?? 'nouvelle'}
@@ -52,7 +57,7 @@ export function DiscussionHeader({
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: -4 }}
           title={title}
-          className="min-w-0 flex-1 truncate text-[14px] font-semibold text-fg"
+          className="min-w-0 flex-1 truncate text-[14px] font-semibold text-fg max-shell:px-0.5 max-shell:text-[16px] max-shell:leading-tight max-shell:tracking-[-0.012em]"
         >
           {title}
         </motion.h1>

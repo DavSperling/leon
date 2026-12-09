@@ -1,3 +1,4 @@
+import '../lib/zod-jitless';
 import { browser, defineContentScript } from '#imports';
 import { forwardCaptureMessage, startCaptureSignal } from '../lib/bridge';
 import { browserStore } from '../lib/browser-store';

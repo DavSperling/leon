@@ -1,3 +1,4 @@
+import '../lib/zod-jitless';
 import { defineContentScript } from '#imports';
 import { CAPTURE_ALIVE_EVENT, CAPTURE_MESSAGE_SOURCE } from '../lib/exchange';
 import { captureSignal, installFetchInterceptor } from '../lib/intercept';

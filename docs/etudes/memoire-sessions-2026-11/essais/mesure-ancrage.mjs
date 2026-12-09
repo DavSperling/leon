@@ -417,6 +417,23 @@ function releverLectures(evenements, resultat) {
   };
 }
 
+// Une tâche de fond qui finit après la réponse relance un tour (t68-08 C-1, 09/12) : un second évènement `result`, dont
+// `usage`, `num_turns`, `duration_ms` et `result` ne valent que pour ce tour. Le passage les additionne et met les
+// réponses bout à bout ; `total_cost_usd` et `modelUsage` sont déjà ceux de toute la session.
+const COMPTEURS = ['input_tokens', 'cache_read_input_tokens', 'cache_creation_input_tokens', 'output_tokens'];
+function fondreResultats(resultats) {
+  if (resultats.length < 2) return resultats[0] ?? null;
+  const somme = (champ) => resultats.reduce((total, r) => total + (champ(r) ?? 0), 0);
+  return {
+    ...resultats.at(-1),
+    num_turns: somme((r) => r.num_turns),
+    duration_ms: somme((r) => r.duration_ms),
+    usage: Object.fromEntries(COMPTEURS.map((k) => [k, somme((r) => r.usage?.[k])])),
+    result: resultats.map((r) => r.result ?? '').filter(Boolean).join('\n\n'),
+    resultats: resultats.length,
+  };
+}
+
 // Le flux de `claude -p --output-format stream-json --verbose` : une ligne JSON par évènement. On n'en tire que le
 // résultat, l'identifiant de session et le relevé des lectures ; le flux lui-même n'est jamais gardé.
 function lireFlux(stdout, instants = []) {
@@ -429,7 +446,7 @@ function lireFlux(stdout, instants = []) {
       // Une ligne coupée (délai dépassé) : ignorée.
     }
   });
-  const resultat = evenements.findLast(({ e }) => e.type === 'result')?.e ?? null;
+  const resultat = fondreResultats(evenements.filter(({ e }) => e.type === 'result').map(({ e }) => e));
   const session = evenements.find(({ e }) => e.type === 'system' && e.subtype === 'init')?.e.session_id ?? null;
   // Le bloc de départ (crochet SessionStart, cas B, C et D) : arrivé ou non, jamais son texte. La CLI n'attend le
   // serveur que 3 s : au-delà, pas de bloc, et le passage n'a pas tourné dans son cas (annexe 12, amendé le 09/12).
@@ -1214,6 +1231,22 @@ function autotest() {
   assert.deepEqual(lireFlux(flux(depart('<contexte-leon>\nfils\n</contexte-leon>\n'), fin)).demarrage, { bloc: true });
   assert.deepEqual(lireFlux(flux(depart(''), fin)).demarrage, { bloc: false });
   assert.equal(lireFlux(flux(fin)).demarrage, null);
+  // Deux évènements `result` (une tâche de fond finie après la réponse) : les compteurs s'additionnent, les réponses
+  // se suivent, et le reste vient du dernier.
+  const tour = (result, num_turns, cache) => ({
+    ...fin,
+    result,
+    num_turns,
+    duration_ms: 1000 * num_turns,
+    usage: { input_tokens: 1, cache_read_input_tokens: cache, cache_creation_input_tokens: 2, output_tokens: 3 },
+  });
+  const deux = lireFlux(flux(tour('réponse', 30, 900), { ...tour('suite', 3, 100), result_index: 1 })).resultat;
+  assert.deepEqual(
+    [deux.num_turns, deux.duration_ms, deux.result, deux.result_index, deux.resultats],
+    [33, 33000, 'réponse\n\nsuite', 1, 2],
+  );
+  assert.deepEqual(deux.usage, { input_tokens: 2, cache_read_input_tokens: 1000, cache_creation_input_tokens: 4, output_tokens: 6 });
+  assert.equal(lireFlux(flux(tour('seule', 5, 10))).resultat.resultats, undefined);
   // La liste des permis ferme vraiment : rien ne passe d'office dans le bac à sable.
   for (const cas of CAS) assert.equal(reglages(cas).sandbox.autoAllowBashIfSandboxed, false);
   for (const cas of ['C', 'D']) {

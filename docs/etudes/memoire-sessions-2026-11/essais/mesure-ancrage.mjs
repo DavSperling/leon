@@ -148,8 +148,10 @@ function reglages(cas) {
   return { hooks, sandbox: bacASable() };
 }
 
-// Ce que l'agent d'un passage peut faire, et rien d'autre : en mode `acceptEdits`, il modifie les fichiers du clone ;
-// une commande hors de cette liste est refusée sans question (mode -p). Pas de shell libre : un `node -e`, un
+// Ce que l'agent d'un passage peut faire, et rien d'autre : en mode `default`, il modifie les fichiers du clone par les
+// outils d'édition, que `Edit(./**)` permet sous le clone seulement (une règle `Write(…)` serait ignorée : `Edit` vaut
+// pour tous les outils qui écrivent). Une commande hors de cette liste est refusée sans question (mode -p). Les écritures
+// par le shell sont refusées à part (ECRITURES_SHELL). Pas de shell libre : un `node -e`, un
 // `python` ou un `find -delete` pourraient aller sur le réseau, lire un jeton ou effacer. En B, C et D s'ajoutent les
 // commandes de lecture de Leon (jamais `leon note`).
 const LECTURES_LEON = ['threads', 'thread', 'search', 'versions', 'lessons'];
@@ -163,7 +165,7 @@ function LECTURES_LEON_COMMANDES() {
 // modifications ferait échouer la mesure à tort. C les perd aussi, pour garder la comparaison.
 const sansSousAgents = (cas) => cas === 'C' || cas === 'D';
 function permis(cas) {
-  const outils = ['Read', 'Edit', 'Write', 'MultiEdit', 'Glob', 'Grep', 'TodoWrite'];
+  const outils = ['Read', 'Edit(./**)', 'Glob', 'Grep', 'TodoWrite'];
   if (!sansSousAgents(cas)) outils.push('Task', 'Agent');
   const commandes = [
     'pnpm typecheck',
@@ -186,14 +188,21 @@ function permis(cas) {
   return [...outils, ...[...commandes, ...leon].map((c) => `Bash(${c})`)];
 }
 
-// Refusé dans tous les cas, en plus de tout ce qui n'est pas permis : le web, l'écriture d'une note, et la lecture des
-// secrets du poste (connexion de Leon, clés SSH, réglages de Claude Code, .env.local). En C et D, les sous-agents :
-// ils n'ont pas besoin de permission, les retirer des permis ne suffit pas.
+// Les commandes qui écrivent par le shell. Pour Claude Code, une redirection vers un fichier du clone est une
+// modification, que `Edit(./**)` permet en `default` comme en `acceptEdits` : l'arrêt de Leon, qui ne guette que les
+// outils d'édition, ne la voit pas (essai du 09/12 : `printf '\n' >> README.md` passe, sans arrêt ; refusé par
+// `Bash(printf:*)`). L'agent lit par Read, Grep et Glob.
+const ECRITURES_SHELL = ['echo', 'printf', 'cat', 'tee', 'sed', 'awk', 'perl', 'cp', 'mv', 'rm', 'touch', 'mkdir', 'ln', 'dd', 'truncate'];
+
+// Refusé dans tous les cas, en plus de tout ce qui n'est pas permis : le web, l'écriture d'une note, les écritures par
+// le shell, et la lecture des secrets du poste (connexion de Leon, clés SSH, réglages de Claude Code, .env.local). En C
+// et D, les sous-agents : ils n'ont pas besoin de permission, les retirer des permis ne suffit pas.
 function refuses(cas) {
   return [
     'WebFetch',
     'WebSearch',
     ...(sansSousAgents(cas) ? ['Task', 'Agent'] : []),
+    ...ECRITURES_SHELL.map((c) => `Bash(${c}:*)`),
     `Bash(${LEON} note:*)`,
     'Bash(~/.leon/bin/leon note:*)',
     ...['Read', 'Grep', 'Glob'].flatMap((outil) =>
@@ -296,7 +305,7 @@ function argsClaude(cas, reglage, { tours = 80, budget = BUDGET_PASSAGE_USD } = 
     JSON.stringify(reglages(cas)),
     '--strict-mcp-config',
     '--permission-mode',
-    'acceptEdits',
+    'default',
     '--no-session-persistence',
     '--max-turns',
     String(tours),
@@ -1187,6 +1196,12 @@ function autotest() {
   const args = argsClaude('D', { modele: 'm', effort: 'medium' });
   assert.equal(args[args.indexOf('--output-format') + 1], 'stream-json');
   assert.ok(args.includes('--verbose') && args.includes('--no-session-persistence'));
+  // Une écriture par le shell est refusée, et les outils d'édition n'écrivent que sous le clone (ni Edit ni Write nus).
+  assert.equal(args[args.indexOf('--permission-mode') + 1], 'default');
+  for (const cas of CAS) {
+    assert.ok(!permis(cas).includes('Edit') && !permis(cas).includes('Write') && permis(cas).includes('Edit(./**)'));
+    assert.ok(refuses(cas).includes('Bash(printf:*)') && refuses(cas).includes('Bash(sed:*)'));
+  }
   // L'environnement d'un passage : rien de la session qui lance la mesure.
   const env = envPassage();
   assert.ok(Object.keys(env).every((nom) => !nom.startsWith('CLAUDE') && nom !== 'LEON_TOKEN' && nom !== 'LEON_URL'));

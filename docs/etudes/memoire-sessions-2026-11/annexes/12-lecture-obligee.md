@@ -467,7 +467,7 @@ Comme contre-épreuve, le nombre de lectures notées par le serveur (`read_log`,
 
 > **Amendé le 08/12 (passation du 01/12, PR #295) :** T68 passe à David, qui tranche seul. La mesure tourne sur son poste, avec sa mémoire : dans cette section et dans « Ce qui demande la présence d'Amos », lire « David » pour « Amos ».
 >
-> Le script est prêt : les six changements ci-dessus, et cinq de plus.
+> Le script est prêt : les six changements ci-dessus, et six de plus.
 > - **La rédaction des tâches.**
 >   - `rediger` lance le rédacteur non capté (Opus 5.5, effort `high`, au plus 15 $ au tarif API) dans un clone au commit mesuré, hors du dépôt.
 >   - Le rédacteur écrit son brouillon dans ce clone. Le script le range dans `~/leon-mesure/t68/taches.json` (mode 0600), avec le protocole (le commit, les cas C et D, trois passages), puis efface le clone.
@@ -488,6 +488,7 @@ Comme contre-épreuve, le nombre de lectures notées par le serveur (`read_log`,
 > - **Un environnement propre.**
 >   - Chaque passage part d'un environnement réduit à `HOME`, `PATH`, `USER`, `LOGNAME`, `SHELL` et `LANG`, comme l'essai T66 (`env -i`).
 >   - Lancé depuis une session de Claude Code, il hériterait sinon de ses variables, et la mesure dépendrait de l'endroit d'où elle part.
+> - **L'édition par les seuls outils d'édition** (09/12, voir « La sonde D du 09/12 »). Le mode est `default`, `Edit(./**)` ne permet l'édition que sous le clone, et les écritures par le shell sont refusées. L'agent ne peut alors modifier un fichier que par un outil que l'arrêt guette.
 >
 > **Un trou du bac à sable, trouvé le 08/12.**
 > - Dans Claude Code, `sandbox.autoAllowBashIfSandboxed` vaut vrai par défaut. Toute commande lancée dans le bac à sable passait donc sans règle, et la liste des permis ne fermait rien.
@@ -500,7 +501,22 @@ Comme contre-épreuve, le nombre de lectures notées par le serveur (`read_log`,
 > - B voit `<contexte-leon>` (8 fils) ;
 > - C voit le bloc et `<rappel-leon>`.
 >
-> La sonde D attend que David accepte `passage`.
+> **La sonde D du 09/12.** David a accepté `passage` le 09/12. Coût de la journée : 0,52 $ au tarif API, pour trois sondes D, deux traces et quatre essais de permission.
+> - Les deux premières sondes ne montrent aucun arrêt. L'agent a ajouté sa ligne par le shell (`printf '\n' >> README.md`), sans outil d'édition. Le crochet ne l'a donc pas vu.
+> - La cause a été vérifiée dans un dépôt vide, sans Leon. Pour Claude Code, une redirection vers un fichier du dossier est une modification.
+>   - La règle qui permet l'outil d'édition la permet aussi, en `acceptEdits` comme en `default`.
+>   - Sans cette règle, la redirection est refusée. Avec `Bash(printf:*)` dans les refus, aussi.
+> - Le script change trois choses :
+>   - il passe en `default` ;
+>   - l'édition n'est permise que sous le clone, par `Edit(./**)`, au lieu d'`Edit` et `Write` nus, sans limite de chemin. Une règle `Write(…)` serait ignorée : seule `Edit(…)` compte pour les outils qui écrivent, d'après l'avertissement de Claude Code 2.1.322 ;
+>   - il refuse les commandes qui écrivent par le shell : `echo`, `printf`, `cat`, `tee`, `sed`, `awk`, `perl`, `cp`, `mv`, `rm`, `touch`, `mkdir`, `ln`, `dd`, `truncate`.
+> - La troisième sonde montre :
+>   - l'arrêt ;
+>   - `thread` vide, car la branche de la sonde n'a pas de fil ;
+>   - puis `search`, qui rend de la mémoire ;
+>   - la modification refaite et le témoin écrit.
+> - Reste ouvert : une redirection depuis une commande permise (`git diff > x`) passe encore, et `pnpm exec biome … --write` réécrit des fichiers. Ce ne sont pas des premières modifications vraisemblables.
+> - Pour le produit, la sonde touche « Les écritures par Bash », plus bas. Là où l'édition est permise d'office, l'écriture par le shell l'est aussi, et l'arrêt ne la voit pas. Ici, sur une consigne d'une ligne, c'était la première modification.
 >
 > **La rédaction du 08/12.**
 > - Le rédacteur a écrit les dix tâches en 184 tours, pour 13,12 $ au tarif API, au commit `0bf47b63`.

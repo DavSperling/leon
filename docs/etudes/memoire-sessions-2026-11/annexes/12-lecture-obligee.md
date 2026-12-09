@@ -555,7 +555,7 @@ Comme contre-épreuve, le nombre de lectures notées par le serveur (`read_log`,
 - Les 8 lectures en échec étaient spontanées, faites avant tout arrêt.
 - Après l'arrêt, le message V3 fait lancer la forme nue : 70 lectures, aucun échec.
 
-**Corrigé avant de refaire** (commit 3b7a2a8d). Deux raisons :
+**Corrigé avant de refaire**, dans le script de mesure. Deux raisons :
 - « Si cela revient, la mesure s'arrête ».
 - Refaire jusqu'à n'avoir que des passages sans lecture composée n'aurait gardé, en C, que les agents qui ne lisent pas d'eux-mêmes : un biais.
 
@@ -578,7 +578,7 @@ Les 52 passages valides n'ont aucune lecture en échec : la correction ne change
 - Le soir, 1 passage sur 10 ne l'a pas eu (t68-08 D-3), avec trois passages à la fois. Le matin, trois passages tournaient aussi en même temps : quelques-uns ont pu le manquer.
 - Un passage sans bloc garde le rappel, et en D l'arrêt : il reste dans son cas, avec un indice de moins.
 
-**Un résultat en deux morceaux** (commit 95952563).
+**Un résultat en deux morceaux.**
 - Dans t68-08 C-1 du soir, une tâche de fond finie après la réponse a relancé un tour. `claude -p` émet alors un second `result`, et le script ne gardait que lui : 3 tours et 156 000 tokens relevés, pour environ 1 050 000.
 - Le script additionne maintenant les tours et met les réponses bout à bout. Le passage a été refait.
 - Aucun des 52 passages du matin n'a deux résultats (`result_index`).

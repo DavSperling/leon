@@ -20,10 +20,11 @@ describe("écran de consentement de l'extension", () => {
   it('existe et dit ce qui est envoyé, ce qui ne l’est jamais et qui voit la conversation', () => {
     const text = consentSection();
     // La destination est nommée (décision O4), en français et dans les data-en.
-    expect(text).toContain('Ce qui est envoyé à Leon (leonmemory.com)');
-    expect(text).toContain('What is sent to Leon (leonmemory.com)');
+    expect(text).toContain("l'extension envoie à Leon (leonmemory.com)");
+    expect(text).toContain('the extension sends to Leon (leonmemory.com)');
     expect(text).not.toMatch(/votre serveur|your (leon )?server/i);
-    expect(text).toContain("Ce qui ne l'est jamais");
+    expect(text).toContain('Les pièces jointes ne sont jamais envoyées');
+    expect(text).toContain('Attachments are never sent');
     expect(text).toContain(
       'peut être lue par vous, par ceux à qui vous ouvrez vos conversations et, sur le site de Leon, par vos managers en remontant',
     );

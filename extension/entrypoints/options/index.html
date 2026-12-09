@@ -22,18 +22,31 @@
           Ce texte a changé depuis votre accord. La capture est arrêtée jusqu'à ce que vous
           l'acceptiez de nouveau.
         </p>
-        <p
-          data-en="What is sent to Leon (leonmemory.com): the text of your messages and of the replies. Leon stores it as is and indexes it so you can find it through search."
-        >
-          Ce qui est envoyé à Leon (leonmemory.com) : le texte de vos messages et des réponses.
-          Leon le garde tel quel et l'indexe pour que vous puissiez le retrouver par la
-          recherche.
+        <p data-en="For each message you send on these two sites, the extension sends to Leon (leonmemory.com):">
+          Pour chaque message que vous envoyez sur ces deux sites, l'extension envoie à Leon (leonmemory.com) :
         </p>
-        <p
-          data-en="What is never sent: attachments and private windows. API keys and tokens we recognize are masked before sending."
-        >
-          Ce qui ne l'est jamais : pièces jointes, fenêtres privées. Les clés d'API et jetons
-          reconnus sont masqués avant envoi.
+        <ul>
+          <li data-en="the text of your message and of the reply;">
+            le texte de votre message et de la réponse ;
+          </li>
+          <li data-en="the identifiers the site gives the conversation and the two messages;">
+            les identifiants que le site donne à la conversation et aux deux messages ;
+          </li>
+          <li data-en="on ChatGPT, the title of the conversation, when ChatGPT sends one;">
+            sur ChatGPT, le titre de la conversation, quand ChatGPT en envoie un ;
+          </li>
+          <li data-en="which of the two sites it comes from, and the time it was captured;">
+            de quel site il vient, et l'heure de la capture ;
+          </li>
+          <li data-en="your Leon token, with each call, so that Leon knows which account your conversations belong to.">
+            votre jeton Leon, à chaque envoi, pour que Leon sache à quel compte vont vos conversations.
+          </li>
+        </ul>
+        <p data-en="Each message is cut at 20,000 characters, and the API keys and tokens the extension recognizes are masked before sending. Attachments are never sent, and the extension never runs in private windows.">
+          Chaque message est coupé à 20 000 caractères, et les clés d'API et jetons que l'extension reconnaît sont masqués avant l'envoi. Les pièces jointes ne sont jamais envoyées, et l'extension ne tourne jamais en fenêtre privée.
+        </p>
+        <p data-en="Leon stores these conversations and indexes them so you can find them through search: to do so, it sends passages of them to a search model.">
+          Leon garde ces conversations et les indexe pour que vous puissiez les retrouver par la recherche : pour cela, il en envoie des passages à un modèle de recherche.
         </p>
         <p data-en="The conversation can be read by you, by the people you open your conversations to and, on the Leon website, by the managers above you: it isn't shared with your team.">
           La conversation peut être lue par vous, par ceux à qui vous ouvrez vos conversations et, sur le site de Leon, par vos managers en remontant : elle n'est pas partagée avec votre équipe.

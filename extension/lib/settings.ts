@@ -13,9 +13,11 @@ export const STATUS_KEY = 'leon.status';
 // vous et, sur le site, par vos managers (décision d'Amos du 18/11 : un manager ne lit pas quand un interrupteur est
 // coupé) ; 5 : la destination est nommée, Leon (leonmemory.com) au lieu de « votre serveur » (décision O4) ; 6 : la
 // conversation est lue aussi par ceux à qui la personne ouvre ses conversations, et leurs questions peuvent en envoyer
-// des passages (0109, partage de la mémoire). Un réglage enregistré avant les versions vaut 0.
+// des passages (0109, partage de la mémoire) ; 7 : tout ce qui part est nommé (identifiants, titre ChatGPT, site, heure,
+// jeton), la coupe à 20 000 caractères, le modèle de recherche ; plus « tel quel ». Un réglage enregistré avant les
+// versions vaut 0.
 // consent-version.test.ts lie le texte à cette version : changer le texte impose de la monter.
-export const CONSENT_VERSION = 6;
+export const CONSENT_VERSION = 7;
 
 export type KeyValueStore = {
   get(key: string): Promise<unknown>;

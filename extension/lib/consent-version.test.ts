@@ -12,6 +12,7 @@ const CONSENT_FINGERPRINTS: Record<number, string> = {
   4: '901567f4b573e8d4cb9302ae4c5a2ad486c9bea343899ec6b01055a6fad3a91b',
   5: '3e0e4df4fc6b1a717a87dfa6c9f92c24aa617145d850615ac8348966f573bd49',
   6: 'ed6a014b427c6f65c76c5cc7f7966a30131246f4ad32130c79bd8afe5aa96f14',
+  7: '7ba4bfd6c88fff20883b451f2c785b7c41378af1ddfa4ddec5c1add737e680f2',
 };
 
 // Le texte lisible de la section #consent de la page d'options : sans balises, espaces regroupées.

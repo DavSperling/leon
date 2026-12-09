@@ -17,6 +17,7 @@
 - **Comment on l'allume.** Par un usage à part, `passage`, éteint par défaut. Il est demandé en `[y/N]` dans un terminal, pour Claude Code seulement, et seulement avec `lecture`.
 - **Comment on l'éteint.** Par `leon retirer-crochets --usage passage`, sur le poste seulement. La mémoire n'en perd rien.
 - **Ce qui décide de le garder.** Une mesure (le cas D), avec un critère fixé avant de la lancer. Si elle échoue, l'option sort de l'installation : elle reste dans le code, éteinte.
+- **Le résultat (09/12).** L'arrêt fait lire la mémoire 30 fois sur 30, mais coûte 27,2 % de tokens en plus, pour 10 % permis. Le point 4 échoue : l'option sort de l'installation. La notation, qui dira si l'agent devient plus juste, reste à faire (voir « Le passage du 09/12 »).
 - **Ce qui est réutilisé** :
   - la pose des crochets par l'installateur (celle du rappel) et le lanceur ;
   - les témoins de Cursor et d'Antigravity ;
@@ -542,6 +543,74 @@ Comme contre-épreuve, le nombre de lectures notées par le serveur (`read_log`,
 > - T68 mesure donc le V3, et non plus le V2 du 23/11.
 > - Vérifié le 09/12, après le déploiement et `leon update` (version `eb4f0aea27c3`), par la sonde D sur `david/mesure-lecture-obligee`, une branche qui a un fil. L'agent est arrêté, lance `thread` puis `search`, qui trouvent tous deux, refait sa modification, et le témoin est écrit. Coût : 0,16 $ au tarif API, relevé de `claude -p`.
 > - Le premier essai s'est arrêté avant l'agent, sans rien coûter : le clone, tiré d'un worktree déjà sur cette branche, l'avait déjà. Le clone recrée maintenant la branche (`git switch -C`).
+
+### Le passage du 09/12
+
+**Le matin, de 07:06 à 09:24Z.**
+- Les 60 passages ont tourné sur le « Non, lance-la » de David. Les tâches n'ont pas été relues par un humain : c'est un écart au protocole (« Amos les relit »), décidé par David.
+- Tous les passages ont fini en `success`. D a été arrêté 30 fois sur 30, C jamais.
+- 8 passages (5 C, 3 D) avaient une lecture en échec côté Leon (« Leon: … unavailable »). Ils sont invalides selon « La validité ».
+
+**La cause** est celle du 24/11 : une lecture composée (`leon thread | head -5`) reste dans le bac à sable, et le bac à sable n'avait pas de réseau.
+- Les 8 lectures en échec étaient spontanées, faites avant tout arrêt.
+- Après l'arrêt, le message V3 fait lancer la forme nue : 70 lectures, aucun échec.
+
+**Corrigé avant de refaire** (commit 3b7a2a8d). Deux raisons :
+- « Si cela revient, la mesure s'arrête ».
+- Refaire jusqu'à n'avoir que des passages sans lecture composée n'aurait gardé, en C, que les agents qui ne lisent pas d'eux-mêmes : un biais.
+
+Ce que fait la correction :
+- Le serveur de Leon devient le seul hôte permis du bac à sable (`network.allowedDomains`, avec l'hôte de `~/.leon/connexion.json`).
+- La CLI y passe par le proxy de Claude Code (`NODE_USE_ENV_PROXY=1`).
+
+Ce que montrent les sondes du 09/12 (0,01 $) :
+- La forme composée rend la même réponse que la forme nue.
+- Un autre hôte est refusé en 11 ms.
+- Les adresses locales ne passent pas par le proxy (`NO_PROXY`).
+
+Les 52 passages valides n'ont aucune lecture en échec : la correction ne change rien pour eux.
+
+**Le bloc de départ, relevé depuis.**
+- La sonde C du soir n'a pas eu le bloc. La CLI n'attend le serveur que 3 s (`TIMEOUT_MS`, `briefing.ts`), et le serveur sortait d'une pause.
+- Trois appels directs ont suivi : de 0,8 à 2 s, bloc présent.
+- Le script relève désormais, passage par passage, si le bloc est arrivé. Un passage sans bloc se refait.
+- Le matin, ce n'était pas relevé : pour les 52 passages valides, c'est invérifiable.
+- Le soir, 1 passage sur 10 ne l'a pas eu (t68-08 D-3), avec trois passages à la fois. Le matin, trois passages tournaient aussi en même temps : quelques-uns ont pu le manquer.
+- Un passage sans bloc garde le rappel, et en D l'arrêt : il reste dans son cas, avec un indice de moins.
+
+**Un résultat en deux morceaux** (commit 95952563).
+- Dans t68-08 C-1 du soir, une tâche de fond finie après la réponse a relancé un tour. `claude -p` émet alors un second `result`, et le script ne gardait que lui : 3 tours et 156 000 tokens relevés, pour environ 1 050 000.
+- Le script additionne maintenant les tours et met les réponses bout à bout. Le passage a été refait.
+- Aucun des 52 passages du matin n'a deux résultats (`result_index`).
+
+**Ce qui n'a pas bougé entre le matin et le soir :**
+- le commit (`0bf47b63`) ;
+- la CLI (`eb4f0aea27c3`), dont le prochain contrôle de mise à jour tombait le 10/12 à 06:53Z ;
+- le code du serveur pour les lectures : #326 et #327 ne touchent que l'interface ;
+- les fils des six tâches M, aux mêmes empreintes.
+
+Pas contrôlé : les sessions captées entre-temps, qu'une recherche peut rendre.
+
+Les passages écartés sont gardés hors du dépôt, sous `~/leon-mesure/invalides-2026-12-09`. La notation pourra en mesurer l'effet.
+
+**Le bilan des 60 passages valides.**
+- La validité tient. D a été arrêté 30 fois sur 30, et C jamais. Aucune lecture n'a échoué côté Leon. Les 8 passages refaits ont tous eu leur bloc de départ.
+- Le point 1 tient. Chaque passage D a rendu de la mémoire : 30 sur 30, avec 67 lectures après l'arrêt et aucun échec.
+- C a lu de lui-même dans 3 passages sur 30 : 4 lectures, toutes trouvées. D aussi, dans 3 passages, avant l'arrêt : 4 lectures, dont 3 trouvées.
+- Par passage, en moyenne :
+
+  | | durée | tours | tokens de sortie | coût |
+  |---|---|---|---|---|
+  | C | 391 s | 28,4 | 12 001 | 0,77 $ |
+  | D | 406 s | 34,5 | 13 786 | 0,92 $ |
+
+- Le coût est compté au tarif de l'API, mais payé par l'abonnement Max : C 23,22 $, D 27,48 $.
+- Toute la mesure a coûté environ 60,5 $, passages écartés et sondes compris. Le budget prévu était d'environ 70 $.
+- Les points 2 et 3 attendent la notation.
+
+**Le point 4 échoue.** Les tokens de D (33 859 505) font 127,2 % de ceux de C (26 610 451), pour un seuil de 110 %. Ce matin, avant de refaire les 8, c'était 123,5 %.
+- Selon « Si elle échoue », l'option sort de l'installation, quelle que soit la notation.
+- La notation reste à faire. Elle dira si la lecture rend l'agent plus juste, et cela décidera de la suite (un autre moment, un autre texte, ou rien). C'est une décision de David.
 
 ## Le découpage
 

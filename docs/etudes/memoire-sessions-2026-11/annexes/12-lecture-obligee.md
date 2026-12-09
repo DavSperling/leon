@@ -166,6 +166,8 @@ Rien de la mémoire n'y figure, ni le projet, ni la branche, ni la session. Voic
 
 > **Amendé le 24/11 (essai réel d'Amos, après la mise en ligne de #237) :** la phrase « Lance chaque commande seule et telle quelle, sans rien autour… » est ajoutée. Dans une vraie session de l'app, l'agent, arrêté, a lancé `~/.leon/bin/leon thread 2>&1 | head -60`. Avec `| head`, l'appel contient une commande qui n'est pas dans les exceptions : Claude Code le garde tout entier dans le bac à sable (sa doc : une exception ne sort un appel que si elle couvre chacune de ses commandes), et la lecture a échoué (« server unreachable »). Sous `claude -p`, l'ancien texte et le nouveau ont fait lancer la commande seule 6 fois sur 6 : seule la session réelle, avec tout son contexte, a ajouté le tuyau. La phrase ne coûte rien et ferme ce cas. La sortie de `leon thread` et de `leon search` est bornée par le serveur.
 
+> **Amendé le 09/12 (décision de David, après la sonde D) :** c'est le texte V3, fusionné par la PR #325. « Lance `<commande> thread` pour le fil de la branche courante ; s'il n'y en a pas, lance `<commande> search` suivi de quelques mots de ta tâche, sans guillemets, apostrophes ni symboles. » devient « Lance `<commande> thread` pour le fil de la branche courante, puis `<commande> search` suivi de quelques mots de ta tâche, sans guillemets, apostrophes ni symboles : le fil dit où en est la branche, la recherche rend les faits. » La fin « Si la commande échoue, n'insiste pas : refais ta modification. » devient « Si une commande échoue, n'insiste pas : passe à la suite. » Voir « Le message V3 », plus bas.
+
 - **Il ne cite que `thread` et `search` de la CLI.**
   - Ces lectures ne rendent pas la session externe (D36, A14).
   - Il ne cite jamais `search` ni `fetch` du MCP, qui la rendraient externe.
@@ -530,7 +532,7 @@ Comme contre-épreuve, le nombre de lectures notées par le serveur (`read_log`,
 > - L'état d'un fil est court : de 80 à 881 caractères, en 2 à 14 lignes, sur les six fils des tâches M et deux autres.
 > - Ce qui a été tenté, décidé ou raté n'en sort pas. Aucune preuve des tâches M ne s'y lit : elles ne sortent que par `leon search`.
 > - Or la recherche coupe chaque passage vers 420 caractères.
-> - Un agent arrêté qui ne lit que son fil apprendra donc peu de chose, même sur la bonne branche. Le message d'arrêt dit de lancer `thread`, puis `search` seulement si `thread` ne trouve rien.
+> - Un agent arrêté qui ne lit que son fil apprendra donc peu de chose, même sur la bonne branche. Le message d'arrêt V2 disait de lancer `thread`, puis `search` seulement si `thread` ne trouvait rien.
 > - Si le point 2 du critère échoue, c'est la première cause à regarder, avant l'idée de l'arrêt elle-même. Le relevé dit, passage par passage, si l'agent a cherché.
 >
 > **Le message V3 (09/12, PR #325).**
@@ -538,6 +540,8 @@ Comme contre-épreuve, le nombre de lectures notées par le serveur (`read_log`,
 > - Avec plusieurs commandes, la fin devient « Si une commande échoue, n'insiste pas : passe à la suite. »
 > - La phrase d'accord de `leon setup` suit (« then a search », au lieu de « or else a search »). Un accord déjà donné reste valable : il ne dépend pas du texte.
 > - T68 mesure donc le V3, et non plus le V2 du 23/11.
+> - Vérifié le 09/12, après le déploiement et `leon update` (version `eb4f0aea27c3`), par la sonde D sur `david/mesure-lecture-obligee`, une branche qui a un fil. L'agent est arrêté, lance `thread` puis `search`, qui trouvent tous deux, refait sa modification, et le témoin est écrit. Coût : 0,16 $ au tarif API, relevé de `claude -p`.
+> - Le premier essai s'est arrêté avant l'agent, sans rien coûter : le clone, tiré d'un worktree déjà sur cette branche, l'avait déjà. Le clone recrée maintenant la branche (`git switch -C`).
 
 ## Le découpage
 

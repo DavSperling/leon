@@ -265,7 +265,8 @@ async function cloner(dir, commit, branche) {
   for (const [cmd, args, cwd] of [
     ['git', ['clone', '--quiet', REPO, dir]],
     ['git', ['checkout', '--quiet', commit], dir],
-    ['git', ['switch', '--quiet', '-c', branche], dir],
+    // -C : le clone a déjà la branche quand le dépôt d'origine est dessus (un worktree sur la branche d'une tâche).
+    ['git', ['switch', '--quiet', '-C', branche], dir],
     ['git', ['remote', 'set-url', 'origin', ORIGIN], dir],
     ['git', ['remote', 'set-url', '--push', 'origin', 'PUSH_COUPE'], dir],
   ]) {

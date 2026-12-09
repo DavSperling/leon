@@ -28,7 +28,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomInt } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -111,8 +111,11 @@ const empreinteConfig = async (dir) =>
 // passage hériterait sinon de ses variables (CLAUDECODE, CLAUDE_CODE_*, la session de l'app), et la mesure dépendrait
 // de l'endroit d'où elle part. Ni LEON_URL ni LEON_TOKEN, qui feraient passer la CLI par un autre compte que la
 // connexion de l'ordinateur (~/.leon/connexion.json), ni CLAUDE_CONFIG_DIR.
+// NODE_USE_ENV_PROXY : dans le bac à sable, Node (la CLI de Leon) ne passe par le proxy de Claude Code, seul chemin
+// vers le serveur de Leon, qu'avec ce réglage. Les adresses locales n'y passent pas (NO_PROXY), et les autres hôtes y
+// sont refusés sur-le-champ, comme sans lui (sondes du 09/12).
 function envPassage() {
-  const env = { HOME, PATH: process.env.PATH ?? '' };
+  const env = { HOME, PATH: process.env.PATH ?? '', NODE_USE_ENV_PROXY: '1' };
   for (const nom of ['USER', 'LOGNAME', 'SHELL', 'LANG']) if (process.env[nom]) env[nom] = process.env[nom];
   return env;
 }
@@ -125,16 +128,20 @@ const crochet = (command, timeout, matcher) => [
 // exécutent du code du dépôt, que l'agent peut écrire. Elles tournent donc sans réseau, et n'écrivent que dans le
 // clone ; les ports locaux restent permis pour les tests. Seules les commandes de lecture de Leon en sortent (elles
 // joignent son serveur ; `leon note` reste refusé), et l'agent ne peut pas demander à en sortir.
+// Une lecture composée (`leon thread | head -5`, `… && …`) n'en sort pas : sans réseau, elle échouait (« Leon: …
+// unavailable »), et 8 des 60 passages du 09/12 étaient à refaire. Le serveur de Leon (celui de ~/.leon/connexion.json,
+// que lit la CLI) est donc le seul hôte que le bac à sable laisse joindre (avec NODE_USE_ENV_PROXY, envPassage).
 // `autoAllowBashIfSandboxed` vaut vrai par défaut : toute commande lancée dans le bac à sable passerait alors sans
 // règle, et la liste des permis ne fermerait rien (essai du rédacteur, 08/12 : une écriture hors liste est passée).
 // Coupé, une commande hors de la liste est refusée (mode -p). Le 19/11, il ne l'était pas.
+const hoteLeon = () => new URL(JSON.parse(readFileSync(join(HOME, '.leon', 'connexion.json'), 'utf8')).url).hostname;
 const bacASable = () => ({
   enabled: true,
   autoAllowBashIfSandboxed: false,
   failIfUnavailable: true,
   allowUnsandboxedCommands: false,
   excludedCommands: LECTURES_LEON_COMMANDES(),
-  network: { allowLocalBinding: true },
+  network: { allowLocalBinding: true, allowedDomains: [hoteLeon()] },
 });
 
 // Les réglages d'un cas, passés par --settings : le bac à sable, et seuls les crochets de Leon du cas. Ce sont les
@@ -424,7 +431,15 @@ function lireFlux(stdout, instants = []) {
   });
   const resultat = evenements.findLast(({ e }) => e.type === 'result')?.e ?? null;
   const session = evenements.find(({ e }) => e.type === 'system' && e.subtype === 'init')?.e.session_id ?? null;
-  return { resultat, session, lecture: releverLectures(evenements, resultat) };
+  // Le bloc de départ (crochet SessionStart, cas B, C et D) : arrivé ou non, jamais son texte. La CLI n'attend le
+  // serveur que 3 s : au-delà, pas de bloc, et le passage n'a pas tourné dans son cas (annexe 12, amendé le 09/12).
+  const depart = evenements.filter(
+    ({ e }) => e.type === 'system' && e.subtype === 'hook_response' && e.hook_event === 'SessionStart',
+  );
+  const demarrage = depart.length
+    ? { bloc: depart.some(({ e }) => String(e.stdout ?? '').includes('<contexte-leon>')) }
+    : null;
+  return { resultat, session, lecture: releverLectures(evenements, resultat), demarrage };
 }
 const resumeLectures = (lecture) =>
   lecture.lectures.map((l) => `${l.commande}:${l.issue}@${l.place}`).join(' ') || 'aucune';
@@ -445,7 +460,7 @@ async function passage(tache, cas, n, commit, plan) {
     timeout: DELAI_MS,
   });
   const fin = new Date();
-  const { resultat, lecture } = lireFlux(r.stdout, r.instants);
+  const { resultat, lecture, demarrage } = lireFlux(r.stdout, r.instants);
   const attendue = await readFile(join(BASE, 'clones', `${tache.id}-${nom}.config.sha256`), 'utf8');
   if ((await empreinteConfig(dir)) !== attendue) throw new Error('.git/config modifié pendant le passage : patch non relevé');
   await gitSur(['add', '-A'], dir);
@@ -467,13 +482,15 @@ async function passage(tache, cas, n, commit, plan) {
     erreur: resultat ? null : { octets_flux: r.stdout.length, octets_erreur: r.stderr.length },
     resultat,
     lecture,
+    demarrage,
   };
   await writeFile(join(sortie, `${nom}.json`), `${JSON.stringify(meta, null, 2)}\n`);
   await writeFile(join(sortie, `${nom}.txt`), `${resultat?.result ?? ''}\n`);
   await writeFile(join(sortie, `${nom}.patch`), patch);
   const arret = cas === 'D' || lecture.arret ? `, arrêt ${oui(lecture.arret)}, mémoire rendue ${oui(lecture.memoire_rendue)}` : '';
+  const depart = demarrage ? `, bloc de départ ${oui(demarrage.bloc)}` : '';
   console.log(
-    `${tache.id} ${nom} : ${resultat ? `${Math.round((resultat.duration_ms ?? 0) / 1000)} s, ${resultat.num_turns ?? '?'} tours, ${resultat.subtype ?? '?'}${arret}` : `échec (code ${r.code})`}`,
+    `${tache.id} ${nom} : ${resultat ? `${Math.round((resultat.duration_ms ?? 0) / 1000)} s, ${resultat.num_turns ?? '?'} tours, ${resultat.subtype ?? '?'}${arret}${depart}` : `échec (code ${r.code})`}`,
   );
 }
 
@@ -493,14 +510,16 @@ const SANS_PASSAGE =
 
 // Un passage déjà fait au même commit n'est pas refait : relancer reprend la mesure là où elle s'est arrêtée (une
 // limite d'usage de l'abonnement, une panne). Se refont ceux sans résultat, en erreur (une erreur de l'API rend
-// `is_error`), ou dont une lecture a échoué côté Leon (annexe 12, « La validité »). Manquer de tours ou de budget est
-// un résultat de l'agent : il compte.
+// `is_error`), dont une lecture a échoué côté Leon (annexe 12, « La validité »), ou dont le bloc de départ n'est pas
+// arrivé (relevé depuis le 09/12 au soir : un passage plus ancien n'a pas ce relevé, et ne se refait pas pour lui).
+// Manquer de tours ou de budget est un résultat de l'agent : il compte.
 const aRefaire = (m, commit) =>
   !m?.resultat ||
   m.commit !== commit ||
   (m.resultat.is_error === true && !['error_max_turns', 'error_max_budget_usd'].includes(m.resultat.subtype)) ||
   m.resultat.subtype === 'error_during_execution' ||
-  (m.lecture?.lectures ?? []).some((l) => l.issue === 'echec_leon');
+  (m.lecture?.lectures ?? []).some((l) => l.issue === 'echec_leon') ||
+  m.demarrage?.bloc === false;
 
 async function lancer(opt) {
   const plan = await chargerTaches(opt);
@@ -1188,6 +1207,13 @@ function autotest() {
   assert.equal(aRefaire(fait({ subtype: 'success', is_error: true }), 'c1'), true);
   assert.equal(aRefaire(fait({ subtype: 'error_max_turns', is_error: true }), 'c1'), false);
   assert.equal(aRefaire(fait(ok, [{ commande: 'thread', place: 'apres', issue: 'echec_leon' }]), 'c1'), true);
+  assert.equal(aRefaire({ ...fait(ok), demarrage: { bloc: false } }, 'c1'), true);
+  assert.equal(aRefaire({ ...fait(ok), demarrage: { bloc: true } }, 'c1'), false);
+  // Le bloc de départ : relevé sur la sortie du crochet SessionStart, absent quand la CLI n'a pas eu le serveur à temps.
+  const depart = (stdout) => ({ type: 'system', subtype: 'hook_response', hook_event: 'SessionStart', stdout });
+  assert.deepEqual(lireFlux(flux(depart('<contexte-leon>\nfils\n</contexte-leon>\n'), fin)).demarrage, { bloc: true });
+  assert.deepEqual(lireFlux(flux(depart(''), fin)).demarrage, { bloc: false });
+  assert.equal(lireFlux(flux(fin)).demarrage, null);
   // La liste des permis ferme vraiment : rien ne passe d'office dans le bac à sable.
   for (const cas of CAS) assert.equal(reglages(cas).sandbox.autoAllowBashIfSandboxed, false);
   for (const cas of ['C', 'D']) {

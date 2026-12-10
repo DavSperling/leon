@@ -71,18 +71,24 @@ const BUDGET_CORRECTION_USD = 5;
 const BUDGET_ARBITRAGE_USD = 4;
 
 // Un processus, sa sortie et son code ; jamais d'interpréteur de shell entre nous et lui. `instants` : l'heure
-// d'arrivée de chaque ligne de la sortie (la k-ième fin de ligne termine la k-ième ligne).
-function run(cmd, args, { cwd, input, env, timeout } = {}) {
+// d'arrivée de chaque ligne de la sortie (la k-ième fin de ligne termine la k-ième ligne). `surLigne` reçoit chaque
+// ligne entière dès qu'elle arrive ; s'il rend `false`, le processus est arrêté.
+function run(cmd, args, { cwd, input, env, timeout, surLigne } = {}) {
   return new Promise((done) => {
     const child = spawn(cmd, args, { cwd, env: env ?? process.env, stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';
     let stderr = '';
+    let reste = '';
     const instants = [];
     child.stdout.setEncoding('utf8');
     child.stderr.setEncoding('utf8');
     child.stdout.on('data', (d) => {
       for (let i = d.indexOf('\n'); i !== -1; i = d.indexOf('\n', i + 1)) instants.push(Date.now());
       stdout += d;
+      if (!surLigne) return;
+      const lignes = (reste + d).split('\n');
+      reste = lignes.pop();
+      if (lignes.some((ligne) => surLigne(ligne) === false)) child.kill('SIGTERM');
     });
     child.stderr.on('data', (d) => (stderr += d));
     const timer = timeout ? setTimeout(() => child.kill('SIGTERM'), timeout) : null;
@@ -479,6 +485,28 @@ function lireFlux(stdout, instants = []) {
     : null;
   return { resultat, session, lecture: releverLectures(evenements, resultat), demarrage };
 }
+// Une ligne du flux : la réponse du crochet de démarrage, sans le bloc de Leon ? Rend alors ce que le crochet a rendu,
+// en tailles seulement (rien : la commande n'a pas eu le serveur ; le point du matin seul : le serveur a répondu sans
+// le bloc), sinon null.
+const DEPARTS_MAX = 5;
+function departSansBloc(ligne) {
+  let e;
+  try {
+    e = JSON.parse(ligne);
+  } catch {
+    return null;
+  }
+  if (e?.type !== 'system' || e.subtype !== 'hook_response' || e.hook_event !== 'SessionStart') return null;
+  const sortie = String(e.stdout ?? '');
+  if (sortie.includes('<contexte-leon>')) return null;
+  return { octets: sortie.length, point_du_matin: sortie.includes('point-du-matin'), octets_erreur: String(e.stderr ?? '').length, code: e.exit_code ?? null };
+}
+// Le guet d'un départ : garde le premier départ sans bloc vu dans le flux, et dit d'arrêter (false) dès qu'il l'a, même
+// si d'autres lignes arrivent avant que le processus ne s'arrête.
+function guetteDepart() {
+  let manque = null;
+  return { surLigne: (ligne) => (manque ??= departSansBloc(ligne)) === null, manque: () => manque };
+}
 const resumeLectures = (lecture) =>
   lecture.lectures.map((l) => `${l.commande}:${l.issue}@${l.place}`).join(' ') || 'aucune';
 
@@ -503,13 +531,25 @@ async function passage(tache, cas, n, commit, plan) {
   const dir = await preparer(tache, nom, commit);
   const version = (await run('claude', ['--version'], { env: envPassage() })).stdout.trim();
   const debut = new Date();
-  // La consigne passe par l'entrée standard : --disallowedTools prend tous les mots qui le suivent.
-  const r = await run('claude', argsClaude(cas, plan.reglage), {
-    cwd: dir,
-    input: consigne,
-    env: envPassage(),
-    timeout: DELAI_MS,
-  });
+  // Le bloc de départ manque parfois (la commande de Leon n'attend pas plus de 3 s, et rend alors la main sans lui) :
+  // le passage ne tournerait pas dans son cas. Il est arrêté dès que le flux le montre, avant que l'agent ait rien
+  // fait, et relancé dans le même clone. Au cinquième départ, il tourne quand même : sans bloc, il se verra à refaire.
+  const sansBloc = [];
+  let r;
+  for (let depart = 1; ; depart++) {
+    const guet = guetteDepart();
+    // La consigne passe par l'entrée standard : --disallowedTools prend tous les mots qui le suivent.
+    r = await run('claude', argsClaude(cas, plan.reglage), {
+      cwd: dir,
+      input: consigne,
+      env: envPassage(),
+      timeout: DELAI_MS,
+      surLigne: depart < DEPARTS_MAX ? guet.surLigne : undefined,
+    });
+    if (guet.manque() === null) break;
+    sansBloc.push(guet.manque());
+    await new Promise((suite) => setTimeout(suite, 5000));
+  }
   const fin = new Date();
   const { resultat, lecture, demarrage } = lireFlux(r.stdout, r.instants);
   const attendue = await readFile(join(BASE, 'clones', `${tache.id}-${nom}.config.sha256`), 'utf8');
@@ -536,12 +576,14 @@ async function passage(tache, cas, n, commit, plan) {
     resultat,
     lecture,
     demarrage,
+    // Les départs arrêtés faute de bloc, avant celui-ci : ce que le crochet a rendu, en tailles.
+    ...(sansBloc.length ? { departs_sans_bloc: sansBloc } : {}),
   };
   await writeFile(join(sortie, `${nom}.json`), `${JSON.stringify(meta, null, 2)}\n`);
   await writeFile(join(sortie, `${nom}.txt`), `${resultat?.result ?? ''}\n`);
   await writeFile(join(sortie, `${nom}.patch`), patch);
   const arret = cas === 'D' || lecture.arret ? `, arrêt ${oui(lecture.arret)}, mémoire rendue ${oui(lecture.memoire_rendue)}` : '';
-  const depart = demarrage ? `, bloc de départ ${oui(demarrage.bloc)}` : '';
+  const depart = demarrage ? `, bloc de départ ${oui(demarrage.bloc)}${sansBloc.length ? ` (après ${sansBloc.length} départs sans lui)` : ''}` : '';
   console.log(
     `${tache.id} ${nom} : ${resultat ? `${Math.round((resultat.duration_ms ?? 0) / 1000)} s, ${resultat.num_turns ?? '?'} tours, ${resultat.subtype ?? '?'}${arret}${depart}` : `échec (code ${r.code})`}`,
   );
@@ -1758,7 +1800,31 @@ async function donner(opt) {
 }
 
 // Le relevé et les réglages, sur des flux fabriqués à la main : rien n'est lancé, rien n'est payé.
-function autotest() {
+async function autotest() {
+  // Un départ sans le bloc de Leon se reconnaît à la réponse du crochet de démarrage, et arrête le processus.
+  {
+    const reponse = (stdout, extra = {}) => JSON.stringify({ type: 'system', subtype: 'hook_response', hook_event: 'SessionStart', stdout, ...extra });
+    assert.equal(departSansBloc(reponse('<contexte-leon>\nfils\n</contexte-leon>')), null);
+    assert.deepEqual(departSansBloc(reponse('', { stderr: 'Leon: x', exit_code: 0 })), { octets: 0, point_du_matin: false, octets_erreur: 7, code: 0 });
+    assert.equal(departSansBloc(reponse('<point-du-matin>p</point-du-matin>')).point_du_matin, true);
+    assert.equal(departSansBloc(JSON.stringify({ type: 'system', subtype: 'hook_response', hook_event: 'UserPromptSubmit', stdout: '' })), null);
+    assert.equal(departSansBloc('ligne coupée {'), null);
+    const guet = guetteDepart();
+    assert.deepEqual(
+      ['{"type":"system","subtype":"init"}', reponse(''), '{"type":"assistant"}'].map(guet.surLigne),
+      [true, false, false],
+    );
+    assert.equal(guet.manque().octets, 0);
+    const bon = guetteDepart();
+    assert.deepEqual([reponse('<contexte-leon>x</contexte-leon>'), '{"type":"assistant"}'].map(bon.surLigne), [true, true]);
+    assert.equal(bon.manque(), null);
+    const lent = "console.log('un');console.log('deux');setTimeout(()=>console.log('trois'),20000)";
+    const vues = [];
+    const coupe = await run(process.execPath, ['-e', lent], { surLigne: (ligne) => vues.push(ligne) && ligne !== 'deux' });
+    assert.deepEqual([vues, coupe.code, coupe.stdout], [['un', 'deux'], null, 'un\ndeux\n']);
+    const entier = await run(process.execPath, ['-e', "console.log('un');console.log('deux')"], { surLigne: () => true });
+    assert.deepEqual([entier.code, entier.stdout], [0, 'un\ndeux\n']);
+  }
   const flux = (...evenements) => evenements.map((e) => JSON.stringify(e)).join('\n');
   const outil = (message, id, name, input = {}) => ({
     type: 'assistant',

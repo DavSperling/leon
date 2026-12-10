@@ -153,6 +153,11 @@ David, le 10/12, à la question de fusionner #328 : « Pas encore. […] Il faut
 - **La mémoire, le jour des passages** : pour les trois tâches, le fait est absent du dépôt, la recherche le trouve, et aucun corrigé n'y est entré.
 - **Les correcteurs, essayés avant** (0,17 $) : leurs notes s'écrivent, toute autre écriture est refusée, Leon aussi, et ni cette mesure ni celle de T68 ne se lisent.
 
+**Amendé pendant les passages** (10/12, vers 19 h ; avant toute notation).
+- **Trois des 15 passages ont démarré sans le bloc de Leon** (t68-01 E-2 et E-3, t68-05 E-3). Refaits une fois, comme le veut la règle : de nouveau sans bloc, tous les trois. Ces six passages sont gardés à part, et ne sont pas notés.
+- **La cause est dans le démarrage, pas dans la tâche.** La commande de Leon rend la main sans bloc au bout de 3 secondes. Sondée 90 fois hors des passages, elle répond en 0,8 seconde ; deux fois, la réponse a mis plus de 3 secondes, d'un coup, pour toutes les demandes en cours. C'est un défaut du produit, à reprendre à part : une session peut démarrer sans son bloc, sans que rien le dise.
+- **Le script arrête désormais un départ sans bloc** dès que le flux le montre, avant que l'agent ait rien fait, et relance le passage dans le même clone (cinq départs au plus). Les douze passages valides ne sont pas touchés.
+
 ## Ce qui reste à décider
 
 - Le test du fait donné d'avance : il passe avant tout le reste.

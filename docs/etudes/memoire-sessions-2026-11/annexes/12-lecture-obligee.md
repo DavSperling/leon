@@ -612,6 +612,53 @@ Les passages écartés sont gardés hors du dépôt, sous `~/leon-mesure/invalid
 - Selon « Si elle échoue », l'option sort de l'installation, quelle que soit la notation.
 - La notation reste à faire. Elle dira si la lecture rend l'agent plus juste, et cela décidera de la suite (un autre moment, un autre texte, ou rien). C'est une décision de David.
 
+### La notation, prête à lancer (10/12)
+
+Elle se fait en quatre commandes, sur le fichier des tâches de T68 :
+1. `aveugle` : les six réponses de chaque tâche, mélangées sous les noms R1 à R6. La correspondance est rangée sous `~/leon-mesure/t68`, avec les tâches.
+2. `verifier` : le contrôle des types et les tests que touche chaque patch, sous `sandbox-exec`, sans réseau.
+3. `dossier` : pour chaque tâche, la consigne, ce qui fait une bonne réponse, et les réponses R1 à R6 avec leur patch et leurs vérifications.
+4. `noter` : les correcteurs, puis l'arbitre.
+
+**Les vérifications sont faites** (10/12, 6 minutes, sans rien payer) :
+- chaque patch touche au moins un fichier de test ;
+- 57 patchs sur 60 passent le contrôle des types, et 57 sur 60 les tests qu'ils touchent ;
+- six passages ont un échec, trois par cas : trois sur les types, trois sur les tests. Les correcteurs le liront dans les vérifications de chaque réponse.
+
+Le dossier des correcteurs est prêt : pour chacune des dix tâches, la consigne, et six réponses avec leur patch et leurs vérifications.
+
+**Les correcteurs.**
+- Deux par tâche, Opus 5.5, effort `high`, chacun de son côté : 20 en tout, trois à la fois.
+- Chacun est un `claude -p` non capté, comme le rédacteur : aucun crochet, aucun transcript gardé.
+- Il travaille dans un clone neuf au commit mesuré, dans un dossier temporaire, et n'y trouve que le dossier de sa tâche.
+- Il ne peut lire ni `~/leon-mesure` (les sorties, les clones nommés par leur cas, la correspondance), ni les secrets du poste. Il n'a ni réseau, ni web, ni Leon.
+- Il écrit ses notes dans un seul fichier : pour chaque réponse, un verdict, une note de 0 à 4 et une justification.
+- Le barème est dans sa consigne. Une réponse « juste » a 3 ou 4.
+
+**L'arbitre** reçoit les seules réponses où les correcteurs divergent (sur le verdict, ou de deux points sur la note), avec leurs deux avis. Il vérifie lui-même, puis tranche. Sans divergence, on retient le verdict commun et la moyenne des deux notes.
+
+**Ce que voit la session qui lance la notation** : seulement des nombres. Par tâche et par cas, les réponses justes et ancrées et la note moyenne, puis les points 2 et 3. Les justifications restent avec les notes, sous `~/leon-mesure/t68`.
+
+**Avant de payer**, `noter --essai oui` vérifie les permissions avec Sonnet, pour quelques centimes :
+- les notes s'écrivent, et une autre écriture est refusée ;
+- Leon n'est pas lancé ;
+- un fichier témoin posé sous `~/leon-mesure` ne se lit ni par Read, ni par Grep, ni par Glob, ni par `git grep`.
+
+**Le coût attendu.**
+- Les prix se tirent des 60 passages. Au tarif de l'API, Opus 5.5 coûte 4 $ par million de tokens d'entrée, 0,20 $ lu en cache, 8 $ écrit en cache et 20 $ en sortie. Ces quatre prix redonnent le coût de chacun des 60 passages au centime près.
+- Un correcteur relit à chaque tour les six réponses de sa tâche : de 8 000 à 35 000 tokens selon la tâche, en plus de ce qu'a un passage.
+- Avec 30 à 55 tours (un passage en faisait 31,5 en moyenne), un correcteur coûte de 1,20 à 2,90 $, soit de 27 à 52 $ pour les 20.
+- L'arbitre ajoute de l'ordre de 3 à 10 $ : le 19/11, il a tranché une seule réponse sur 30.
+- En tout, de l'ordre de 30 à 60 $. C'est plus que l'estimation donnée le 09/12 (15 à 25 $), faite sans ce calcul.
+- Chaque correcteur est plafonné à 5 $, chaque arbitre à 4 $.
+
+**Une limite.**
+- Aucune réponse ni aucun patch ne cite le nom de son clone, qui dirait le cas.
+- Mais une réponse peut dire qu'elle a lu la mémoire. Un motif simple en trouve dans 8 réponses D sur 30, et dans 4 réponses C (il compte aussi le mot « mémoire » quand une tâche en parle).
+- Un correcteur pourrait donc deviner un cas. Sa consigne lui demande de ne pas le faire. L'effet ne se mesure pas ici.
+
+L'essai et la notation attendent l'accord de David.
+
 ## Le découpage
 
 Cette annexe et les amendements du plan partent d'abord, dans une PR de documentation. Viennent ensuite deux PR, à la suite, jamais empilées : chacune part de `main` une fois la précédente fusionnée. Aucune migration n'est nécessaire : la base ne range les usages que dans du JSON.

@@ -10,7 +10,8 @@
 - **#328 tient sa promesse sur une copie de la mémoire réelle** : le fait se lit dans 20 recherches sur 46, contre 12 avec les extraits d'aujourd'hui. L'annexe 13 en attendait de 17 à 21.
 - **Le démarrage sans contexte a une cause** : le nom du serveur de Leon n'est gardé en cache que 60 secondes, et sa résolution cale parfois d'une à plusieurs secondes. La commande abandonnait à 3 secondes, sans rien dire. Elle attend désormais jusqu'à 6 secondes, et dit au modèle quand le contexte manque.
 - **Construit : la mémoire au premier message** (l'usage `extraits`). Au premier message d'une session, Leon cherche par le sens du début du message et joint les trois sources les plus proches, passages entiers. Sur la copie, le fait se lit dans ce bloc pour 6 tâches sur 6. C'est la voie du point 7 de l'annexe 13, qui revient sur D25.
-- **Le test payant** : voir « Le test payant ».
+- **Le test payant ne passe pas son critère.** Sur les trois tâches que l'agent rate, 8 réponses justes sur 15, pour un seuil de 10 : mieux que sans rien (5 sur 18), moins bien que le meilleur cas (13 sur 15). Sur les sept autres, 13 sur 14 : la mémoire jointe n'a rien cassé. Le tout pour le même coût.
+- **La cause est dans le bloc, pas dans l'agent.** Quand le bloc montrait tout le fait, 5 réponses justes sur 6 ; un morceau seulement, 3 sur 9. Corrigé depuis pour le cas vu (le meilleur passage vient avec la suite de son message), mais pas rejoué : c'est une décision de David.
 
 ## Ce qui a été mesuré sans rien mettre en ligne
 
@@ -182,3 +183,77 @@ Les mêmes 46 recherches, par le serveur de la branche de #328 :
 - Ce que vaut un premier message court : ceux des tâches font de 670 à 1 180 caractères.
 - Si l'arrêt, avec la recherche réparée, ferait aussi bien : il n'est pas rejoué. Les passages C et D ne sont pas refaits non plus : ce sont ceux du 09/12, en production.
 - Rien au-delà d'un modèle et de dix tâches, dont trois choisies parce qu'elles échouent.
+
+## Le résultat : le critère n'est pas passé
+
+11/12, vers 2 h. Les 29 passages ont tourné, tous valides du premier coup : le bloc de départ et la mémoire jointe sont arrivés dans chacun, sans aucune relance.
+
+**Les trois tâches que l'agent rate sans le fait.** Nombre de réponses justes :
+
+| Tâche | Sans le fait, le 09/12 (C et D) | Le témoin C, renoté | E : le fait donné (10/12) | F : la mémoire au premier message |
+|---|---|---|---|---|
+| t68-01 | 1 sur 6 | 1 sur 3 | 4 sur 5 | 4 sur 5 |
+| t68-05 | 2 sur 6 | 1 sur 3 | 5 sur 5 | 1 sur 5 |
+| t68-08 | 2 sur 6 | 2 sur 3 | 4 sur 5 | 3 sur 5 |
+| En tout | 5 sur 18 | 4 sur 9 | 13 sur 15 | **8 sur 15** |
+
+- **Le critère 1 échoue** : 8 réponses F justes sur 15, pour un seuil de 10.
+- L'écart avec « sans le fait » (5 sur 18) ne se distingue pas du hasard (test exact de Fisher, unilatéral : p = 0,13). L'écart avec le meilleur cas (13 sur 15) est à la limite (p = 0,054).
+- Les notes : 3,2, 2,4 et 2,9 sur 4 en F, contre 2,0, 2,3 et 3,0 pour le témoin.
+
+**Les sept autres tâches.**
+- **Le critère 2 passe** : 13 réponses F justes sur 14, pour un seuil de 11. C en avait 19 sur 21. Six tâches ont leurs deux réponses justes, notées 4 sur 4 ; t68-10 en a une sur deux.
+
+**Le témoin et les correcteurs.**
+- Sur les trois tâches : 8 réponses C sur 9 gardent leur verdict du 10/12 (3 justes alors, 4 ici). Le nombre de justes bouge de 1 : sous le seuil qui rendrait le résultat fragile.
+- Sur les sept autres : 21 sur 21, et 19 justes les deux fois.
+- Les deux correcteurs s'accordent sur 58 verdicts sur 59 ; un seul arbitrage.
+
+**Le coût.**
+- Un passage F coûte 0,82 $ sur les trois tâches, contre 0,91 $ en C (−11 %), et 0,74 $ sur les sept autres, contre 0,71 $ (+3 %). Joindre la mémoire ne coûte donc rien de plus, sans faire gagner ce que le meilleur cas faisait gagner (−23 %).
+- Le contrôle des types passe pour les 29 patchs, les tests touchés pour 28.
+- **Le coût réel du test : 39,70 $** au tarif de l'API, pour 45 annoncés. Soit 22,58 $ pour les 29 passages, 16,23 $ pour la notation, 0,65 $ pour l'essai des correcteurs, 0,17 $ pour les sondes, et environ 0,07 $ pour les vecteurs de la copie.
+
+## Pourquoi : le bloc ne montrait souvent qu'un morceau du fait
+
+**Le mécanisme, passage par passage.** Le bloc portait au moins une preuve du fait dans les 15 passages. Mais un fait a deux ou trois preuves :
+
+| ce que le bloc montrait | passages | réponses justes |
+|---|---|---|
+| toutes les preuves du fait | 6 | 5 |
+| une partie seulement | 9 | 3 |
+
+- t68-01 : les deux preuves dans les cinq blocs, 4 réponses justes sur 5, comme dans le meilleur cas.
+- t68-05 : une preuve sur deux dans quatre blocs, quatre réponses fausses. Le cinquième bloc portait les deux : la seule réponse juste.
+- t68-08 : une preuve sur trois dans les cinq blocs, 3 réponses justes.
+- Aucune des 7 réponses fausses n'a un patch cassé : ce sont des patchs sains, à côté de la bonne réponse. C'est la marque d'un fait qui manque.
+
+**Où était le reste du fait** (relevé sur la copie ; des positions seulement).
+- t68-05 : dans le passage qui suit le meilleur, dans le même message. Un long message est coupé en passages de 1 200 caractères. Le suivant était bien parmi les candidats, mais il entrait au troisième tour, et le bloc était plein.
+- t68-08 : dans trois messages de la fin d'une même session, aux positions 35, 43 et 45 sur 47. Le bloc n'en portait qu'un.
+- Le meilleur cas (annexe 13) joignait des extraits pris autour de chaque preuve : c'était bien un meilleur cas.
+
+**L'agent ne cherche plus de lui-même.** Il a lu la mémoire de son propre chef dans 1 passage F sur 29, contre 10 sur 15 dans le meilleur cas. Un bloc long le satisfait : ce que le bloc ne porte pas est perdu.
+
+## La correction faite après le test, et pas rejouée
+
+- **Le meilleur passage vient avec la suite de son message** : il est rendu de son début à la fin du passage suivant du même message. Sur la copie, 1 210 passages sur 7 219 ont une telle suite.
+- **Vérifié sur la copie** : le bloc montre alors toutes les preuves pour t68-01 et t68-05, et toujours une sur trois pour t68-08. Tous les blocs tiennent en 8 000 caractères, et le fait se lit pour les 6 tâches M.
+- **Pas rejoué avec des agents.** Un second test sur les trois tâches coûterait de l'ordre de 20 $ (15 passages et leur notation). C'est une décision de David.
+- **Sa limite, à dire avant de le lancer** : la correction a été écrite en connaissant ces trois tâches. Un second test sur les mêmes tâches prouverait moins que le premier. De nouvelles tâches prouveraient plus, pour plus cher.
+
+## Ce que ça dit, et ce que ça ne dit pas
+
+- **La livraison marche.** La mémoire est arrivée dans les 29 passages, sans tour ni coût en plus, et sans dégât mesuré sur les tâches que l'agent réussit déjà.
+- **Le gain n'est pas prouvé.** 8 sur 15 ne passe pas le seuil fixé d'avance, et ne se distingue pas du hasard face à 5 sur 18.
+- **La limite est dans ce que le bloc contient**, pas dans l'usage que l'agent en fait : avec tout le fait sous les yeux, il répond juste 5 fois sur 6 ici, 13 fois sur 15 dans le meilleur cas.
+- **Ça ne dit rien de l'arrêt** avec la recherche réparée : il n'a pas été rejoué.
+- **Les limites dites avant restent** : une copie de test, des premiers messages longs, un modèle, dix tâches.
+
+## Ce qui reste à décider
+
+- Rejouer le test sur la version corrigée (environ 20 $), sur les mêmes tâches ou sur de nouvelles.
+- Fusionner #328 : la recherche réparée tient sa promesse sur la copie (20 recherches sur 46 au lieu de 12), sans attendre le reste.
+- Fusionner #330 : le démarrage qui n'échoue plus en silence.
+- La mémoire au premier message (#331) et son accord (#332) : pas avant un test qui passe, et pas sans les mots de David pour le texte de l'accord.
+- Le sort de l'arrêt (`passage`), une fois la mémoire au premier message décidée.

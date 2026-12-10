@@ -621,3 +621,38 @@ export async function searchPassages(
     unknownPeople,
   };
 }
+
+// La recherche par le sens seul, pour la mémoire au premier message (sessions/extraits.ts) : le texte donne son vecteur,
+// et c'est tout. Aucun mot du message n'entre dans une requête à la base (D26 : le message d'une personne ne va pas
+// dans les journaux de la base), seul son vecteur y va : le classement reçoit un texte vide. Le message n'est pas non
+// plus lu comme une requête (pas de parseQuery) : un « -mot » ou un « type: » y est un mot, pas un signe de recherche.
+// Sans fournisseur, sans mot, ou sans vecteur rendu : une page vide.
+export async function searchByMeaning(
+  ctx: TenantContext,
+  input: {
+    text: string;
+    filters?: SearchFilters;
+    embedder?: Embedder | null;
+    now?: Date;
+    wholePassages?: boolean;
+  },
+): Promise<SearchPage> {
+  const empty: SearchPage = { hits: [], totalSources: 0, mode: 'hybride', unknownPeople: [] };
+  const { embedder } = input;
+  if (!embedder || !hasWords(input.text)) return empty;
+  const [vector, me] = await Promise.all([embedQuery(embedder, input.text), myAddresses(ctx)]);
+  if (vector === null) return empty;
+  const found = await withTenant(ctx, (tx) =>
+    rankedSources(tx, ctx, {
+      text: '',
+      filters: input.filters ?? {},
+      vector,
+      model: embedder.model,
+      me,
+      now: input.now ?? new Date(),
+      offset: 0,
+      whole: input.wholePassages === true,
+    }),
+  );
+  return { hits: found.hits, totalSources: found.total, mode: 'hybride', unknownPeople: [] };
+}

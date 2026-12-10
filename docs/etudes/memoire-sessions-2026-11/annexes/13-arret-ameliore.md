@@ -1,0 +1,116 @@
+# Annexe 13 : l'arrêt amélioré (recherches, banc d'essai, conception)
+
+10 décembre 2026 · David (avec Claude) · suite de l'[annexe 12](12-lecture-obligee.md)
+
+> Après la mesure T68 (annexe 12), David a demandé d'améliorer l'arrêt. Puis, avant toute fusion : « fais des recherches, des tests complets, retravaille le sujet ». Cette annexe en rend compte. Les recherches entières sont dans l'[annexe 14](14-recherche-faire-lire.md). Rien de payant n'a tourné, hors les vecteurs des requêtes du banc : moins d'un centime.
+
+## En bref
+
+- **La cause tient sur un second jeu.** Sur un banc de 280 recherches (une entreprise fictive, de vrais vecteurs), le fait cherché se lit dans 19 % des réponses avec les extraits d'aujourd'hui, et dans 84 % avec les passages entiers de #328.
+- **Les recherches vont dans le sens de la mesure T68.** Un contexte donné d'office à un agent de code rapporte peu (de 0 à 5 points) et coûte (environ 20 %), sauf s'il est précis, vérifié et absent du code. Et un agent ne lit pas une mémoire de lui-même : il faut la lui livrer.
+- **L'arrêt reste à retravailler sur trois points** : ne lire qu'une fois, pouvoir lire la suite d'un passage, et ne pas forcer la lecture quand rien de proche ne ressort.
+- **Ce qui n'est pas mesuré** : si l'agent devient plus juste. Seul un nouveau passage payant le dira, une fois #328 en ligne.
+
+## Le banc d'essai
+
+**Pourquoi.** Le relevé de l'annexe 12 porte sur 46 recherches et 6 faits. Il fallait un jeu plus grand, qui se lance sans rien mettre en ligne.
+
+**Le jeu.**
+- La base de démonstration : une entreprise fictive, 328 sources (GitHub, Outlook, Linear, ChatGPT, Notion, Claude Code, Granola, Sentry), 1 983 passages et leurs vecteurs voyage-4. Le banc tourne sur une copie, migrée au schéma du jour.
+- 150 passages d'au moins 300 caractères, tirés au sort. Pour chacun, un modèle (Haiku) écrit un fait recopié tel quel, une question qui n'en reprend pas les mots, et quatre à six mots-clés.
+- 140 faits sont gardés : une réponse qui n'est pas une sous-chaîne exacte de son passage est écartée.
+- Chaque fait est cherché deux fois, par sa question puis par ses mots-clés : 280 recherches, sous les droits de l'auteur de la source.
+- Les scripts : [`essais/banc-extraits.mts`](../essais/banc-extraits.mts) lance les recherches, [`essais/banc-analyse.mjs`](../essais/banc-analyse.mjs) compare les présentations. Les données restent hors du dépôt.
+
+**Le résultat.**
+
+| ce que la recherche rend | le fait se lit | texte rendu, en moyenne |
+|---|---|---|
+| les extraits (aujourd'hui) | 19 % (52 sur 280) | 3 000 caractères |
+| passages entiers, dans 4 000 caractères | 76 % | 6 000 |
+| dans 6 000 | 80 % | 7 500 |
+| dans 8 000 | 83 % | 8 800 |
+| **dans 10 000 (#328)** | **84 % (234)** | **9 800** |
+| dans 15 000 | 85 % | 11 700 |
+| sans limite | 86 % (241) | 13 500 |
+
+- Le plafond est de 86 % : le bon passage n'est rendu que 241 fois sur 280. La bonne source l'est 262 fois.
+- Avec le balisage, une réponse passe de 7 400 à 14 200 caractères en moyenne, soit de 1 900 à 3 600 tokens environ.
+- Quand le bon passage est rendu, il est parmi les 3 premiers 7 fois sur 10, et parmi les 8 premiers 9 fois sur 10.
+- Une recherche dure 320 ms (médiane), avec ou sans le texte entier.
+
+**Les variantes essayées.**
+- **L'ordre.** Dépenser le budget dans l'ordre du rendu (source après source) fait un peu mieux que de prendre d'abord le meilleur passage de chaque source : 84 % contre 83 % à 10 000 caractères, 80 % contre 77 % à 6 000.
+- **Sauter un passage trop long** pour ce qui reste, plutôt que s'arrêter : 84 % contre 83 %.
+- **Six passages par source** au lieu de trois : le plafond monte à 89 %, mais à 10 000 caractères le fait ne se lit pas plus souvent (83 %). Les passages en plus prennent la place des autres sources.
+- **Des mots-clés ou une question.** Les mots-clés retrouvent mieux le bon passage : 91 % contre 81 %. Rien ne pousse à demander une phrase plutôt que « quelques mots ».
+
+**Ce que vaudrait une commande pour lire la suite.**
+- Dans 24 recherches sur 280, la bonne source est rendue sans le bon passage.
+- Lire deux tours avant et deux après un passage rendu, comme le fait l'outil `fetch` du MCP, montrerait le fait 16 fois. Lire la source depuis son début le montrerait 22 fois.
+- Sur la mémoire réelle de David, ce cas pèse bien plus : 13 recherches sur 46 (annexe 12).
+
+**Les limites.**
+- Les questions sont écrites à partir des passages. Le bon passage ressort donc plus souvent (86 %) que sur la mémoire réelle (21 fois sur 46). Le banc mesure la présentation, pas la recherche.
+- L'entreprise fictive a des sources courtes. Les sessions de code réelles sont longues.
+- Le banc dit si le fait se lit, pas si l'agent s'en sert.
+
+## Ce que disent les recherches
+
+Le détail et les sources sont dans l'annexe 14. Sept sources décisives ont été relues une à une sur leur page d'origine.
+
+**Les crochets de Claude Code** (documentation lue le 10/12).
+
+| moyen de livrer un texte au modèle | quand il arrive | tours en plus |
+|---|---|---|
+| refuser la première modification : l'arrêt d'aujourd'hui | avant la modification | le refus, plus une ou deux lectures |
+| laisser passer la modification et joindre un texte (`additionalContext`) | avec son résultat, donc après elle | aucun, à vérifier |
+| joindre un texte au message de l'utilisateur (`UserPromptSubmit`) | avant tout appel d'outil | aucun |
+
+- Un texte joint est plafonné à 10 000 caractères, sans réglage. Au-delà, le modèle ne reçoit qu'un aperçu de 2 000 caractères et un chemin de fichier.
+- La documentation conseille d'écrire ce texte comme des faits, pas comme des ordres : un texte qui ressemble à une commande peut éveiller les défenses du modèle contre l'injection.
+- Elle ne donne aucun coût en tours : ceux du tableau se mesurent.
+
+**La présentation des passages.**
+- PostgreSQL le documente : sans mot de la requête dans le texte, l'extrait se réduit aux premiers mots. C'est le défaut de l'annexe 12.
+- L'usage établi est le couple « chercher, puis lire » : la recherche rend des identifiants, une seconde commande rend le texte. Le MCP de Leon l'a (`fetch`), sa ligne de commande non.
+- Plus de passages n'est pas mieux : un seul passage hors sujet fait déjà baisser les résultats (Chroma, 2025 ; Jin et al., 2025).
+
+**Les mesures publiées.**
+- **Fichiers de consignes (AGENTS.md).** Pas de gain de réussite en général, et plus de 20 % de coût en plus (ETH Zurich, 2026). Deux études plus petites ne trouvent pas d'effet sur la justesse.
+- **Mémoire de sessions.** Injecter une expérience vérifiée rapporte de 1,1 à 4,5 points pour 4 solveurs sur 5. Mais 11 couples sur 12 d'un solveur et d'un système de mémoire ne font pas mieux que sans mémoire (VibeMemBench, 2026). Une mémoire sans rapport fait échouer des tâches que l'agent réussissait (MemDev-Bench, 2026).
+- **Un agent ne lit pas de lui-même.** Aucune lecture volontaire en 114 tours dans un texte préliminaire de 2026 ; 3 passages sur 30 dans la mesure T68.
+- Aucune étude ne fixe un surcoût acceptable.
+
+**Les produits.**
+- Aucun ne verrouille une lecture avant la modification. L'arrêt de Leon est plus strict que tout ce qui est documenté.
+- GitHub Copilot garde des faits courts, chacun avec ses emplacements dans le code, vérifiés contre la branche au moment de servir. GitHub annonce 90 % de PR fusionnées avec mémoire contre 83 % sans : c'est le chiffre de l'éditeur.
+- Amp a le couple le plus proche de celui de Leon : chercher un fil par mots ou par fichier touché, puis le lire, un second modèle n'en gardant que ce qui sert à la consigne.
+
+## Ce que ça change pour l'arrêt
+
+1. **Garder une livraison par l'outil.** Sans elle, l'agent ne lit pas. C'est le seul point où la mesure T68 et les recherches donnent raison à l'arrêt.
+2. **Montrer des passages entiers, peu nombreux, les meilleurs d'abord.** C'est #328.
+3. **Lire une fois, pas deux.** L'arrêt fait lancer `thread`, puis `search` : 26 passages sur 30 ont fait les deux. Une seule commande retire un tour. Le texte du message est une décision de David (le V3 est du 09/12).
+4. **Donner de quoi lire la suite d'un passage** : une commande du poste sur le modèle de l'outil `fetch` du MCP. Elle touche le contrat des routes, la liste des commandes permises à l'installation, le texte de l'accord, le message d'arrêt et la documentation.
+5. **Ne pas forcer quand rien de proche ne ressort.** Aujourd'hui la recherche rend dix sources dès qu'un passage passe le seuil des vecteurs. Un texte hors sujet coûte et peut nuire. Reste à concevoir : un seuil plus strict pour une lecture forcée, ou un reclassement.
+6. **Écrire le message comme un constat**, sur le conseil de la documentation des crochets.
+7. **Une autre voie existe : joindre la mémoire au premier message de l'utilisateur**, sans arrêt ni tour en plus. Elle revient sur D25 (seules des clés sont poussées) et sur le texte de l'accord. C'est une décision de David, et elle ne se compare à l'arrêt que par une mesure.
+
+## Les tests
+
+**Faits.**
+- **Sur #328** : les 9 036 tests sans base, le contrôle des types, le lint ; les tests en base de la recherche, du MCP, de la discussion, de la réponse et des contrats ; la CI entière, base comprise.
+- **La suite entière en base, sur le poste** : 2 872 tests bons, 11 en échec. Tous les onze échouent sur `permission denied to set parameter "deadlock_timeout"`. C'est un droit que le Postgres local n'a pas : `docker/postgres/init.sql` ne le donne qu'à une base neuve. Les mêmes tests échouent de même sur `main`, et passent dans la CI.
+- **Le banc de 280 recherches**, plus haut.
+
+**À faire une fois #328 en ligne.**
+- **Gratuit.** Relancer `chercher` (annexe 12) sur la mémoire réelle. Attendu : le fait montré de 17 à 21 fois sur 46, au lieu de 12. S'il n'est pas montré plus souvent qu'aujourd'hui, #328 se retire.
+- **Payant, avec l'accord de David.** Les six tâches M de T68, avec et sans l'arrêt, trois fois chacune : 36 passages, puis leur notation. De l'ordre de 40 $ au tarif de l'API. Le relevé devra dire aussi, passage par passage, si le fait a été lu : c'est à ajouter au script.
+
+## Ce qui reste à décider
+
+- Fusionner #328.
+- Le passage payant, après la fusion.
+- Le message V4 et la commande pour lire la suite (points 3 et 4).
+- L'autre voie, joindre la mémoire au premier message (point 7).

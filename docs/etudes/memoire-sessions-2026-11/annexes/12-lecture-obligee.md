@@ -698,6 +698,8 @@ Deux points échouent : selon « Si elle échoue », `passage` sortirait de l'in
 
 David a tranché le 10/12, après la notation : améliorer l'arrêt plutôt que le retirer.
 
+Le même jour, avant toute fusion, il a demandé des recherches, des tests complets et une conception retravaillée : c'est l'[annexe 13](13-arret-ameliore.md).
+
 **Fait : `leon search` rend les passages entiers** (#328, en brouillon le 10/12).
 - Les premiers passages se lisent en entier, dans la limite de 10 000 caractères : huit passages de 1 200 caractères. Les suivants gardent leur extrait.
 - Un test reproduit le défaut : un passage de 22 mots trouvé par le sens ne montre que ses douze premiers.

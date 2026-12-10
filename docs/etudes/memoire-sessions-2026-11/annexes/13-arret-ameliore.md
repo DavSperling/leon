@@ -2,15 +2,15 @@
 
 10 décembre 2026 · David (avec Claude) · suite de l'[annexe 12](12-lecture-obligee.md)
 
-> Après la mesure T68 (annexe 12), David a demandé d'améliorer l'arrêt. Puis, avant toute fusion : « fais des recherches, des tests complets, retravaille le sujet ». Cette annexe en rend compte. Les recherches entières sont dans l'[annexe 14](14-recherche-faire-lire.md). Rien de payant n'a tourné, hors les vecteurs des requêtes du banc : moins d'un centime.
+> Après la mesure T68 (annexe 12), David a demandé d'améliorer l'arrêt. Puis, avant toute fusion : « fais des recherches, des tests complets, retravaille le sujet ». Cette annexe en rend compte. Les recherches entières sont dans l'[annexe 14](14-recherche-faire-lire.md). Rien de payant n'a tourné pour elles, hors les vecteurs des requêtes du banc : moins d'un centime. Le soir même, sur l'accord de David, le test du fait donné d'avance a tourné (23,34 $) : voir « L'intérêt d'abord ».
 
 ## En bref
 
-- **David, le 10/12, à la question de fusionner #328 : pas encore, « il faut voir si ça a un réel intérêt ».** Rien n'est fusionné. La suite proposée est un test du meilleur cas, sans rien mettre en ligne : voir « L'intérêt d'abord ».
+- **Le test du meilleur cas passe (10/12 au soir).** David avait répondu, à la question de fusionner #328 : pas encore, « il faut voir si ça a un réel intérêt ». Quand l'extrait de la mémoire qui montre le fait est joint à la consigne, l'agent répond juste 13 fois sur 15, contre 5 sur 18 sans lui, et pour 23 % moins cher. L'intérêt existe donc quand le fait arrive. Rien n'est fusionné : voir « L'intérêt d'abord ».
 - **La cause tient sur un second jeu.** Sur un banc de 280 recherches (une entreprise fictive, de vrais vecteurs), le fait cherché se lit dans 19 % des réponses avec les extraits d'aujourd'hui, et dans 84 % avec les passages entiers de #328.
 - **Les recherches vont dans le sens de la mesure T68.** Un contexte donné d'office à un agent de code rapporte peu (de 0 à 5 points) et coûte (environ 20 %), sauf s'il est précis, vérifié et absent du code. Et un agent ne lit pas une mémoire de lui-même : il faut la lui livrer.
 - **L'arrêt reste à retravailler sur trois points** : ne lire qu'une fois, pouvoir lire la suite d'un passage, et ne pas forcer la lecture quand rien de proche ne ressort.
-- **Ce qui n'est pas mesuré** : si l'agent devient plus juste. Seul un nouveau passage payant le dira, une fois #328 en ligne.
+- **Ce qui reste à mesurer** : si la recherche amène le fait sur la mémoire réelle (#328 en ligne, puis `chercher`), et si l'arrêt est le bon moyen de le faire lire (un nouveau passage payant).
 
 ## Le banc d'essai
 
@@ -155,13 +155,42 @@ David, le 10/12, à la question de fusionner #328 : « Pas encore. […] Il faut
 
 **Amendé pendant les passages** (10/12, vers 19 h ; avant toute notation).
 - **Trois des 15 passages ont démarré sans le bloc de Leon** (t68-01 E-2 et E-3, t68-05 E-3). Refaits une fois, comme le veut la règle : de nouveau sans bloc, tous les trois. Ces six passages sont gardés à part, et ne sont pas notés.
-- **La cause est dans le démarrage, pas dans la tâche.** La commande de Leon rend la main sans bloc au bout de 3 secondes. Sondée 90 fois hors des passages, elle répond en 0,8 seconde ; deux fois, la réponse a mis plus de 3 secondes, d'un coup, pour toutes les demandes en cours. C'est un défaut du produit, à reprendre à part : une session peut démarrer sans son bloc, sans que rien le dise.
+- **La cause est dans le démarrage, pas dans la tâche.** La commande de Leon rend la main sans bloc au bout de 3 secondes. Sondée 107 fois hors des passages, elle répond en 0,8 seconde ; deux fois, elle a dépassé les 3 secondes, les deux fois à l'instant où trois contrôles de types démarraient sur le poste (deux démarrages de cette charge sur quatre). La cause n'est pas établie. C'est un défaut du produit, à reprendre à part : une session peut démarrer sans son bloc, sans que rien le dise.
 - **Le script arrête désormais un départ sans bloc** dès que le flux le montre, avant que l'agent ait rien fait, et relance le passage dans le même clone (cinq départs au plus). Les douze passages valides ne sont pas touchés.
+- **Refaits une seconde fois**, les trois passages ont démarré avec leur bloc, du premier coup. Les 15 passages sont valides.
+
+**Le résultat : le test passe** (10/12, vers 20 h 30). Nombre de réponses justes :
+
+| Tâche | Sans le fait, le 09/12 (C et D) | Le témoin C, renoté | E : le fait donné |
+|---|---|---|---|
+| t68-01 | 1 sur 6 | 1 sur 3 | 4 sur 5 |
+| t68-05 | 2 sur 6 | 1 sur 3 | 5 sur 5 |
+| t68-08 | 2 sur 6 | 1 sur 3 | 4 sur 5 |
+| En tout | 5 sur 18 | 3 sur 9 | **13 sur 15** |
+
+- **Le critère est passé** : 13 réponses E justes sur 15, pour un seuil de 11. Sans le fait, le même agent en avait 5 sur 18 (test exact de Fisher, unilatéral : p = 0,0009 ; contre le seul témoin, 3 sur 9 : p = 0,013).
+- **Le témoin n'a pas bougé** : les neuf réponses C gardent leur verdict du 10/12 (3 justes alors, 3 ici). Les deux correcteurs s'accordent sur les 24 verdicts ; aucun arbitrage.
+- **Les notes** : 3,0, 3,9 et 3,5 sur 4 en E, contre 2,0, 2,3 et 2,3 pour le témoin.
+- **Les deux réponses E fausses ont un patch qui échoue au contrôle des types.** Aucune des 13 justes n'est dans ce cas.
+- **Donner le fait ne coûte pas plus : il coûte moins.** Un passage E coûte 0,70 $ en moyenne, contre 0,91 $ pour un passage C des mêmes tâches (−23 %) : 17 % de tokens en moins, et 6,0 minutes au lieu de 7,1.
+- **L'extrait fait lire la suite.** Dans 10 passages E sur 15, l'agent est allé lire la mémoire de lui-même, contre 3 sur 9 en C : jamais sur t68-01, toujours sur les deux autres. Avec cette lecture : 9 réponses justes sur 10 ; sans elle : 4 sur 5.
+- **Le coût réel : 23,34 $** au tarif de l'API, pour 20 annoncés. Soit 10,53 $ pour les 15 passages valides, 4,47 $ pour les six départs sans bloc, 7,63 $ pour la notation (dont 1,26 $ pour un correcteur qui a fini sans écrire ses notes, relancé), 0,54 $ pour le juge et 0,17 $ pour l'essai des correcteurs.
+
+**Ce que ça dit, et ce que ça ne dit pas.**
+- **Ça dit** : sur ces trois tâches, l'agent se trompe faute de connaître le fait, et il s'en sert quand il l'a. De 28 % à 87 % de réponses justes.
+- **Ça ne dit pas que la recherche amène le fait.** Sur la mémoire réelle, 12 recherches sur 46 le montrent aujourd'hui (annexe 12). C'est le maillon à réparer : #328, puis `chercher`.
+- **Ça ne dit pas que l'arrêt est le bon moyen.** En T68, l'arrêt a coûté 18 % de plus sans rien rapporter. Ici, le fait donné d'office coûte 23 % de moins et rapporte. Notre lecture : l'autre voie (joindre au premier message ce que la mémoire a de plus proche, point 7) en sort renforcée, et ce test en est le meilleur cas.
+- **Les limites dites avant restent.** Trois tâches, choisies parce qu'elles échouent : sur les trois autres tâches M, l'agent réussit déjà sans le fait (9 sur 9 en C), et le fait n'y ajouterait rien. Un fait joint à la consigne est mieux placé qu'il ne le sera par une recherche. Les passages C ne sont pas du même jour (même version de Claude Code, et le témoin renoté n'a pas bougé).
+
+**La suite, dans l'ordre fixé avant le test.**
+1. Fusionner #328, sur la décision de David, puis relancer `chercher` sur la mémoire réelle : 17 à 21 recherches sur 46 doivent montrer le fait, contre 12. Sinon, #328 est retirée.
+2. Le passage payant réel : les six tâches M, avec et sans arrêt, de l'ordre de 40 $, avec un relevé de ce que l'agent a lu. À décider alors : y ajouter un cas « joint au premier message ».
+3. À part : le bloc de départ qui manque parfois, défaut du produit trouvé en route.
 
 ## Ce qui reste à décider
 
-- Le test du fait donné d'avance : il passe avant tout le reste.
-- Fusionner #328, s'il passe.
-- Le passage payant avec l'arrêt, après la fusion.
+- Le test du fait donné d'avance est fait : il passe (13 sur 15).
+- Fusionner #328 : la prochaine décision, à David.
+- Le passage payant avec l'arrêt, après la fusion et le relevé de `chercher`.
 - Le message V4 et la commande pour lire la suite (points 3 et 4).
-- L'autre voie, joindre la mémoire au premier message (point 7) : le test du fait donné d'avance en est le meilleur cas.
+- L'autre voie, joindre la mémoire au premier message (point 7) : le test en est le meilleur cas, et il passe pour moins cher que C.

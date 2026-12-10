@@ -57,7 +57,8 @@ export function sourceAttributes(source: SourceInfo, n?: number): string {
 
 const prKey = (pr: { repo: string; numero: number }) => `${pr.repo}#${pr.numero}`;
 
-export function renderHit(hit: SourceHit, n: number): string {
+// `whole` : les passages à rendre entiers (renderSearch) ; les autres, leur extrait.
+export function renderHit(hit: SourceHit, n: number, whole?: ReadonlySet<string>): string {
   // Une session de code : son fil et ses PR, en clés (T45).
   const thread = dataAttributes([
     ['fil', hit.thread],
@@ -71,7 +72,10 @@ export function renderHit(hit: SourceHit, n: number): string {
         ['auteur', passage.authorName],
         // Une coulisse (T51) se dit telle : l'agent ne la prend pas pour un message de la session.
         ['role', isBackstageRole(passage.role) ? passage.role : null],
-      ])}>${escapeData(stripHighlightMarks(passage.snippet))}</passage>`,
+      ])}>${escapeData(
+        (whole?.has(passage.passageId) ? passage.text : undefined) ??
+          stripHighlightMarks(passage.snippet),
+      )}</passage>`,
   );
   return [`<source${sourceAttributes(hit, n)}${thread}>`, ...passages, '</source>'].join('\n');
 }
@@ -83,9 +87,24 @@ export function unknownPeopleLines(names: string[]): string[] {
 }
 
 // `pageHint` : faux pour une recherche sans pages (la route /chercher), qui n'invite pas à demander la suivante.
-export function renderSearch(page: SearchPage, pageNumber: number, pageHint = true): string {
+// `wholeChars` : la place des passages rendus entiers, pour un lecteur sans outil pour lire la suite d'un extrait (la
+// route /chercher). Dans l'ordre du rendu, tant que leur texte y tient : un passage trop long pour ce qui reste garde
+// son extrait, un suivant plus court peut encore tenir. 0 : des extraits seulement.
+export function renderSearch(
+  page: SearchPage,
+  pageNumber: number,
+  pageHint = true,
+  wholeChars = 0,
+): string {
   const unknown = unknownPeopleLines(page.unknownPeople);
   if (page.hits.length === 0) return ['No results.', ...unknown].join('\n');
+  const whole = new Set<string>();
+  let room = wholeChars;
+  for (const { passageId, text } of page.hits.flatMap((hit) => hit.passages)) {
+    if (text === undefined || text.length > room) continue;
+    room -= text.length;
+    whole.add(passageId);
+  }
   const first = (pageNumber - 1) * PAGE_SIZE;
   const more = first + page.hits.length < page.totalSources;
   return [
@@ -96,7 +115,7 @@ export function renderSearch(page: SearchPage, pageNumber: number, pageHint = tr
         }`
       : `${plural(page.hits.length, 'source')} of ${page.totalSources}.`,
     ...unknown,
-    ...page.hits.map((hit, index) => renderHit(hit, first + index + 1)),
+    ...page.hits.map((hit, index) => renderHit(hit, first + index + 1, whole)),
   ].join('\n');
 }
 

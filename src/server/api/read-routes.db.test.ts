@@ -371,6 +371,28 @@ describe('POST /api/v1/chercher', () => {
 
     expect(text).toContain(`fil="${id}" prs="acme/leon#12">`);
   });
+
+  it('rend entier un passage trouvé par le sens : un agent sans outil pour lire la suite n’en voit pas que le début', async () => {
+    const [paul] = await team();
+    const passage =
+      'Réunion décalée après échéance : équipe prévenue, réponse espérée bientôt, décision déjà arrêtée côté général, délai négocié, clôture repoussée à février, numéro vérifié.';
+    await seedIndexed(paul, {
+      title: 'Session du dépôt',
+      metadata: { project: PROJECT },
+      turns: [{ text: passage }],
+    });
+    vi.spyOn(registryModule, 'getEmbedder').mockReturnValue(createFakeEmbedder());
+
+    // Sans accents : aucun mot en commun pour le plein texte, tous pour le fournisseur factice.
+    const text = await texte(
+      await post(API_PATHS.chercher, paul.token, {
+        requete:
+          'reunion decalee apres echeance equipe prevenue reponse esperee bientot decision deja arretee cote general delai negocie cloture repoussee fevrier numero verifie',
+      }),
+    );
+
+    expect(text).toContain(`>${passage}</passage>`);
+  });
 });
 
 describe('POST /api/v1/versions', () => {

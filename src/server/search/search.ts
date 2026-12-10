@@ -293,6 +293,7 @@ type SearchRow = {
   author_name: string | null;
   role: TurnRole | null;
   snippet: string | null;
+  texte: string | null;
   ouvert_par: string | null;
 };
 
@@ -308,6 +309,7 @@ async function rankedSources(
     me: Awaited<ReturnType<typeof myAddresses>>;
     now: Date;
     offset: number;
+    whole: boolean;
   },
 ): Promise<{ hits: SourceHit[]; total: number; usedVectors: boolean }> {
   const { text, filters, me } = query;
@@ -326,6 +328,8 @@ async function rankedSources(
     ${wide ? sql`when ${fromWide} then ${headline(wide)}` : sql``}
     when numnode(${tsq}) > 0 then ${headline(tsq)}
     else left(p.text, ${num(SNIPPET_CHARS)}) end)`;
+  // Le texte entier, sur demande seulement : la barre et le MCP n'en lisent que l'extrait.
+  const texte = query.whole ? sql`p.text` : sql`null::text`;
 
   // Réglages de cette transaction seulement (`set local`) ; les valeurs sont des constantes du code.
   await tx.execute(sql`set local pg_trgm.similarity_threshold = ${num(TITLE_SIMILARITY)}`);
@@ -466,7 +470,7 @@ async function rankedSources(
     )
     select tt.total, pg.source_id, pg.kind, pg.title, pg.metadata,
            extract(epoch from pg.last_ts) as last_epoch, pg.score,
-           pp.passage_id, pp.turn_id, extract(epoch from pp.ts) as epoch, pp.author_name, pp.snippet,
+           pp.passage_id, pp.turn_id, extract(epoch from pp.ts) as epoch, pp.author_name, pp.snippet, pp.texte,
            (select pt.role from turns pt where pt.tenant_id = ${tenant} and pt.id = pp.turn_id) as role,
            -- Le nom de l'auteur d'une ligne qu'on a ouverte au lecteur (0109) : il ne la prend pas pour la sienne.
            (select case when lu_par_partage(x.acl, x.cle_partage) then u.name end
@@ -479,14 +483,14 @@ async function rankedSources(
     ) pg on true
     left join lateral (
       (select p.id as passage_id, p.turn_id, p.ts, p.ord, p.author_name, ${snippet(sql`c.wide`)} as snippet,
-              c.rrf as prank
+              c.rrf as prank, ${texte} as texte
        from cand c join passages p on p.id = c.passage_id
        where c.source_id = pg.source_id
        order by c.rrf desc, p.ts desc, p.ord
        limit ${num(PASSAGES_PER_SOURCE)})
       union all
       -- Une source trouvée par son titre seul : le début de son premier passage.
-      (select p.id, p.turn_id, p.ts, p.ord, p.author_name, ${snippet(sql`false`)}, 0::float8
+      (select p.id, p.turn_id, p.ts, p.ord, p.author_name, ${snippet(sql`false`)}, 0::float8, ${texte}
        from passages p
        join sources s on s.tenant_id = p.tenant_id and s.id = p.source_id
        where p.tenant_id = ${tenant} and p.source_id = pg.source_id
@@ -522,6 +526,7 @@ async function rankedSources(
         passageId: row.passage_id,
         turnId: row.turn_id,
         snippet: row.snippet ?? '',
+        ...(row.texte === null ? {} : { text: row.texte }),
         ts: epochToDate(row.epoch),
         authorName: row.author_name,
         role: row.role,
@@ -547,6 +552,10 @@ export async function searchPassages(
     page?: number;
     embedder?: Embedder | null;
     now?: Date;
+    // Chaque passage porte aussi son texte entier (`text`), pour un lecteur qui n'a pas d'outil pour lire la suite d'un
+    // extrait (`leon search`). Un passage trouvé par le sens, sans aucun mot de la requête, n'a pour extrait que ses
+    // douze premiers mots (`MinWords`).
+    wholePassages?: boolean;
   },
 ): Promise<SearchPage> {
   const now = input.now ?? new Date();
@@ -602,6 +611,7 @@ export async function searchPassages(
       me,
       now,
       offset,
+      whole: input.wholePassages === true,
     }),
   );
   return {

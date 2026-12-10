@@ -17,6 +17,7 @@ import {
   askExcerpts,
   askReminder,
   EXTRAITS_TIMEOUT_MS,
+  HOOK_OUTPUT_MAX_CHARS,
   REMINDER_TIMEOUT_MS,
   runReminder,
 } from './reminder';
@@ -550,6 +551,23 @@ describe('runReminder avec la mémoire au premier message', () => {
     const next = await run(withBoth, hook(session), fetchImpl);
     expect(next.out).toEqual([LINE]);
     expect(paths(fetchImpl).slice(2)).toEqual([API_PATHS.rappel]);
+  });
+
+  it('la ligne et le bloc ne dépassent jamais ensemble le plafond d’un crochet : le bloc passe seul', async () => {
+    // Claude Code remplace par un aperçu une sortie de plus de 10 000 caractères : la ligne cède, le bloc reste entier.
+    const bloc = `<memoire-leon>\n${'p'.repeat(7960)}\n</memoire-leon>`;
+    const longue = `<rappel-leon>${'f'.repeat(2100)}</rappel-leon>`;
+    const answering = (line: string) =>
+      vi.fn(async (url: URL) =>
+        Response.json({ texte: url.pathname === API_PATHS.extraits ? bloc : line }),
+      );
+
+    const serre = await run(withBoth, hook(crypto.randomUUID()), answering(longue));
+    expect(serre.out).toEqual([bloc]);
+
+    const large = await run(withBoth, hook(crypto.randomUUID()), answering(LINE));
+    expect(large.out).toEqual([`${LINE}\n${bloc}`]);
+    expect(large.out[0]?.length).toBeLessThanOrEqual(HOOK_OUTPUT_MAX_CHARS);
   });
 
   it('un message de moins de six mots : pas de bloc demandé, et le prochain message le demandera', async () => {

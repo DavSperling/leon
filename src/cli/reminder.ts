@@ -47,6 +47,10 @@ export const REMINDER_TIMEOUT_MS = 1500;
 export const EXTRAITS_TIMEOUT_MS = 3500;
 // Un « oui » ou un « continue » n'a pas de sens à chercher : le bloc attend un vrai premier message.
 export const EXTRAITS_MOTS_MIN = 6;
+// Claude Code coupe la sortie d'un crochet à 10 000 caractères, et n'en donne alors qu'un aperçu au modèle. Le bloc
+// en fait 8 000 au plus (extraits.ts) ; une ligne de rappel qui cite deux fils à beaucoup de PR peut prendre le reste
+// (mesure du 11/12 : 9 428 caractères rendus en tout pour un passage).
+export const HOOK_OUTPUT_MAX_CHARS = 10_000;
 
 export type ReminderArgs = {
   fetch: typeof fetch;
@@ -191,7 +195,9 @@ export async function runReminder(deps: ReminderCommandDeps): Promise<0> {
       wantsExcerpts ? askExcerpts(args) : { answered: false, texte: '' },
     ]);
     if (excerpts.answered) await writeTemoin(deps.home, 'claude_code', temoin);
-    const text = [line, excerpts.texte].filter((part) => part !== '').join('\n');
+    const both = [line, excerpts.texte].filter((part) => part !== '').join('\n');
+    // Trop long pour le crochet, le tout serait remplacé par un aperçu : la ligne cède, le bloc reste entier.
+    const text = both.length > HOOK_OUTPUT_MAX_CHARS ? excerpts.texte : both;
     if (text !== '') deps.out(text);
   } catch (error) {
     // Messages fixes (resolveServerEnv) : ils ne recopient ni le jeton, ni une adresse, ni le message.

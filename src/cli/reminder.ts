@@ -8,9 +8,11 @@
 // - `askExcerpts`, Claude Code seul pour l'instant : sans les usages `extraits` et `lecture`, rien ne part. Elle part en
 //   même temps que le rappel. Le témoin de la session (temoins.ts, clé `<session>:extraits`, à part de celui de
 //   `leon read-first`) n'est posé que sur une réponse du serveur, même vide : sans réponse, le message suivant redemande.
-// - Ce qui quitte le poste, pour les deux demandes : le message masqué (maskSecrets), puis coupé à 2 000 caractères,
-//   au serveur de Leon. Il le masque de nouveau et ne le stocke ni ne le journalise ; pour les extraits, il l'envoie au
-//   fournisseur qui calcule les vecteurs de recherche, et ne cherche qu'avec ce vecteur. Un signal de 1,5 s couvre le
+// - Ce qui quitte le poste, pour les deux demandes : le message masqué (maskSecrets), puis coupé, au serveur de Leon :
+//   à 2 000 caractères pour le rappel, à 300 pour les extraits (QUERY_MAX_CHARS, le plafond de toute recherche : le
+//   début d'un message dit la tâche, sa suite noie la recherche, annexe 15). Il le masque de nouveau et ne le stocke ni
+//   ne le journalise ; pour les extraits, il l'envoie au fournisseur qui calcule les vecteurs de recherche, et ne
+//   cherche qu'avec ce vecteur. Un signal de 1,5 s couvre le
 //   rappel, un de 3,5 s les extraits (un vecteur et une recherche prennent environ 1 s) : un serveur lent, absent ou
 //   ancien (404, 400) donne un texte vide, jamais une erreur, et le message de la personne passe toujours.
 // - Claude Code : le crochet UserPromptSubmit (5 s) écrit sur l'entrée standard un JSON qui porte `prompt`, `session_id`
@@ -33,6 +35,7 @@ import {
 } from '../capture/api-contract';
 import { maskSecrets } from '../capture/mask-secrets';
 import type { CodeSessionKind } from '../capture/turn';
+import { QUERY_MAX_CHARS } from '../lib/search-limits';
 import { BRIEFING_STDIN_TIMEOUT_MS, briefingDirectory, currentBranch } from './briefing';
 import { isOtherToolHook, readHookStdin } from './capture-session';
 import { type FactsConsent, factsConsent } from './consent';
@@ -63,6 +66,7 @@ async function askServer(
   usages: RappelRequest['usages'],
   path: string,
   timeoutMs: number,
+  messageMax: number,
 ): Promise<string | null> {
   const body: RappelRequest = {
     projet: args.projet,
@@ -70,7 +74,7 @@ async function askServer(
     session: args.session,
     // Masqué en entier, puis coupé : coupé d'abord, un secret à cheval sur la borne serait trop court pour son motif
     // et partirait en morceau. Le serveur refuse (400) un message de plus de 2 000 caractères.
-    message: maskSecrets(args.message).slice(0, RAPPEL_MESSAGE_MAX),
+    message: maskSecrets(args.message).slice(0, messageMax),
     outil: args.outil,
     usages,
   };
@@ -93,7 +97,15 @@ async function askServer(
 export async function askReminder(args: ReminderArgs): Promise<string> {
   const { consent, message } = args;
   if (!consent?.usages.includes('rappel') || message === '') return '';
-  return (await askServer(args, consent.usages, API_PATHS.rappel, REMINDER_TIMEOUT_MS)) ?? '';
+  return (
+    (await askServer(
+      args,
+      consent.usages,
+      API_PATHS.rappel,
+      REMINDER_TIMEOUT_MS,
+      RAPPEL_MESSAGE_MAX,
+    )) ?? ''
+  );
 }
 
 // Le bloc de la mémoire au premier message. `answered` : le serveur a répondu (200 et un corps lisible), même vide.
@@ -105,7 +117,13 @@ export async function askExcerpts(
   if (!usages.includes('extraits') || !usages.includes('lecture') || message === '') {
     return { answered: false, texte: '' };
   }
-  const texte = await askServer(args, usages, API_PATHS.extraits, EXTRAITS_TIMEOUT_MS);
+  const texte = await askServer(
+    args,
+    usages,
+    API_PATHS.extraits,
+    EXTRAITS_TIMEOUT_MS,
+    QUERY_MAX_CHARS,
+  );
   return texte === null ? { answered: false, texte: '' } : { answered: true, texte };
 }
 

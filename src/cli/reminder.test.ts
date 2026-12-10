@@ -9,7 +9,8 @@ import {
   type RappelRequest,
   RappelRequestSchema,
 } from '../capture/api-contract';
-import { SECRET_MASK } from '../capture/mask-secrets';
+import { maskSecrets, SECRET_MASK } from '../capture/mask-secrets';
+import { QUERY_MAX_CHARS } from '../lib/search-limits';
 import { addUsage, writeConsent } from './consent';
 import type { GitRunner } from './project-key';
 import {
@@ -385,6 +386,17 @@ describe('askExcerpts', () => {
       message: `${LONG} ${FAKE_SECRET}`,
       ...over,
     });
+
+  it('ne laisse partir que le début du message, masqué d’abord : le plafond de toute recherche', async () => {
+    const fetchImpl = answering(() => Response.json({ texte: BLOCK }));
+    const long = `${'reprends la purge des rappels '.repeat(20)}${FAKE_SECRET}`;
+
+    await ask(fetchImpl, { message: long });
+
+    const sent = (bodyOf(fetchImpl) as { message: string }).message;
+    expect(sent).toBe(maskSecrets(long).slice(0, QUERY_MAX_CHARS));
+    expect(sent).toHaveLength(QUERY_MAX_CHARS);
+  });
 
   it('envoie le corps du rappel à la route des extraits, masqué, et rend le bloc', async () => {
     const fetchImpl = answering(() => Response.json({ texte: BLOCK }));

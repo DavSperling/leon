@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import type { RappelRequest } from '@/capture/api-contract';
 import { SECRET_MASK } from '@/capture/mask-secrets';
+import { QUERY_MAX_CHARS } from '@/lib/search-limits';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { readLog } from '@/server/db/schema/memory';
 import { createFakeEmbedder } from '@/server/embeddings/fake-embedder';
@@ -101,7 +102,44 @@ describe('firstMessageMemory', () => {
     expect(block.length).toBeLessThanOrEqual(EXTRAITS_MAX_CHARS);
   });
 
-  it('une source de moins tant que le bloc dépasse 8 000 caractères, rien si une seule le dépasse', async () => {
+  it('le meilleur passage de chaque source d’abord, entier ; un passage qui ne tient plus n’est pas rendu', async () => {
+    const [paul] = await team();
+    // Trois sources de trois tours : chacun fait un passage d'environ 1 400 caractères, qui finit par sa marque.
+    // Le message redit vingt-sept fois : proche pour le factice (sac de mots).
+    const suite = `${MESSAGE}, `.repeat(27);
+    for (const s of [1, 2, 3]) {
+      await seedIndexed(paul, {
+        title: `Session ${s}`,
+        metadata: { project: PROJECT },
+        turns: [1, 2, 3].map((k) => ({ text: `${suite}fin-${s}-${k}.` })),
+      });
+    }
+
+    const block = await memory(paul);
+
+    const passages = [...block.matchAll(/<passage[^>]*>([\s\S]*?)<\/passage>/g)].map(
+      (m) => m[1] ?? '',
+    );
+    expect(sourcesIn(block)).toBe(3);
+    expect(block.length).toBeLessThanOrEqual(EXTRAITS_MAX_CHARS);
+    // Neuf passages ne tiennent pas : ceux qui sont rendus le sont en entier, et chaque source a le sien.
+    expect(passages.length).toBeGreaterThanOrEqual(3);
+    expect(passages.length).toBeLessThan(9);
+    expect(passages.every((passage) => /fin-\d-\d\.$/.test(passage))).toBe(true);
+    for (const s of [1, 2, 3])
+      expect(passages.some((passage) => passage.includes(`fin-${s}-`))).toBe(true);
+  });
+
+  it('ne donne au fournisseur de vecteurs que le début du message, comme toute recherche', async () => {
+    const [paul] = await team();
+    const embedder = createFakeEmbedder();
+    const embed = vi.spyOn(embedder, 'embed');
+    const long = 'reprends la reunion budget '.repeat(40);
+    await memory(paul, { message: long }, embedder);
+    expect(embed.mock.calls[0]?.[0]).toEqual([long.slice(0, QUERY_MAX_CHARS)]);
+  });
+
+  it('le bloc ne dépasse jamais 8 000 caractères : une source qui n’y tient plus reste dehors, rien si une seule le dépasse', async () => {
     const [paul] = await team();
     for (const n of [1, 2, 3]) {
       await seedIndexed(paul, {

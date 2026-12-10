@@ -47,6 +47,7 @@ const SERVED = {
   versions: ['POST', { body: {} }],
   lecons: ['POST', { body: {} }],
   rappel: ['POST', { body: {} }],
+  extraits: ['POST', { body: {} }],
   noter: ['POST', { body: {} }],
   usages: ['POST', { body: {} }],
   coulisses: ['POST', { body: {} }],

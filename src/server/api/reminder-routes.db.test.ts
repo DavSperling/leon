@@ -4,13 +4,14 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { API_PATHS, RAPPEL_BODY_MAX_BYTES, RappelResponseSchema } from '@/capture/api-contract';
 import { createApiToken } from '@/server/auth/api-tokens';
 import type { TenantContext } from '@/server/auth/tenant-context';
-import { sources } from '@/server/db/schema/memory';
+import { readLog, sources } from '@/server/db/schema/memory';
+import { createFakeEmbedder } from '@/server/embeddings/fake-embedder';
 import * as registryModule from '@/server/embeddings/registry';
 import { purgeCited, usefulWords } from '@/server/sessions/reminder';
 import { apiRequest } from '@/test/api-request';
 import { adminDb, adminPool } from '@/test/db';
 import { ouvrir, refermer, seedThread } from '@/test/fixtures';
-import { dropTeams, newTeam } from '@/test/seed-indexed';
+import { dropTeams, newTeam, seedIndexed } from '@/test/seed-indexed';
 
 // La route du rappel (T48 ; C8, D26 du plan de la mémoire à disposition) : le jeton, le corps strict de 16 Kio, l'usage
 // `rappel`, puis une recherche bornée aux fils de l'auteur et du projet, qui cite un ou deux fils pas encore rappelés
@@ -473,6 +474,78 @@ describe('POST /api/v1/rappel', () => {
     await purgeCited();
 
     expect(await texte(await post(paul.token))).toContain(id);
+  });
+});
+
+// La mémoire au premier message (sessions/extraits.ts) : les mêmes gardes que le rappel, le même corps, `{ texte }`.
+describe('POST /api/v1/extraits', () => {
+  const extraits = (token: string | undefined, extra: Record<string, unknown> = {}) =>
+    apiRequest(API_PATHS.extraits, {
+      ...(token ? { token } : {}),
+      body: body({
+        usages: ['lecture', 'extraits'],
+        message: 'reunion zorglub budget hier',
+        ...extra,
+      }),
+    });
+
+  it('répond 401 sans jeton', async () => {
+    const response = await extraits(undefined);
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get('WWW-Authenticate')).toBe('Bearer');
+  });
+
+  it.each([
+    ['avec un champ inconnu', { mot_de_passe: 'S3cret-xyz' }],
+    ['avec un message trop long', { message: `S3cret-xyz ${'a'.repeat(2000)}` }],
+    ['sans usages', { usages: undefined }],
+  ])('répond 400 %s, sans recopier la valeur reçue', async (_cas, extra) => {
+    const [paul] = await team();
+
+    const response = await extraits(paul.token, extra);
+
+    expect(response.status).toBe(400);
+    expect(await response.text()).not.toContain('S3cret-xyz');
+  });
+
+  it('rend `{ texte }` : le bloc des passages proches, noté au journal, sans aucun mot du message dans une requête', async () => {
+    const [paul] = await team();
+    const { sourceId } = await seedIndexed(paul, {
+      title: 'Session budget',
+      metadata: { project: PROJECT },
+      turns: [{ text: 'reunion zorglub budget hier' }],
+    });
+    vi.spyOn(registryModule, 'getEmbedder').mockReturnValue(createFakeEmbedder());
+
+    const { result: response, queries } = await spied(() => extraits(paul.token));
+
+    expect(response.status).toBe(200);
+    const json = await response.json();
+    expect(Object.keys(json)).toEqual(['texte']);
+    const { texte: block } = RappelResponseSchema.parse(json);
+    expect(block).toMatch(
+      /^<memoire-leon>\n[\s\S]*titre="Session budget"[\s\S]*\n<\/memoire-leon>$/,
+    );
+    // D26 : le vecteur du message va en base, jamais ses mots.
+    expect(
+      queries.filter(
+        (one) => one.text.includes('zorglub') || JSON.stringify(one.values).includes('zorglub'),
+      ),
+    ).toEqual([]);
+    const reads = await adminDb.select().from(readLog).where(eq(readLog.userId, paul.userId));
+    expect(reads.map((row) => [row.sourceId, row.tool, row.client, row.session])).toEqual([
+      [sourceId, 'search', 'claude_code', 'session-1'],
+    ]);
+  });
+
+  it('sans `extraits` : `{ texte: "" }`', async () => {
+    const [paul] = await team();
+
+    const response = await extraits(paul.token, { usages: ['lecture', 'rappel'] });
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ texte: '' });
   });
 });
 

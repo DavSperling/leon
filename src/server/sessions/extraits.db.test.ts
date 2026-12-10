@@ -1,0 +1,162 @@
+import { eq } from 'drizzle-orm';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
+import type { RappelRequest } from '@/capture/api-contract';
+import { SECRET_MASK } from '@/capture/mask-secrets';
+import type { TenantContext } from '@/server/auth/tenant-context';
+import { readLog } from '@/server/db/schema/memory';
+import { createFakeEmbedder } from '@/server/embeddings/fake-embedder';
+import { DATA_GUARD_LINE } from '@/server/llm/prompt-guard';
+import { adminDb } from '@/test/db';
+import { dropTeams, newTeam, seedIndexed } from '@/test/seed-indexed';
+import { EXTRAITS_MAX_CHARS, firstMessageMemory } from './extraits';
+
+// La mémoire au premier message : les passages du dépôt les plus proches du message, par le sens seul, sous les droits
+// du lecteur, notés au journal comme une recherche, dans un bloc borné.
+
+vi.mock('@/server/pipeline/queue');
+
+const PROJECT = 'github.com/acme/leon';
+const MESSAGE = 'reprends la reunion budget hier avec les chiffres';
+const tenantIds: string[] = [];
+afterAll(() => dropTeams(tenantIds));
+afterEach(() => vi.restoreAllMocks());
+
+const factice = createFakeEmbedder();
+
+async function team(): Promise<[TenantContext, TenantContext]> {
+  const { members } = await newTeam(['Paul', 'Marie'], tenantIds);
+  return members as [TenantContext, TenantContext];
+}
+
+const input = (extra: Partial<RappelRequest> = {}): RappelRequest => ({
+  projet: PROJECT,
+  branche: 'paul/budget',
+  session: 'session-1',
+  message: MESSAGE,
+  outil: 'claude_code',
+  usages: ['lecture', 'extraits'],
+  ...extra,
+});
+
+const memory = (ctx: TenantContext, extra: Partial<RappelRequest> = {}, embedder = factice) =>
+  firstMessageMemory({ ...ctx, partages: true }, input(extra), { embedder });
+
+const sourcesIn = (block: string) => block.match(/<source /g)?.length ?? 0;
+
+describe('firstMessageMemory', () => {
+  it('rien sans `extraits` ou sans `lecture`, sans appeler le fournisseur de vecteurs', async () => {
+    const [paul] = await team();
+    await seedIndexed(paul, {
+      title: 'Session budget',
+      metadata: { project: PROJECT },
+      turns: [{ text: 'reunion budget hier' }],
+    });
+    const embedder = createFakeEmbedder();
+    const embed = vi.spyOn(embedder, 'embed');
+    for (const usages of [['lecture'], ['extraits'], ['rappel', 'lecture']] as const) {
+      expect(await memory(paul, { usages: [...usages] }, embedder)).toBe('');
+    }
+    expect(embed).not.toHaveBeenCalled();
+  });
+
+  it('rien pour un message vide une fois masqué et sans NUL, ni sans passage proche', async () => {
+    const [paul] = await team();
+    await seedIndexed(paul, {
+      title: 'Session budget',
+      metadata: { project: PROJECT },
+      turns: [{ text: 'reunion budget hier' }],
+    });
+    expect(await memory(paul, { message: '\u0000\u0000' })).toBe('');
+    expect(await memory(paul, { message: 'xyzzyplugh quokkarien' })).toBe('');
+  });
+
+  it('les passages entiers des trois sources de ce dépôt les plus proches, dans le bloc balisé', async () => {
+    const [paul] = await team();
+    // Le message redit quatre fois : la plus proche pour le factice (sac de mots), bien plus longue que douze mots.
+    const long = `${`${MESSAGE}, `.repeat(4)}la marge recule et la facture part sans relance.`;
+    for (const n of [1, 2, 3, 4]) {
+      await seedIndexed(paul, {
+        title: `Session ${n}`,
+        metadata: { project: PROJECT },
+        turns: [{ text: n === 1 ? long : `reunion budget hier chiffres ${n}` }],
+      });
+    }
+    await seedIndexed(paul, {
+      title: 'Session ailleurs',
+      metadata: { project: 'github.com/acme/autre' },
+      turns: [{ text: 'reunion budget hier avec les chiffres' }],
+    });
+
+    const block = await memory(paul);
+
+    expect(block.startsWith('<memoire-leon>\nLeon : ce que la mémoire de ce dépôt garde')).toBe(
+      true,
+    );
+    expect(block).toContain(`\n${DATA_GUARD_LINE}\n`);
+    expect(block.endsWith('\n</memoire-leon>')).toBe(true);
+    expect(sourcesIn(block)).toBe(3);
+    expect(block).not.toContain('Session ailleurs');
+    // Le passage entier, pas ses douze premiers mots.
+    expect(block).toContain('sans relance.');
+    expect(block.length).toBeLessThanOrEqual(EXTRAITS_MAX_CHARS);
+  });
+
+  it('une source de moins tant que le bloc dépasse 8 000 caractères, rien si une seule le dépasse', async () => {
+    const [paul] = await team();
+    for (const n of [1, 2, 3]) {
+      await seedIndexed(paul, {
+        title: `${n} ${'t'.repeat(3000)}`,
+        metadata: { project: PROJECT },
+        turns: [{ text: `reunion budget hier chiffres ${n}` }],
+      });
+    }
+    const block = await memory(paul);
+    expect(sourcesIn(block)).toBe(2);
+    expect(block.length).toBeLessThanOrEqual(EXTRAITS_MAX_CHARS);
+
+    const [marie] = await team();
+    await seedIndexed(marie, {
+      title: 'u'.repeat(EXTRAITS_MAX_CHARS),
+      metadata: { project: PROJECT },
+      turns: [{ text: 'reunion budget hier chiffres' }],
+    });
+    expect(await memory(marie)).toBe('');
+  });
+
+  it('jamais la session privée d’un autre', async () => {
+    const [paul, marie] = await team();
+    await seedIndexed(marie, {
+      title: 'Session privée de Marie',
+      metadata: { project: PROJECT },
+      turns: [{ text: 'reunion budget hier avec les chiffres' }],
+    });
+    expect(await memory(paul)).toBe('');
+  });
+
+  it('note la lecture comme une recherche, avec l’outil et la session de la demande', async () => {
+    const [paul] = await team();
+    const { sourceId } = await seedIndexed(paul, {
+      title: 'Session budget',
+      metadata: { project: PROJECT },
+      turns: [{ text: 'reunion budget hier' }],
+    });
+    expect(await memory(paul, { outil: 'codex', session: 'session-9' })).toContain(
+      'Session budget',
+    );
+    const reads = await adminDb.select().from(readLog).where(eq(readLog.userId, paul.userId));
+    expect(
+      reads.map(({ sourceId: id, tool, client, session }) => [id, tool, client, session]),
+    ).toEqual([[sourceId, 'search', 'codex', 'session-9']]);
+  });
+
+  it('masque le message de nouveau avant le calcul de son vecteur, et n’en écrit rien au journal', async () => {
+    const [paul] = await team();
+    const secret = `sk-ant-${'a1B2c3D4'.repeat(4)}`;
+    const embedder = createFakeEmbedder();
+    const embed = vi.spyOn(embedder, 'embed');
+    const info = vi.spyOn(console, 'info').mockImplementation(() => undefined);
+    await memory(paul, { message: `quokka ${secret}` }, embedder);
+    expect(embed.mock.calls[0]?.[0]).toEqual([`quokka ${SECRET_MASK}`]);
+    expect(JSON.stringify(info.mock.calls)).not.toContain('quokka');
+  });
+});

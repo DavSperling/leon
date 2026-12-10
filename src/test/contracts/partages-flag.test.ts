@@ -22,9 +22,10 @@ describe('le drapeau partages', () => {
       'src/app/(app)/actions.ts': 1,
       // La recherche de la page d'accueil.
       'src/components/search/run-search.ts': 1,
-      // Le bloc de démarrage (readStartContext seulement) et le rappel.
+      // Le bloc de démarrage (readStartContext seulement).
       'src/server/api/context-routes.ts': 1,
-      'src/server/api/reminder-routes.ts': 1,
+      // Le rappel, et la mémoire au premier message (/extraits).
+      'src/server/api/reminder-routes.ts': 2,
       // Les routes de lecture de la CLI : un seul point, `answer`.
       'src/server/api/read-routes.ts': 1,
       // La réponse en tête de la page de résultats.

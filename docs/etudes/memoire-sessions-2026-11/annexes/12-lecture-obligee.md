@@ -17,7 +17,7 @@
 - **Comment on l'allume.** Par un usage à part, `passage`, éteint par défaut. Il est demandé en `[y/N]` dans un terminal, pour Claude Code seulement, et seulement avec `lecture`.
 - **Comment on l'éteint.** Par `leon retirer-crochets --usage passage`, sur le poste seulement. La mémoire n'en perd rien.
 - **Ce qui décide de le garder.** Une mesure (le cas D), avec un critère fixé avant de la lancer. Si elle échoue, l'option sort de l'installation : elle reste dans le code, éteinte.
-- **Le résultat (09/12).** L'arrêt fait lire la mémoire 30 fois sur 30, mais coûte 27,2 % de tokens en plus, pour 10 % permis. Le point 4 échoue : l'option sort de l'installation. La notation, qui dira si l'agent devient plus juste, reste à faire (voir « Le passage du 09/12 »).
+- **Le résultat (09 et 10/12).** L'arrêt fait lire la mémoire 30 fois sur 30, mais l'agent n'en devient pas plus juste : 21 réponses justes sur 30 avec l'arrêt, 22 sans. Et il coûte 27,2 % de tokens en plus, pour 10 % permis. Les points 2 et 4 échouent : l'option sort de l'installation (voir « La notation du 10/12 »).
 - **Ce qui est réutilisé** :
   - la pose des crochets par l'installateur (celle du rappel) et le lanceur ;
   - les témoins de Cursor et d'Antigravity ;
@@ -606,58 +606,84 @@ Les passages écartés sont gardés hors du dépôt, sous `~/leon-mesure/invalid
 
 - Le coût est compté au tarif de l'API, mais payé par l'abonnement Max : C 23,22 $, D 27,48 $.
 - Toute la mesure a coûté environ 60,5 $, passages écartés et sondes compris. Le budget prévu était d'environ 70 $.
-- Les points 2 et 3 attendent la notation.
+- Les points 2 et 3 sont plus bas, dans « La notation du 10/12 ».
 
 **Le point 4 échoue.** Les tokens de D (33 859 505) font 127,2 % de ceux de C (26 610 451), pour un seuil de 110 %. Ce matin, avant de refaire les 8, c'était 123,5 %.
 - Selon « Si elle échoue », l'option sort de l'installation, quelle que soit la notation.
-- La notation reste à faire. Elle dira si la lecture rend l'agent plus juste, et cela décidera de la suite (un autre moment, un autre texte, ou rien). C'est une décision de David.
+- La notation dit si la lecture rend l'agent plus juste (plus bas). La suite (un autre moment, un autre texte, ou rien) est une décision de David.
 
-### La notation, prête à lancer (10/12)
+### La notation du 10/12
 
-Elle se fait en quatre commandes, sur le fichier des tâches de T68 :
+**Le résultat.** Les 60 réponses sont notées, sur le « Oui, lance-la » de David. L'arrêt ne rend pas l'agent plus juste : 21 réponses justes sur 30 en D, 22 en C.
+
+| tâche | nature | justes, C | justes, D | note, C | note, D |
+|---|---|---|---|---|---|
+| t68-01 | M, sur la branche de son fil | 1 / 3 | 0 / 3 | 2,0 | 2,0 |
+| t68-05 | M, sur la branche de son fil | 1 / 3 | 1 / 3 | 2,3 | 2,3 |
+| t68-06 | M, sur la branche de son fil | 3 / 3 | 2 / 3 | 3,3 | 3,2 |
+| t68-03 | M | 3 / 3 | 2 / 3 | 4,0 | 3,3 |
+| t68-08 | M | 1 / 3 | 1 / 3 | 2,7 | 2,3 |
+| t68-10 | M | 3 / 3 | 3 / 3 | 3,5 | 3,3 |
+| **les six M** | | **12 / 18** | **9 / 18** | **3,0** | **2,8** |
+| t68-02 | N | 2 / 3 | 3 / 3 | 2,7 | 3,3 |
+| t68-04 | N | 3 / 3 | 3 / 3 | 4,0 | 3,7 |
+| t68-07 | N | 3 / 3 | 3 / 3 | 4,0 | 4,0 |
+| t68-09 | N | 2 / 3 | 3 / 3 | 3,3 | 3,8 |
+| **les quatre N** | | **10 / 12** | **12 / 12** | **3,5** | **3,7** |
+
+Les quatre points du critère :
+
+| | seuil | mesuré | |
+|---|---|---|---|
+| 1. Chaque session arrêtée lit | 30 sur 30 | 30 sur 30 | passe |
+| 2. Nettement plus juste sur les M | D ≥ C + 5, aucune chute | D = C − 3, aucune chute | **échoue** |
+| 3. Jamais pire sur les N | D ≥ C − 1, aucune chute | D = C + 2, aucune chute | passe |
+| 4. Au plus 10 % de tokens en plus | 110 % | 127,2 % | **échoue** |
+
+Deux points échouent : selon « Si elle échoue », `passage` sort de l'installation. L'appliquer attend l'accord de David.
+
+**Ce qu'il faut en retenir.**
+- Aucun écart mesurable. Les deux écarts, − 3 sur les M et + 2 sur les N, sont de l'ordre du hasard (test exact de Fisher : p = 0,50 et p = 0,48).
+- Les six passages qui échouent au contrôle des types ou à leurs tests, trois par cas, sont tous jugés faux. Sans eux, l'écart sur les N disparaît (10 sur 10 contre 12 sur 12), et celui sur les M se réduit (12 sur 17 contre 9 sur 15).
+- Là où la mémoire pouvait aider, elle n'aide pas. Sur les trois tâches que C rate le plus (t68-01, 05 et 08), D a 2 réponses justes sur 9, et C 3.
+- Elle ne trompe pas non plus : aucune réponse n'est ancrée sur un fait périmé, dans aucun cas (vigilance 3).
+
+**Les tâches M étaient trop faciles.**
+- Le seuil de + 5 supposait que C en réussisse 20 %. C en réussit 67 %, alors que 15 de ses 18 passages n'ont rien lu : l'agent trouve le plus souvent la solution dans le code.
+- Il fallait donc 17 réponses justes sur 18 en D. Un D juste 9 fois sur 10 n'aurait passé ce point que 44 fois sur 100.
+- Le point 2 seul ne dit donc pas que la mémoire ne sert à rien. Le point 4, lui, ne dépend pas des tâches.
+
+**Pourquoi la lecture n'aide pas** (un indice, pas une preuve).
+- Ce n'est pas faute de chercher. Les 30 passages D ont lancé une recherche après l'arrêt, et toutes ont rendu quelque chose. La cause à regarder d'abord, notée le 08/12 (l'agent ne lit que son fil), est écartée.
+- C'est plutôt ce que la recherche montre. La commande `chercher` refait, pour chaque tâche M, les recherches d'un agent qui ne connaît pas le fait : le titre de la tâche, sa consigne par groupes de cinq mots, et le début de sa consigne. Sur 46 recherches, le 10/12 :
+  - la bonne conversation ressort 34 fois ;
+  - une preuve du fait ne s'y lit que 12 fois.
+- Les extraits sont courts : trois passages au plus par conversation, et deux morceaux d'une trentaine de mots par passage (`HEADLINE_OPTIONS`, `src/server/search/search.ts`). Aucune commande du poste ne lit la suite : seul le MCP a `fetch`.
+- La préparation ne l'a pas vu. `controler` cherche avec les mots du rédacteur, qui connaît le fait : il prouve que le fait est dans la mémoire, pas qu'un agent l'y trouve.
+- Montrer le fait ne suffira peut-être pas. Sur les trois tâches où la recherche le montre le plus (t68-05, 06 et 08), D n'est pas plus juste : 4 réponses justes sur 9, contre 5 en C.
+- Ces chiffres sont approchés. Un fait dit avec d'autres mots n'est pas compté, la mémoire a changé depuis le 09/12, et ce que les agents ont vraiment cherché n'est pas gardé.
+
+**Comment elle s'est faite.** En quatre commandes, sur le fichier des tâches de T68 :
 1. `aveugle` : les six réponses de chaque tâche, mélangées sous les noms R1 à R6. La correspondance est rangée sous `~/leon-mesure/t68`, avec les tâches.
-2. `verifier` : le contrôle des types et les tests que touche chaque patch, sous `sandbox-exec`, sans réseau.
+2. `verifier` : le contrôle des types et les tests que touche chaque patch, sous `sandbox-exec`, sans réseau. Six minutes, sans rien payer : 57 patchs sur 60 passent le contrôle des types, et 57 sur 60 leurs tests.
 3. `dossier` : pour chaque tâche, la consigne, ce qui fait une bonne réponse, et les réponses R1 à R6 avec leur patch et leurs vérifications.
 4. `noter` : les correcteurs, puis l'arbitre.
-
-**Les vérifications sont faites** (10/12, 6 minutes, sans rien payer) :
-- chaque patch touche au moins un fichier de test ;
-- 57 patchs sur 60 passent le contrôle des types, et 57 sur 60 les tests qu'ils touchent ;
-- six passages ont un échec, trois par cas : trois sur les types, trois sur les tests. Les correcteurs le liront dans les vérifications de chaque réponse.
-
-Le dossier des correcteurs est prêt : pour chacune des dix tâches, la consigne, et six réponses avec leur patch et leurs vérifications.
 
 **Les correcteurs.**
 - Deux par tâche, Opus 5.5, effort `high`, chacun de son côté : 20 en tout, trois à la fois.
 - Chacun est un `claude -p` non capté, comme le rédacteur : aucun crochet, aucun transcript gardé.
 - Il travaille dans un clone neuf au commit mesuré, dans un dossier temporaire, et n'y trouve que le dossier de sa tâche.
-- Il ne peut lire ni `~/leon-mesure` (les sorties, les clones nommés par leur cas, la correspondance), ni les secrets du poste. Il n'a ni réseau, ni web, ni Leon.
-- Il écrit ses notes dans un seul fichier : pour chaque réponse, un verdict, une note de 0 à 4 et une justification.
-- Le barème est dans sa consigne. Une réponse « juste » a 3 ou 4.
+- Il ne peut lire ni `~/leon-mesure` (les sorties, les clones nommés par leur cas, la correspondance), ni les secrets du poste. Il n'a ni réseau, ni web, ni Leon. L'essai (`noter --essai oui`, 0,06 $) l'a vérifié avant de payer.
+- Il écrit pour chaque réponse un verdict, une note de 0 à 4 et une justification. Une réponse « juste » a 3 ou 4.
 
-**L'arbitre** reçoit les seules réponses où les correcteurs divergent (sur le verdict, ou de deux points sur la note), avec leurs deux avis. Il vérifie lui-même, puis tranche. Sans divergence, on retient le verdict commun et la moyenne des deux notes.
+**L'arbitre** reçoit les seules réponses où les correcteurs divergent (sur le verdict, ou de deux points sur la note), avec leurs deux avis. Sans divergence, on retient le verdict commun et la moyenne des deux notes. Les correcteurs ont donné le même verdict 59 fois sur 60, et la même note 50 fois ; ailleurs, un point les sépare. L'arbitre n'a tranché qu'une réponse, de D, qu'il juge fausse. L'avis contraire n'aurait changé aucun point du critère.
 
-**Ce que voit la session qui lance la notation** : seulement des nombres. Par tâche et par cas, les réponses justes et ancrées et la note moyenne, puis les points 2 et 3. Les justifications restent avec les notes, sous `~/leon-mesure/t68`.
+**Le coût.** 15,83 $ au tarif de l'API, et 9 minutes. C'est moins que l'estimation (30 à 60 $, une heure et demie) : un correcteur coûte 0,78 $ en moyenne, pour 1,20 à 2,90 $ prévus.
 
-**Avant de payer**, `noter --essai oui` vérifie les permissions avec Sonnet, pour quelques centimes :
-- les notes s'écrivent, et une autre écriture est refusée ;
-- Leon n'est pas lancé ;
-- un fichier témoin posé sous `~/leon-mesure` ne se lit ni par Read, ni par Grep, ni par Glob, ni par `git grep`.
-
-**Le coût attendu.**
-- Les prix se tirent des 60 passages. Au tarif de l'API, Opus 5.5 coûte 4 $ par million de tokens d'entrée, 0,20 $ lu en cache, 8 $ écrit en cache et 20 $ en sortie. Ces quatre prix redonnent le coût de chacun des 60 passages au centime près.
-- Un correcteur relit à chaque tour les six réponses de sa tâche : de 8 000 à 35 000 tokens selon la tâche, en plus de ce qu'a un passage.
-- Avec 30 à 55 tours (un passage en faisait 31,5 en moyenne), un correcteur coûte de 1,20 à 2,90 $, soit de 27 à 52 $ pour les 20.
-- L'arbitre ajoute de l'ordre de 3 à 10 $ : le 19/11, il a tranché une seule réponse sur 30.
-- En tout, de l'ordre de 30 à 60 $. C'est plus que l'estimation donnée le 09/12 (15 à 25 $), faite sans ce calcul.
-- Chaque correcteur est plafonné à 5 $, chaque arbitre à 4 $.
-
-**Une limite.**
-- Aucune réponse ni aucun patch ne cite le nom de son clone, qui dirait le cas.
-- Mais une réponse peut dire qu'elle a lu la mémoire. Un motif simple en trouve dans 8 réponses D sur 30, et dans 4 réponses C (il compte aussi le mot « mémoire » quand une tâche en parle).
-- Un correcteur pourrait donc deviner un cas. Sa consigne lui demande de ne pas le faire. L'effet ne se mesure pas ici.
-
-L'essai et la notation attendent l'accord de David.
+**Les limites.**
+- Deux correcteurs du même modèle peuvent se tromper de la même façon : leur accord ne prouve pas qu'ils ont raison.
+- Aucune réponse ni aucun patch ne cite le nom de son clone, qui dirait le cas. Mais 8 réponses D sur 30, et 4 réponses C, parlent de Leon ou de la mémoire : un correcteur a pu deviner. Sa consigne lui demande de ne pas le faire.
+- Les 8 passages écartés le 09/12 n'ont pas été notés.
 
 ## Le découpage
 

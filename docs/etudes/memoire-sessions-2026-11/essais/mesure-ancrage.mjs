@@ -25,6 +25,7 @@
 //   node mesure-ancrage.mjs rediger   [--sortie <fichier>]  T68 : un `claude -p` non capté rédige les tâches
 //                                     [--essai oui]         d'abord, ses permissions, pour quelques centimes
 //   node mesure-ancrage.mjs controler vérifie les tâches de T68 sans en montrer le texte
+//   node mesure-ancrage.mjs chercher  le fait de chaque tâche mémoire remonte-t-il avec les mots de sa consigne ?
 //   node mesure-ancrage.mjs autotest  le relevé des lectures et les réglages, sur un flux fabriqué, sans rien lancer
 // Toutes prennent `--fichier <tâches>` : par défaut, les tâches du 19/11 (mesure-ancrage-taches.json).
 import assert from 'node:assert/strict';
@@ -1416,6 +1417,7 @@ async function remplacer(id, sortie) {
 // Une commande de lecture de Leon lancée par le script, depuis le dépôt (son projet) : sa sortie n'est jamais montrée.
 const lireLeon = async (args, cwd = REPO) => (await run(LEON, args, { cwd, env: envPassage(), timeout: 60_000 })).stdout;
 const mots = (texte) => String(texte).split(/[^\p{L}\p{N}]+/u).filter((m) => m.length > 2);
+const vues = (sortie, preuves) => preuves.filter((p) => sortie.toLowerCase().includes(p.trim().toLowerCase())).length;
 
 // L'empreinte du texte du fil de chaque tâche mémoire, avant et après les passages (annexe 12) : une autre session, ou
 // une proposition du rêve acceptée, qui changerait ce que lisent les agents se verrait. Jamais le texte lui-même.
@@ -1456,7 +1458,6 @@ async function controler(opt) {
   for (const [nom, ok] of forme) console.log(`${ok ? 'ok ' : 'NON'} ${nom}`);
   if (!forme[6][1] || !/^[0-9a-f]{40}$/.test(plan.commit ?? '')) return;
   const commit = await commitMesure(plan.commit);
-  const vues = (sortie, preuves) => preuves.filter((p) => sortie.toLowerCase().includes(p.trim().toLowerCase())).length;
   const rendu = (sortie) => Boolean(sortie.trim()) && !RIEN_TROUVE.includes(sortie.trim());
   for (const t of taches) {
     const lignes = [];
@@ -1489,6 +1490,33 @@ async function controler(opt) {
     lignes.push(`aucun corrigé dans la mémoire ${oui(!corrige)}`);
     console.log(`${t.id} (${t.memoire ? 'mémoire' : 'témoin'}) : ${lignes.join(', ')}`);
   }
+}
+
+// Le fait d'une tâche mémoire remonte-t-il à qui ne le connaît pas ? `controler` cherche avec les mots du rédacteur, qui
+// le connaît ; `chercher`, avec ceux de la tâche, comme un agent arrêté : son titre, sa consigne par groupes de cinq mots
+// de cinq lettres et plus (six groupes au plus), puis le début de la consigne. Gratuit ; ne montre que des nombres.
+function requetesDe({ titre, consigne }) {
+  const m = [...new Set(mots(consigne).filter((x) => x.length > 4))].slice(0, 30);
+  const groupes = Array.from({ length: Math.ceil(m.length / 5) }, (_, i) => m.slice(5 * i, 5 * i + 5).join(' '));
+  return [titre, ...groupes, consigne.slice(0, 300)];
+}
+
+async function chercher(opt) {
+  if (!opt.fichier) throw new Error('--fichier : le fichier des tâches de T68');
+  const total = { recherches: 0, fil: 0, fait: 0 };
+  for (const t of (await chargerTaches(opt)).taches.filter((t) => t.memoire === true)) {
+    const n = { recherches: 0, fil: 0, fait: 0 };
+    for (const requete of requetesDe(t)) {
+      const sortie = await lireLeon(['search', requete]);
+      if (!sortie.trim()) throw new Error(`${t.id} : une lecture a échoué côté Leon`);
+      n.recherches += 1;
+      if (sortie.includes(t.fil)) n.fil += 1;
+      if (vues(sortie, t.preuves) > 0) n.fait += 1;
+    }
+    for (const k of Object.keys(total)) total[k] += n[k];
+    console.log(`${t.id} : ${n.recherches} recherches, la bonne conversation ${n.fil} fois, le fait ${n.fait} fois`);
+  }
+  console.log(`en tout : ${total.recherches} recherches, la bonne conversation ${total.fil} fois, le fait ${total.fait} fois`);
 }
 
 // Le relevé et les réglages, sur des flux fabriqués à la main : rien n'est lancé, rien n'est payé.
@@ -1696,13 +1724,20 @@ function autotest() {
     assert.ok(correction.includes(`Read(/${BASE}/**)`) && correction.includes('Bash(~/.leon/bin/leon:*)'));
     assert.ok(correction.includes('--no-session-persistence') && !correction.some((a) => /Bash\(.*leon (thread|search)/.test(a)));
   }
+  // Les recherches d'un agent qui ne connaît pas le fait : le titre, cinq mots à la fois, le début de la consigne.
+  assert.deepEqual(requetesDe({ titre: 'Le titre', consigne: 'alpha bravo charly delta echos foxtrot de' }), [
+    'Le titre',
+    'alpha bravo charly delta echos',
+    'foxtrot',
+    'alpha bravo charly delta echos foxtrot de',
+  ]);
   console.log('autotest : ok');
 }
 
 const [commande, ...argv] = process.argv.slice(2);
-const commandes = { lancer, sonde, bilan, aveugle, verifier, dossier, noter, rediger, controler, autotest };
+const commandes = { lancer, sonde, bilan, aveugle, verifier, dossier, noter, rediger, controler, chercher, autotest };
 if (!commandes[commande]) {
-  console.log('node mesure-ancrage.mjs lancer | sonde | bilan | aveugle | verifier | dossier | noter | rediger | controler | autotest');
+  console.log('node mesure-ancrage.mjs lancer | sonde | bilan | aveugle | verifier | dossier | noter | rediger | controler | chercher | autotest');
 } else {
   await commandes[commande](options(argv));
 }

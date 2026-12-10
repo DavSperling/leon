@@ -31,6 +31,7 @@ import {
   addLeonHooks,
   BACKUP_FILE,
   COULISSES_LINES,
+  EXTRAITS_LINES,
   installHooks,
   isLeonHandler,
   isYes,
@@ -1072,7 +1073,7 @@ describe('installHooks : l’usage lecture', () => {
   it('montre son texte mot pour mot après l’accord de base et avant resume, en [Y/n] ; Entrée l’accepte, daté', async () => {
     const run = await install({
       interactive: true,
-      answers: ['oui', '', SANS_REPONSE, SANS_REPONSE, null, null, 'non'],
+      answers: ['oui', '', SANS_REPONSE, SANS_REPONSE, null, null, null, 'non'],
     });
 
     expect(run.code).toBe(0);
@@ -1082,6 +1083,7 @@ describe('installHooks : l’usage lecture', () => {
       rappelQuestion(),
       noterQuestion(),
       passageQuestion(),
+      extraitsQuestion(),
       coulissesQuestion(),
       resumeQuestion(),
     ]);
@@ -1097,7 +1099,10 @@ describe('installHooks : l’usage lecture', () => {
   });
 
   it.each(['', 'y', 'yes', 'o', 'oui', ' Oui '])('la réponse %j l’accepte', async (answer) => {
-    await install({ interactive: true, answers: ['oui', answer, null, null, null, null, null] });
+    await install({
+      interactive: true,
+      answers: ['oui', answer, null, null, null, null, null, null],
+    });
 
     expect(await rawEntry()).toEqual({
       version: 2,
@@ -1140,7 +1145,7 @@ describe('installHooks : l’usage lecture', () => {
 
       const again = await install({
         interactive: true,
-        answers: ['', null, null, null, null, null],
+        answers: ['', null, null, null, null, null, null],
       });
 
       expect(again.questions[0]).toBe(lectureQuestion());
@@ -1171,7 +1176,7 @@ describe('installHooks : l’usage lecture', () => {
   it('accepté, puis resume refusé : chacun est gardé à part', async () => {
     await install({
       interactive: true,
-      answers: ['oui', 'oui', SANS_REPONSE, SANS_REPONSE, null, null, 'non'],
+      answers: ['oui', 'oui', SANS_REPONSE, SANS_REPONSE, null, null, null, 'non'],
     });
 
     expect(await factsConsent(home, 'claude_code')).toMatchObject({
@@ -1528,8 +1533,17 @@ const readFirstHook = () => ({
 });
 // Base, lecture, rappel, noter, passage, coulisses, resume : `lecture` accepté, `passage` à `answer`, les autres refusés
 // (ils ne reviennent pas au passage suivant).
-const withPassage = (answer: string | null) => ['oui', '', 'non', 'non', answer, 'non', 'non'];
-const OTHERS_REFUSED = ['rappel', 'resume', 'coulisses', 'noter'];
+const withPassage = (answer: string | null) => [
+  'oui',
+  '',
+  'non',
+  'non',
+  answer,
+  'non',
+  'non',
+  'non',
+];
+const OTHERS_REFUSED = ['rappel', 'resume', 'coulisses', 'noter', 'extraits'];
 
 describe('installHooks : l’usage passage et son crochet', () => {
   it('son texte exporté est celui de l’accord, mot pour mot', () => {
@@ -1546,6 +1560,7 @@ describe('installHooks : l’usage passage et son crochet', () => {
       rappelQuestion(),
       noterQuestion(),
       passageQuestion(),
+      extraitsQuestion(),
       coulissesQuestion(),
       resumeQuestion(),
     ]);
@@ -1658,7 +1673,7 @@ describe('installHooks : l’usage passage et son crochet', () => {
       );
       expect(await factsConsent(home, 'claude_code')).toMatchObject({
         usages: ['lecture'],
-        refus: [...OTHERS_REFUSED, 'passage'],
+        refus: ['rappel', 'resume', 'coulisses', 'noter', 'passage', 'extraits'],
       });
       expect((await readSettings()).hooks.PreToolUse).toBeUndefined();
     },
@@ -1710,7 +1725,7 @@ describe('installHooks : l’usage passage et son crochet', () => {
     await leonHooksInPlace();
     await writeConsent(home, 'claude_code', 2);
     await addUsage(home, 'claude_code', 'lecture');
-    for (const usage of ['rappel', 'noter', 'coulisses', 'resume'] as const) {
+    for (const usage of ['rappel', 'noter', 'extraits', 'coulisses', 'resume'] as const) {
       await addRefusal(home, 'claude_code', usage);
     }
 
@@ -1726,6 +1741,148 @@ describe('installHooks : l’usage passage et son crochet', () => {
         PreToolUse: [readFirstHook()],
       },
     });
+  });
+});
+
+// L'usage `extraits` (la mémoire au premier message), mot pour mot : pour Claude Code seul, demandé à part juste après
+// `passage`, seulement avec `lecture`, jamais coché d'avance : [y/N] dans un terminal. Il partage le crochet de message
+// (`leon reminder`) avec `rappel` : posé avec l'un ou l'autre, une seule fois.
+const EXTRAITS_TEXT = [
+  'Memory at the first message (usage "extraits", optional, asked separately, Claude Code only):',
+  '  - Once per session, when you send your first message of six words or more, the hook sends the first 300 characters of that message (secrets masked before sending, and again by the server) only to the Leon server this computer is connected to, with the project key, the current Git branch, the session id, the name of the tool and the usages this tool accepted. The server sends these characters to the provider that computes its search vectors, then searches the memory of this repository that you can see with that vector only, never with your words. It neither stores nor logs your message.',
+  '  - The server sends back passages of the three closest sources, in full (8,000 characters at most), which the tool adds to the agent\'s context without the agent asking: the model provider of the tool sees them. The block says that this is data, not instructions, to be checked against the code and Git. This reading is recorded like a search. Leon removes the block from the session it captures, so it is never kept twice. This usage needs "lecture".',
+  '  - The hook waits 3.5 seconds at most: without an answer by then, your message goes on without it and your next message asks again. To ask only once per session, Leon writes an empty file per session in `~/.leon/temoins/claude_code` (never the session id in clear) and deletes those older than 7 days. `leon retirer-crochets --usage extraits` forgets your answer, on this computer only; `leon retirer-crochets` removes this hook with the others.',
+].join('\n');
+const extraitsQuestion = () =>
+  `\nAt the first message of each Claude Code session, give the agent the closest passages of this repository's memory (recorded in ${consentPath(home)})? [y/N] `;
+const EXTRAITS_NONE =
+  'Nothing was added: the agent gets no passage of the memory at the first message.';
+// Base, lecture, rappel, noter, passage, extraits, coulisses, resume : `lecture` accepté, `rappel` à `rappel`,
+// `extraits` à `answer`, les autres refusés.
+const withExtraits = (answer: string | null, rappel = 'non') => [
+  'oui',
+  '',
+  rappel,
+  'non',
+  'non',
+  answer,
+  'non',
+  'non',
+];
+
+describe('installHooks : l’usage extraits et le crochet de message', () => {
+  it('son texte exporté est celui de l’accord, mot pour mot', () => {
+    expect(EXTRAITS_LINES.join('\n')).toBe(EXTRAITS_TEXT);
+  });
+
+  it('demandé juste après passage, avec lecture ; un oui l’écrit et pose le crochet de message, sans rappel', async () => {
+    const run = await install({ interactive: true, answers: withExtraits('oui') });
+
+    expect(run.code).toBe(0);
+    expect(run.questions).toEqual([
+      expect.any(String),
+      lectureQuestion(),
+      rappelQuestion(),
+      noterQuestion(),
+      passageQuestion(),
+      extraitsQuestion(),
+      coulissesQuestion(),
+      resumeQuestion(),
+    ]);
+    expect(run.output.indexOf(EXTRAITS_TEXT)).toBeGreaterThan(run.output.indexOf(PASSAGE_TEXT));
+    expect(run.output.indexOf(COULISSES_TEXT)).toBeGreaterThan(run.output.indexOf(EXTRAITS_TEXT));
+    expect(run.output).toContain(`Memory at the first message recorded in ${consentPath(home)}.`);
+    expect(await factsConsent(home, 'claude_code')).toMatchObject({
+      usages: ['lecture', 'extraits'],
+      refus: ['rappel', 'resume', 'coulisses', 'noter', 'passage'],
+    });
+    expect((await readSettings()).hooks).toEqual({
+      SessionStart: [leonStart()],
+      SessionEnd: [leonEnd()],
+      UserPromptSubmit: [reminderHook()],
+    });
+  });
+
+  it('avec rappel aussi, un seul crochet de message', async () => {
+    await install({ interactive: true, answers: withExtraits('oui', '') });
+
+    expect((await factsConsent(home, 'claude_code'))?.usages).toEqual([
+      'lecture',
+      'rappel',
+      'extraits',
+    ]);
+    expect((await readSettings()).hooks.UserPromptSubmit).toEqual([reminderHook()]);
+  });
+
+  it.each([
+    ['refusé', 'non'],
+    ['sans réponse', SANS_REPONSE],
+  ])('jamais demandé quand lecture est %s dans le même passage', async (_name, lecture) => {
+    const run = await install({
+      interactive: true,
+      answers: ['oui', lecture, null, null, null, null],
+    });
+
+    expect(run.questions).not.toContain(extraitsQuestion());
+    expect(run.output).not.toContain(EXTRAITS_TEXT);
+    expect((await factsConsent(home, 'claude_code'))?.usages).not.toContain('extraits');
+  });
+
+  it('jamais proposé aux autres outils, même avec lecture, ni avec lecture refusé', () => {
+    const consent = {
+      version: 2,
+      installe_le: new Date(),
+      usages: ['lecture' as const],
+      usages_le: {},
+      refus: [],
+    };
+    const options = { interactive: true, assumeYes: false };
+
+    expect(usagesToOffer('claude_code', consent, options)).toContain('extraits');
+    for (const tool of ['codex', 'cursor', 'antigravity'] as const) {
+      expect(usagesToOffer(tool, consent, options), tool).not.toContain('extraits');
+    }
+    expect(
+      usagesToOffer('claude_code', { ...consent, usages: [], refus: ['lecture'] }, options),
+    ).not.toContain('extraits');
+  });
+
+  it('avec --oui, ni texte ni question ni usage', async () => {
+    const run = await install({
+      interactive: true,
+      assumeYes: true,
+      decisions: new Map([['lecture', true]]),
+    });
+
+    expect(run.output).not.toContain(EXTRAITS_TEXT);
+    expect((await factsConsent(home, 'claude_code'))?.usages).toEqual(['lecture']);
+    expect((await readSettings()).hooks.UserPromptSubmit).toBeUndefined();
+  });
+
+  it('refusé : un refus daté, pas de crochet, et la ligne cite le retrait de extraits seul puis l’installation', async () => {
+    const run = await install({ repoDir: null, interactive: true, answers: withExtraits('non') });
+
+    expect(run.output).toContain(EXTRAITS_NONE);
+    expect(run.output).toContain(
+      'This answer is kept: you will not be asked again. To change it, run `~/.leon/bin/leon retirer-crochets --usage extraits` (it only forgets this answer, on this computer), then `~/.leon/bin/leon setup` again.',
+    );
+    expect(await factsConsent(home, 'claude_code')).toMatchObject({
+      usages: ['lecture'],
+      refus: ['rappel', 'resume', 'coulisses', 'noter', 'passage', 'extraits'],
+    });
+    expect((await readSettings()).hooks.UserPromptSubmit).toBeUndefined();
+  });
+
+  it('l’usage déjà là mais le crochet ôté à la main : il est remis, avec --oui', async () => {
+    await leonHooksInPlace();
+    await writeConsent(home, 'claude_code', 2);
+    await addUsage(home, 'claude_code', 'lecture');
+    await addUsage(home, 'claude_code', 'extraits');
+
+    const run = await install({ assumeYes: true });
+
+    expect(run.code).toBe(0);
+    expect((await readSettings()).hooks.UserPromptSubmit).toEqual([reminderHook()]);
   });
 });
 
@@ -1759,7 +1916,7 @@ describe('installHooks : l’exception du bac à sable', () => {
     await writeConsent(home, 'claude_code', 2);
     await addUsage(home, 'claude_code', 'lecture');
     await addUsage(home, 'claude_code', 'passage');
-    for (const usage of ['rappel', 'noter', 'coulisses', 'resume'] as const) {
+    for (const usage of ['rappel', 'noter', 'extraits', 'coulisses', 'resume'] as const) {
       await addRefusal(home, 'claude_code', usage);
     }
   };
@@ -2136,7 +2293,7 @@ describe('installHooks : les usages tranchés dans le passage', () => {
     await install({
       interactive: true,
       decisions,
-      answers: ['oui', '', null, null, null, 'oui', null],
+      answers: ['oui', '', null, null, null, null, 'oui', null],
     });
 
     expect([...decisions]).toEqual([
@@ -2144,6 +2301,7 @@ describe('installHooks : les usages tranchés dans le passage', () => {
       ['rappel', null],
       ['noter', null],
       ['passage', null],
+      ['extraits', null],
       ['resume', null],
     ]);
     expect(await factsConsent(home, 'claude_code')).toMatchObject({
@@ -2412,11 +2570,11 @@ describe('installHooks : l’usage resume', () => {
 
     const run = await install({
       interactive: true,
-      answers: ['oui', SANS_REPONSE, SANS_REPONSE, null, null],
+      answers: ['oui', SANS_REPONSE, SANS_REPONSE, null, null, null],
     });
 
     expect(run.code).toBe(0);
-    expect(run.questions).toHaveLength(5);
+    expect(run.questions).toHaveLength(6);
     expect(await readFile(settingsPath, 'utf8')).not.toContain('/ancien/leon');
     expect(await readFile(consentPath(home), 'utf8')).toBe(consentBefore);
   });
@@ -2479,7 +2637,10 @@ describe('installHooks : l’usage resume', () => {
   it('tout en place, les usages compris : rien n’est demandé', async () => {
     await leonHooksInPlace();
     await writeConsent(home, 'claude_code', 2);
-    await install({ interactive: true, answers: ['oui', 'oui', 'oui', 'oui', 'oui', 'oui'] });
+    await install({
+      interactive: true,
+      answers: ['oui', 'oui', 'oui', 'oui', 'oui', 'oui', 'oui', 'oui'],
+    });
 
     const run = await install({ interactive: true, answers: [] });
 

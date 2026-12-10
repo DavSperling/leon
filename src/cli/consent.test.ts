@@ -55,7 +55,7 @@ describe('factsConsent : les faits ne partent que si l’accord le permet', () =
     });
   });
 
-  it('relit `extraits`, écrit à la main faute de question à l’installation', async () => {
+  it('relit `extraits`, comme les autres usages', async () => {
     await writeRaw(
       '{"outils":{"claude_code":{"version":2,"installe_le":"2026-11-02T14:00:00Z","usages":{"lecture":"2026-11-02T14:00:00Z","extraits":"2026-12-10T09:00:00Z"}}}}',
     );

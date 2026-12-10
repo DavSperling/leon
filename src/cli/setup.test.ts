@@ -715,6 +715,7 @@ describe('setup : les outils de code', () => {
     await addRefusal(home, 'claude_code', 'rappel');
     await addRefusal(home, 'claude_code', 'noter');
     await addRefusal(home, 'claude_code', 'passage');
+    await addRefusal(home, 'claude_code', 'extraits');
     await addRefusal(home, 'claude_code', 'coulisses');
     const consent = await readFile(consentPath(home), 'utf8');
 
@@ -734,7 +735,7 @@ describe('setup : les outils de code', () => {
 
     const run = await setup(
       {},
-      { interactive: true, answers: ['y', '', 'n', 'n', 'y', 'n', 'n', 'y'] },
+      { interactive: true, answers: ['y', '', 'n', 'n', 'y', 'n', 'n', 'n', 'y'] },
     );
 
     expect(run.code).toBe(0);
@@ -774,22 +775,26 @@ describe('setup : les outils de code', () => {
   it('dans un terminal : une question par usage pour tous les outils du passage, écrite pour chacun après son accord', async () => {
     await allTools();
 
-    // Claude Code, lecture, rappel, noter, passage et coulisses (sans réponse), resume, puis Codex et sa question
-    // coulisses, Cursor (refusé), et Antigravity et sa question coulisses, rappel compris. `passage` (T67) n'est demandé
-    // qu'à Claude Code.
+    // Claude Code, lecture, rappel, noter, passage, extraits et coulisses (sans réponse), resume, puis Codex et sa
+    // question coulisses, Cursor (refusé), et Antigravity et sa question coulisses, rappel compris. `passage` (T67) et
+    // `extraits` ne sont demandés qu'à Claude Code.
     const run = await setup(
       {},
-      { interactive: true, answers: ['y', '', '', '', null, null, 'n', 'y', null, 'n', 'y', null] },
+      {
+        interactive: true,
+        answers: ['y', '', '', '', null, null, null, 'n', 'y', null, 'n', 'y', null],
+      },
     );
 
     expect(run.code).toBe(0);
-    expect(run.questions).toHaveLength(12);
+    expect(run.questions).toHaveLength(13);
     expect(checkedAsked(run)).toHaveLength(3);
     // Le titre de chaque texte (le texte de `passage` cite aussi `lecture`, sans parenthèse).
     expect(run.output.split('(usage "lecture"')).toHaveLength(2);
     expect(run.output.split('(usage "rappel"')).toHaveLength(2);
     expect(run.output.split('(usage "noter"')).toHaveLength(2);
     expect(run.output.split('(usage "passage"')).toHaveLength(2);
+    expect(run.output.split('(usage "extraits"')).toHaveLength(2);
     for (const tool of ['claude_code', 'codex', 'antigravity'] as const) {
       expect(await factsConsent(home, tool), tool).toMatchObject({
         usages: ['lecture', 'rappel', 'noter'],
@@ -1283,7 +1288,7 @@ describe('setup : les cases de la page « Autoriser »', () => {
 
     const run = await setup(
       {},
-      { interactive: true, answers: ['y', '', 'plus tard', 'plus tard', null, null, 'n'] },
+      { interactive: true, answers: ['y', '', 'plus tard', 'plus tard', null, null, null, 'n'] },
     );
 
     expect(run.logins).toEqual([]);

@@ -186,6 +186,7 @@ describe('la CLI de Leon', () => {
       expect(stdout).toMatch(/^ {2}read-first /m);
       expect(stdout).toMatch(/^ {6}--mesure /m);
       expect(stdout).toMatch(/^ {6}--usage passage /m);
+      expect(stdout).toMatch(/^ {6}--usage rappel\|extraits /m);
     },
     TEST_TIMEOUT_MS,
   );

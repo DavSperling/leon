@@ -26,8 +26,9 @@
 //   `sandbox.filesystem.denyWrite` (SANDBOX_DENY_WRITE), et seulement elles ;
 // - ne demande pas de confirmation, puisqu'il ne fait que retirer, et ne recopie des réglages dans ses messages que
 //   les commandes de Leon qu'il retire.
-// `leon retirer-crochets --usage passage` (uninstallPassage, D40, T67) ne retire que le crochet de `passage` et ces
-// entrées, puis oublie les réponses à `passage` et au bac à sable, sur le poste seul.
+// `leon retirer-crochets --usage passage` (uninstallUsage, D40, T67) ne retire que le crochet de `passage` et ces
+// entrées, puis oublie les réponses à `passage` et au bac à sable, sur le poste seul. `--usage rappel` et `--usage
+// extraits` oublient la réponse à l'usage, et ne retirent le crochet de message qu'ils partagent que sans l'autre.
 import { access } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { CodeSessionKind } from '../capture/turn';
@@ -36,6 +37,7 @@ import {
   anyToolInstalled,
   CONSENT_AGAIN_HINT,
   consentPath,
+  factsConsent,
   forgetSandboxAnswer,
   forgetUsage,
   pendingServerWithdrawals,
@@ -68,15 +70,17 @@ const README_HINT = `see the README, section "Retirer les crochets"`;
 
 export type RemovedHook = { event: string; command: string };
 
-// Les réglages sans les crochets de Leon (`specs` : tous par défaut, ceux de `rappel` et de `passage` compris) ni ses
-// entrées du bac à sable (`excludedCommands` et `filesystem.denyWrite`), sans modifier l'objet reçu. `home` : le dossier
-// personnel de ces entrées.
+// Les réglages sans les crochets de Leon (`specs` : tous par défaut, ceux de `rappel` et de `passage` compris) ni, avec
+// celui de `passage`, ses entrées du bac à sable (`excludedCommands` et `filesystem.denyWrite`), sans modifier l'objet
+// reçu. `home` : le dossier personnel de ces entrées.
 export function removeLeonHooks(
   settings: Json,
   home: string,
   specs = [...HOOKS, REMINDER_HOOK, READ_FIRST_HOOK],
 ): { settings: Json; removed: RemovedHook[] } {
-  const { settings: next, removed } = removeSandboxEntries(settings, home);
+  const { settings: next, removed } = specs.includes(READ_FIRST_HOOK)
+    ? removeSandboxEntries(settings, home)
+    : { settings: structuredClone(settings), removed: [] };
   const hooksRoot = next.hooks;
   if (!isRecord(hooksRoot)) return { settings: next, removed };
   for (const spec of specs) {
@@ -331,33 +335,46 @@ export async function uninstallHooks(
   return settingsDone && consentDone ? 0 : 1;
 }
 
-// `leon retirer-crochets --usage passage` (D40, T67) : le seul crochet de `passage` et les entrées de Leon du bac à
-// sable, puis les réponses données à `passage` et au bac à sable dans accord.json. Sur le poste seul : le serveur ne
-// vérifie jamais `passage`, et le retrait complet lui ferait vider les usages des sessions déjà envoyées (T43). Ni la
-// version de l'accord, ni ses autres usages, ni les autres crochets ne bougent. Rend 0 si tout est fait.
-export async function uninstallPassage(
+// Les usages de Claude Code qui s'éteignent seuls : `retirer-crochets --usage <usage>`.
+export const SOLO_USAGES = ['passage', 'rappel', 'extraits'] as const;
+export type SoloUsage = (typeof SOLO_USAGES)[number];
+
+// `leon retirer-crochets --usage <usage>` (D40, T67), sur le poste seul : le serveur n'apprend rien, quand le retrait
+// complet lui ferait vider les usages des sessions déjà envoyées (T43) ; un usage absent de l'accord n'est plus envoyé.
+// Ni la version de l'accord, ni ses autres usages, ni les autres crochets ne bougent. Rend 0 si tout est fait.
+// - `passage` : son seul crochet et les entrées de Leon du bac à sable, puis les réponses à `passage` et au bac à sable ;
+// - `rappel` et `extraits` : la réponse à l'usage, et le crochet de message seulement si l'autre n'est pas accepté.
+export async function uninstallUsage(
+  usage: SoloUsage,
   options: UninstallOptions,
   deps: Pick<UninstallDeps, 'out' | 'err'>,
 ): Promise<number> {
-  const settingsDone = await removeFromSettings(
-    join(options.configDir, SETTINGS_FILE),
-    options.home,
-    deps,
-    [READ_FIRST_HOOK],
-  );
+  const settingsPath = join(options.configDir, SETTINGS_FILE);
+  const other = usage === 'rappel' ? 'extraits' : usage === 'extraits' ? 'rappel' : null;
+  const kept =
+    other !== null &&
+    (await factsConsent(options.home, 'claude_code'))?.usages.includes(other) === true;
+  if (kept) {
+    deps.out(`The message hook stays in ${settingsPath}: the usage "${other}" still uses it.`);
+  }
+  const settingsDone =
+    kept ||
+    (await removeFromSettings(settingsPath, options.home, deps, [
+      usage === 'passage' ? READ_FIRST_HOOK : REMINDER_HOOK,
+    ]));
   const path = consentPath(options.home);
   try {
-    await forgetUsage(options.home, 'claude_code', 'passage');
-    await forgetSandboxAnswer(options.home);
+    await forgetUsage(options.home, 'claude_code', usage);
+    if (usage === 'passage') await forgetSandboxAnswer(options.home);
   } catch (error) {
     const code = errorCode(error);
     deps.err(
-      `Leon: could not write ${path}${code ? ` (${code})` : ''}: your answer to the usage "passage" is not forgotten. Run the command again.`,
+      `Leon: could not write ${path}${code ? ` (${code})` : ''}: your answer to the usage "${usage}" is not forgotten. Run the command again.`,
     );
     return 1;
   }
   deps.out(
-    `Your answer to the usage "passage" is forgotten in ${path}: \`leon setup\` asks it again in a terminal. Your other usages and your consent are not touched, and the Leon server is not told: it never checks this usage.`,
+    `Your answer to the usage "${usage}" is forgotten in ${path}: \`leon setup\` asks it again in a terminal. Your other usages and your consent are not touched, and the Leon server is not told${usage === 'passage' ? ': it never checks this usage' : ''}.`,
   );
   return settingsDone ? 0 : 1;
 }

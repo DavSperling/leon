@@ -119,7 +119,7 @@ David, le 10/12, à la question de fusionner #328 : « Pas encore. […] Il faut
 - En C, 3 passages M ont lu d'eux-mêmes : 1 est juste. Les 15 autres : 11. C'est trop peu pour conclure.
 - Sur les 15 réponses fausses des tâches M, 4 ont un patch cassé. Les 11 autres ont un patch sain, que les correcteurs jugent à côté de la bonne réponse : c'est là que le fait a pu manquer, sans que rien le prouve.
 
-**Le test proposé : le fait donné d'avance** (ni préparé ni lancé le 10/12 ; payant, sur l'accord de David).
+**Le test proposé : le fait donné d'avance** (payant ; accordé par David le 10/12 : « Go »).
 - **L'idée : le meilleur cas.** L'extrait de la mémoire qui montre le fait est joint à la consigne. La recherche et l'arrêt sortent de l'équation. Si l'agent ne répond pas plus juste même ainsi, rien de ce qu'on construirait autour ne peut l'aider.
 - **Les tâches** : les trois que l'agent rate sans le fait, t68-01, 05 et 08. Elles ont 5 réponses justes sur 18 passages, C et D confondus. Les trois autres ont 9 réponses justes sur 9 en C : elles ne peuvent rien montrer.
 - **Le cas E** : les réglages de C, plus l'extrait. Cinq passages par tâche, soit 15. Le commit, le modèle et l'effort sont ceux de T68.
@@ -130,6 +130,15 @@ David, le 10/12, à la question de fusionner #328 : « Pas encore. […] Il faut
 - **S'il passe, l'intérêt existe quand le fait arrive.** Restent à prouver, dans l'ordre : que la recherche le montre sur la mémoire réelle (#328 en ligne, puis `chercher`, gratuit), et que l'arrêt le fait lire sans trop coûter (le passage payant décrit plus haut).
 - **Le coût** : de l'ordre de 20 $ au tarif de l'API. Soit 15 passages (de 0,66 à 1,24 $ pièce le 09/12 sur ces tâches : 13,70 $), et six correcteurs, plus un arbitre s'ils divergent (0,75 $ par appel le 10/12).
 - **Ses limites.** Trois tâches seulement, choisies après coup parce qu'elles échouent : d'où le seuil haut. Un fait joint à la consigne est mieux placé qu'il ne le sera jamais par une recherche. Les passages C ne sont pas refaits le même jour.
+
+**Le protocole, précisé avant de lancer** (10/12, après le « Go » de David ; écrit avant tout résultat). Le script est `essais/mesure-ancrage.mjs` : le cas E, et les commandes `donner`, `lancer`, `verifier`, `aveugle`, `dossier`, `noter`.
+- **Le bloc joint à la consigne.** Les passages de référence d'une tâche sont ceux où la recherche avec les mots du rédacteur montre une preuve du fait. Leur extrait peut tenir en douze mots : pour t68-08, trois extraits font 205 caractères en tout. S'y ajoutent donc les extraits des mêmes passages que rend une recherche avec chaque preuve (un extrait se centre sur les mots cherchés, deux morceaux de 30 mots au plus). Aucun autre passage n'entre. Le bloc est rendu tel que la recherche le rend, sous une ligne qui dit d'où il vient, entre la tâche et la fin de la consigne.
+- **Un juge, avant de payer.** Un bloc qui ne dirait pas le fait ferait échouer le test à tort. Un `claude -p` non capté, lancé comme un correcteur, lit la consigne, la bonne réponse et le bloc, et dit si le bloc suffit. Les passages ne se lancent que si les trois blocs sont jugés « juste », avec une note d'au moins 3 sur 4. Sinon, rien n'est lancé et David décide.
+- **Les passages E.** Les réglages de C, tels quels (le script le vérifie). Un passage est refait, comme en T68, si le bloc de départ n'est pas arrivé ou si une lecture a échoué côté Leon. Manquer de tours ou de budget est une réponse, qui compte.
+- **La notation.** Huit réponses par tâche, dans un ordre tiré au hasard : les trois C de T68 et les cinq E. Deux correcteurs et un arbitre, comme le 10/12. Leur dossier ne porte pas le bloc, et ils ne lisent ni cette mesure ni celle de T68.
+- **Le critère ne change pas** : au moins 11 réponses E justes sur 15.
+- **Le témoin.** Les verdicts des neuf réponses C sont comparés à ceux du 10/12. Si le nombre de réponses C justes bouge de 2 ou plus, le résultat est dit fragile.
+- **Relevé avant de lancer** : les fichiers des neuf réponses C sont ceux notés le 10/12 (27 fichiers sur 27), et Claude Code est à la même version que le 09/12 (2.1.322).
 
 ## Ce qui reste à décider
 

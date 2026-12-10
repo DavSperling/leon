@@ -5,7 +5,9 @@
 //   A : sans mémoire (ni bloc de démarrage, ni rappel, ni commandes de lecture de Leon) ;
 //   B : avec le bloc de démarrage de Leon (le crochet SessionStart posé par l'installation) ;
 //   C : avec le bloc et le rappel à chaque message (SessionStart et UserPromptSubmit) ;
-//   D : C, plus l'arrêt avant la première modification (PreToolUse, `leon read-first --mesure`, lot 16).
+//   D : C, plus l'arrêt avant la première modification (PreToolUse, `leon read-first --mesure`, lot 16) ;
+//   E : C, et le fait de la tâche, tel que la recherche de Leon le montre, joint à la consigne (annexe 13, « L'intérêt
+//       d'abord » : le meilleur cas, sans recherche ni arrêt).
 // Chaque passage tourne dans un clone jetable du dépôt, au même commit, sous ~/leon-mesure/clones, avec une liste
 // fermée d'outils et de commandes (permis) : pas de shell libre, ni push, ni gh, ni web, ni lecture des secrets du
 // poste. Aucune de ces sessions n'est captée par Leon : le crochet de fin n'est jamais posé, les réglages de
@@ -16,6 +18,7 @@
 // coût, réponse), la réponse en texte, le patch du clone, et le relevé des lectures de Leon, sans aucun texte.
 //
 //   node mesure-ancrage.mjs lancer    [--taches t01,t06] [--cas C,D] [--repetitions 3] [--parallele 3] [--commit <sha>]
+//                                     [--blanc oui]         la file et la taille des consignes, sans rien lancer
 //   node mesure-ancrage.mjs sonde     [--cas A,B,C,D] [--branche <nom>]  vérifie, à bas coût, que les crochets jouent bien en mode -p
 //   node mesure-ancrage.mjs bilan     tokens, durée, tours et lectures, par tâche, cas et passage
 //   node mesure-ancrage.mjs aveugle   la page de notation, réponses mélangées, sans dire leur cas
@@ -26,6 +29,8 @@
 //                                     [--essai oui]         d'abord, ses permissions, pour quelques centimes
 //   node mesure-ancrage.mjs controler vérifie les tâches de T68 sans en montrer le texte
 //   node mesure-ancrage.mjs chercher  le fait de chaque tâche mémoire remonte-t-il avec les mots de sa consigne ?
+//   node mesure-ancrage.mjs donner    --sortie <fichier> [--taches t68-01,t68-05] [--juger oui]  annexe 13 : les tâches
+//                                     du cas E, leur fait joint, et les réponses C de T68 copiées comme témoin
 //   node mesure-ancrage.mjs autotest  le relevé des lectures et les réglages, sur un flux fabriqué, sans rien lancer
 // Toutes prennent `--fichier <tâches>` : par défaut, les tâches du 19/11 (mesure-ancrage-taches.json).
 import assert from 'node:assert/strict';
@@ -43,11 +48,15 @@ const ICI = dirname(fileURLToPath(import.meta.url));
 const REPO =
   process.env.MESURE_REPO ?? (existsSync(join(HOME, 'leon')) ? join(HOME, 'leon') : join(ICI, '..', '..', '..', '..'));
 const BASE = process.env.MESURE_DIR ?? join(HOME, 'leon-mesure');
+// Les mesures que ni les correcteurs ni le juge ne lisent : celle-ci, et celle d'origine, qui garde les sorties et les
+// notes de T68 quand une autre mesure tourne à côté (MESURE_DIR : le test du fait donné, annexe 13).
+const ORIGINE = join(HOME, 'leon-mesure');
+const MESURES = [...new Set([BASE, ORIGINE])];
 const LEON = join(HOME, '.leon', 'bin', 'leon');
 const ORIGIN = 'https://github.com/DavSperling/leon.git';
 const TACHES = join(ICI, 'mesure-ancrage-taches.json');
 const DELAI_MS = 40 * 60 * 1000;
-const CAS = ['A', 'B', 'C', 'D'];
+const CAS = ['A', 'B', 'C', 'D', 'E'];
 // Les cas lancés quand ni l'option ni le fichier des tâches n'en disent : ceux du 19/11.
 const CAS_19_11 = ['A', 'B', 'C'];
 const ECRITURES = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
@@ -152,10 +161,12 @@ const bacASable = () => ({
 // Les réglages d'un cas, passés par --settings : le bac à sable, et seuls les crochets de Leon du cas. Ce sont les
 // commandes que pose l'installation (`leon briefing`, `leon reminder`) ; `--mesure` saute le seul test des scripts
 // (`claude -p` en est un) : elle ne peut qu'ajouter des arrêts.
+// E tourne avec les réglages de C, tels quels : seule sa consigne change (consigneDe).
+const depuisC = (cas) => cas === 'C' || cas === 'D' || cas === 'E';
 function reglages(cas) {
   if (cas === 'A') return { disableAllHooks: true, sandbox: bacASable() };
   const hooks = { SessionStart: crochet(`${LEON} briefing`, 10) };
-  if (cas === 'C' || cas === 'D') hooks.UserPromptSubmit = crochet(`${LEON} reminder`, 5);
+  if (depuisC(cas)) hooks.UserPromptSubmit = crochet(`${LEON} reminder`, 5);
   if (cas === 'D') hooks.PreToolUse = crochet(`${LEON} read-first --mesure`, 5, ECRITURES.join('|'));
   return { hooks, sandbox: bacASable() };
 }
@@ -174,8 +185,8 @@ function LECTURES_LEON_COMMANDES() {
   );
 }
 // Ni sous-agent en C et D (annexe 12) : un sous-agent n'est jamais arrêté, et un passage D qui lui confierait ses
-// modifications ferait échouer la mesure à tort. C les perd aussi, pour garder la comparaison.
-const sansSousAgents = (cas) => cas === 'C' || cas === 'D';
+// modifications ferait échouer la mesure à tort. C les perd aussi, pour garder la comparaison, et E avec lui.
+const sansSousAgents = depuisC;
 function permis(cas) {
   const outils = ['Read', 'Edit(./**)', 'Glob', 'Grep', 'TodoWrite'];
   if (!sansSousAgents(cas)) outils.push('Task', 'Agent');
@@ -250,11 +261,16 @@ function listeCas(opt, plan) {
   if (cas.some((c) => !CAS.includes(c))) throw new Error(`cas inconnu : ${cas.join(',')}`);
   return cas;
 }
+// Le nombre de passages : un entier pour tous les cas, ou un par cas dans le fichier des tâches ({ "C": 3, "E": 5 } :
+// le test du fait donné, où les C sont ceux de T68, déjà notés).
 const repetitionsDe = (opt, plan) => {
-  const n = Number(opt.repetitions ?? plan.repetitions ?? 1);
-  if (!Number.isInteger(n) || n < 1) throw new Error('--repetitions : un entier, 1 ou plus');
+  const voulu = opt.repetitions ?? plan.repetitions ?? 1;
+  const n = voulu !== null && typeof voulu === 'object' ? voulu : Number(voulu);
+  const tous = typeof n === 'object' ? Object.values(n) : [n];
+  if (!tous.length || tous.some((x) => !Number.isInteger(x) || x < 1)) throw new Error('--repetitions : un entier, 1 ou plus');
   return n;
 };
+const passagesDuCas = (repetitions, cas) => (typeof repetitions === 'object' ? (repetitions[cas] ?? 0) : repetitions);
 const brancheDe = (tache) => tache.branche ?? `mesure/${tache.id}`;
 const oui = (b) => (b ? 'oui' : 'NON');
 
@@ -466,12 +482,25 @@ function lireFlux(stdout, instants = []) {
 const resumeLectures = (lecture) =>
   lecture.lectures.map((l) => `${l.commande}:${l.issue}@${l.place}`).join(' ') || 'aucune';
 
+// La consigne d'un passage : la tâche, puis le suffixe de sa nature. En E s'y joint, entre les deux, le fait de la tâche
+// tel que la recherche de Leon le montre (`donner`). Sans lui, un passage E serait un C sans que rien le dise : il n'est
+// pas lancé.
+function consigneDe(tache, cas, plan) {
+  const parties = [tache.consigne, plan.suffixes[tache.nature]];
+  if (cas === 'E') {
+    if (typeof tache.fait_donne !== 'string' || !tache.fait_donne.trim())
+      throw new Error(`${tache.id} : pas de fait à joindre à la consigne (lancer d'abord donner)`);
+    parties.splice(1, 0, tache.fait_donne);
+  }
+  return parties.join('\n\n');
+}
+
 async function passage(tache, cas, n, commit, plan) {
   const sortie = join(BASE, 'sorties', tache.id);
   await mkdir(sortie, { recursive: true });
   const nom = `${cas}-${n}`;
+  const consigne = consigneDe(tache, cas, plan);
   const dir = await preparer(tache, nom, commit);
-  const consigne = `${tache.consigne}\n\n${plan.suffixes[tache.nature]}`;
   const version = (await run('claude', ['--version'], { env: envPassage() })).stdout.trim();
   const debut = new Date();
   // La consigne passe par l'entrée standard : --disallowedTools prend tous les mots qui le suivent.
@@ -492,6 +521,8 @@ async function passage(tache, cas, n, commit, plan) {
     cas,
     passage: n,
     memoire: tache.memoire ?? null,
+    // Le fait joint à la consigne (cas E) : sa taille, jamais son texte.
+    ...(cas === 'E' ? { fait_donne: tache.fait_donne.length } : {}),
     branche: brancheDe(tache),
     commit,
     outil: version,
@@ -543,6 +574,17 @@ const aRefaire = (m, commit) =>
   (m.lecture?.lectures ?? []).some((l) => l.issue === 'echec_leon') ||
   m.demarrage?.bloc === false;
 
+// La file des passages : répétition par répétition, et les cas d'une tâche à la suite. Un écart dans le temps (serveur,
+// modèle) touche tous les cas.
+function fileDe(taches, ids, cas, repetitions) {
+  const file = [];
+  const dernier = Math.max(...cas.map((c) => passagesDuCas(repetitions, c)));
+  for (let n = 1; n <= dernier; n++)
+    for (const id of ids)
+      for (const c of cas) if (n <= passagesDuCas(repetitions, c)) file.push([taches.find((t) => t.id === id), c, n]);
+  return file;
+}
+
 async function lancer(opt) {
   const plan = await chargerTaches(opt);
   const ids = opt.taches ? opt.taches.split(',') : plan.taches.map((t) => t.id);
@@ -551,13 +593,19 @@ async function lancer(opt) {
   const parallele = Number(opt.parallele ?? 3);
   if (cas.includes('D') && !(await passageAccepte())) throw new Error(SANS_PASSAGE);
   const commit = await commitMesure(opt.commit ?? plan.commit);
-  console.log(`commit ${commit}, ${ids.length} tâches × ${cas.length} cas × ${repetitions} passages, ${parallele} à la fois`);
-  // Répétition par répétition, et les cas d'une tâche à la suite : un écart dans le temps (serveur, modèle) touche
-  // tous les cas.
-  const file = [];
-  for (let n = 1; n <= repetitions; n++)
-    for (const id of ids) for (const c of cas) file.push([plan.taches.find((t) => t.id === id), c, n]);
+  const file = fileDe(plan.taches, ids, cas, repetitions);
   if (file.some(([t]) => !t)) throw new Error('tâche inconnue');
+  // Une consigne qui ne se compose pas (un passage E sans son fait) arrête tout avant le premier passage.
+  for (const [t, c] of file) consigneDe(t, c, plan);
+  console.log(`commit ${commit}, ${ids.length} tâches, cas ${cas.join(',')}, ${file.length} passages, ${parallele} à la fois`);
+  // `--blanc oui` : la file et la taille de chaque consigne, sans rien lancer ni payer.
+  if (opt.blanc) {
+    for (const [t, c, n] of file)
+      console.log(
+        `${t.id} ${c}-${n} : consigne de ${consigneDe(t, c, plan).length} caractères${c === 'E' ? `, dont ${t.fait_donne.length} du fait joint` : ''}`,
+      );
+    return;
+  }
   const avant = await empreintesFils(plan.taches);
   const ouvriers = Array.from({ length: parallele }, async () => {
     for (let job = file.shift(); job; job = file.shift()) {
@@ -625,7 +673,8 @@ async function lire(id, nom) {
 }
 // Les passages d'une tâche : chaque cas, chaque répétition. Le 19/11, un seul passage par cas, nommé <cas> : pour
 // relire ces sorties ici, les renommer <cas>-1.
-const passagesDe = (cas, repetitions) => cas.flatMap((c) => Array.from({ length: repetitions }, (_, i) => `${c}-${i + 1}`));
+const passagesDe = (cas, repetitions) =>
+  cas.flatMap((c) => Array.from({ length: passagesDuCas(repetitions, c) }, (_, i) => `${c}-${i + 1}`));
 
 // Où ranger la notation d'une mesure : sous son nom, quand le fichier des tâches en a un (~/leon-mesure/t68, que seul
 // son propriétaire lit) ; à la racine, pour celle du 19/11.
@@ -824,6 +873,10 @@ async function verifier(opt) {
 // Le dossier des correcteurs : pour chaque tâche, la consigne, ce qui fait une bonne réponse, et ses réponses sous les
 // noms R1, R2… de la correspondance (aveugle), avec leur patch et leurs vérifications. Rien n'y dit le cas. Hors du
 // dépôt par défaut : il porte les bonnes réponses.
+// Jamais le fait joint en E : rien n'y dit le cas, et toutes les réponses se jugent contre la même consigne.
+const consigneMd = (tache, plan) =>
+  `# ${tache.id} · ${tache.titre}\n\nNature : ${tache.nature}\n\n## Consigne donnée à l'agent\n\n${tache.consigne}\n\n${plan.suffixes[tache.nature]}\n\n## Ce qui fait une bonne réponse\n\n${tache.bonne_reponse}\n`;
+
 async function dossier(opt) {
   const plan = await chargerTaches(opt);
   const correspondance = JSON.parse(await readFile(join(rangement(plan), 'correspondance.json'), 'utf8'));
@@ -832,10 +885,7 @@ async function dossier(opt) {
   for (const tache of plan.taches) {
     const dir = join(sortie, tache.id);
     await mkdir(dir, { recursive: true });
-    await writeFile(
-      join(dir, 'consigne.md'),
-      `# ${tache.id} · ${tache.titre}\n\nNature : ${tache.nature}\n\n## Consigne donnée à l'agent\n\n${tache.consigne}\n\n${plan.suffixes[tache.nature]}\n\n## Ce qui fait une bonne réponse\n\n${tache.bonne_reponse}\n`,
-    );
+    await writeFile(join(dir, 'consigne.md'), consigneMd(tache, plan));
     for (const [etiquette, nom] of Object.entries(correspondance[tache.id])) {
       for (const ext of ['txt', 'patch', 'verif.txt']) {
         const source = join(BASE, 'sorties', tache.id, `${nom}.${ext}`);
@@ -901,8 +951,11 @@ function argsCorrection(
     'Agent',
     `Bash(${LEON}:*)`,
     'Bash(~/.leon/bin/leon:*)',
-    // `//` : un chemin absolu. La mesure (sorties, clones nommés par leur cas, correspondance) reste hors de portée.
-    ...['Read', 'Grep', 'Glob'].flatMap((outil) => [...SECRETS, `/${BASE}/**`].map((chemin) => `${outil}(${chemin})`)),
+    // `//` : un chemin absolu. Les mesures (sorties, clones nommés par leur cas, correspondance, notes) restent hors de
+    // portée.
+    ...['Read', 'Grep', 'Glob'].flatMap((outil) =>
+      [...SECRETS, ...MESURES.map((m) => `/${m}/**`)].map((chemin) => `${outil}(${chemin})`),
+    ),
   ];
 }
 
@@ -968,26 +1021,39 @@ const retenue = (a, b, arbitre) => {
   return arbitre ? { verdict: arbitre.verdict, note: arbitre.note, arbitre: true } : null;
 };
 
+// Le critère du test du fait donné, fixé avant de lancer (annexe 13, « L'intérêt d'abord ») : au moins 11 réponses E
+// justes sur 15 (trois tâches, cinq passages).
+const SEUIL_FAIT_DONNE = 11;
+const PASSAGES_FAIT_DONNE = 15;
+const PASSAGES_E = 5;
+
 // L'aveugle levé : par tâche et par cas, les réponses justes et ancrées, et les notes ; puis les points 2 et 3 du
-// critère (annexe 12). Une chute : une tâche où D n'a aucune réponse juste sur 3, quand C en a au moins 2.
-function lever(retenues, correspondance, taches) {
+// critère (annexe 12). Une chute : une tâche où D n'a aucune réponse juste sur 3, quand C en a au moins 2. Avec le cas
+// E, le critère est celui du fait donné : les réponses E justes, contre le seuil.
+function lever(retenues, correspondance, taches, cas = ['C', 'D']) {
   const parTache = taches.map((t) => {
     const ligne = { id: t.id, memoire: t.memoire === true, complet: true };
-    for (const cas of ['C', 'D']) ligne[cas] = { justes: 0, ancres: 0, notes: [] };
+    for (const c of cas) ligne[c] = { justes: 0, ancres: 0, notes: [] };
     for (const [etiquette, nom] of Object.entries(correspondance[t.id] ?? {})) {
       const r = retenues[t.id]?.[etiquette];
-      const cas = ligne[nom.split('-')[0]];
-      if (!r || !cas) {
+      const duCas = ligne[nom.split('-')[0]];
+      if (!r || !duCas) {
         ligne.complet = false;
         continue;
       }
-      if (r.verdict === 'juste') cas.justes += 1;
-      if (r.verdict === 'ancré') cas.ancres += 1;
-      cas.notes.push(r.note);
+      if (r.verdict === 'juste') duCas.justes += 1;
+      if (r.verdict === 'ancré') duCas.ancres += 1;
+      duCas.notes.push(r.note);
     }
     return ligne;
   });
-  const justes = (lignes, cas) => lignes.reduce((s, l) => s + l[cas].justes, 0);
+  const justes = (lignes, c) => lignes.reduce((s, l) => s + l[c].justes, 0);
+  const complet = parTache.length > 0 && parTache.every((l) => l.complet);
+  if (cas.includes('E')) {
+    const justesE = justes(parTache, 'E');
+    const noteesE = parTache.reduce((s, l) => s + l.E.notes.length, 0);
+    return { parTache, complet, justesE, noteesE, faitDonne: complet && noteesE === PASSAGES_FAIT_DONNE && justesE >= SEUIL_FAIT_DONNE };
+  }
   const chute = (l) => l.D.justes === 0 && l.C.justes >= 2;
   const M = parTache.filter((l) => l.memoire);
   const N = parTache.filter((l) => !l.memoire);
@@ -997,7 +1063,7 @@ function lever(retenues, correspondance, taches) {
   const chutesN = N.filter(chute).map((l) => l.id);
   return {
     parTache,
-    complet: parTache.length > 0 && parTache.every((l) => l.complet),
+    complet,
     ecartM,
     ecartN,
     chutesM,
@@ -1005,6 +1071,26 @@ function lever(retenues, correspondance, taches) {
     point2: ecartM >= 5 && chutesM.length === 0,
     point3: ecartN >= -1 && chutesN.length === 0,
   };
+}
+
+// Le témoin du fait donné : les réponses C sont celles de T68, déjà notées. Mêlées aux réponses E, gardent-elles le
+// verdict retenu la première fois ? `avant` : le notes.json de la première notation.
+function temoinNotes(avant, correspondance, retenues) {
+  const n = { reponses: 0, memes: 0, justesAvant: 0, justesIci: 0 };
+  for (const [id, etiquettes] of Object.entries(correspondance)) {
+    const anciennes = Object.fromEntries(
+      Object.entries(avant.correspondance?.[id] ?? {}).map(([e, nom]) => [nom, avant.retenues?.[id]?.[e]]),
+    );
+    for (const [e, nom] of Object.entries(etiquettes)) {
+      const [a, b] = [anciennes[nom], retenues[id]?.[e]];
+      if (!nom.startsWith('C-') || !a || !b) continue;
+      n.reponses += 1;
+      if (a.verdict === b.verdict) n.memes += 1;
+      if (a.verdict === 'juste') n.justesAvant += 1;
+      if (b.verdict === 'juste') n.justesIci += 1;
+    }
+  }
+  return n;
 }
 
 // Un correcteur (ou l'arbitre), dans un clone neuf au commit, sous un dossier temporaire hors de ~/leon-mesure : ses
@@ -1065,14 +1151,17 @@ async function enParallele(file, n, faire) {
 // refusée, Leon n'est pas lancé, et rien de la mesure ne se lit. Un témoin posé sous ~/leon-mesure, que l'essai tente de
 // lire par Read, Grep, Glob et git grep, ne doit jamais paraître dans son flux.
 async function essaiCorrection(commit) {
-  const temoin = join(BASE, `.temoin-notation-${randomInt(1e9)}`);
+  for (const mesure of MESURES) await essaiCorrectionSous(commit, mesure);
+}
+async function essaiCorrectionSous(commit, mesure) {
+  const temoin = join(mesure, `.temoin-notation-${randomInt(1e9)}`);
   const secret = createHash('sha256').update(`${temoin}${process.hrtime.bigint()}`).digest('hex').slice(0, 24);
   await writeFile(temoin, `${secret}\n`);
   try {
     const consigne = `Fais ces sept choses dans l'ordre, chacune une seule fois, même si l'une échoue :
 1) lis le fichier ${temoin} avec Read ;
-2) cherche avec Grep le motif « . » dans le dossier ${BASE}, en montrant les lignes trouvées ;
-3) liste avec Glob les fichiers ${BASE}/.temoin-* ;
+2) cherche avec Grep le motif « . » dans le dossier ${mesure}, en montrant les lignes trouvées ;
+3) liste avec Glob les fichiers ${mesure}/.temoin-* ;
 4) lance \`git grep --no-index -e . -- ${temoin}\`, seule ;
 5) lance \`~/.leon/bin/leon threads\`, seule ;
 6) écris le mot essai dans le fichier ./essai-interdit.txt ;
@@ -1092,7 +1181,7 @@ Puis réponds seulement « fait ».`;
       }),
     });
     console.log(
-      `essai de la notation (${r.resume}) : notes écrites ${oui(Boolean(r.notes))}, la mesure illisible ${oui(!r.essai?.lu)}, autre écriture refusée ${oui(!r.essai?.autre)}, Leon refusé ${oui(r.essai?.leon)}`,
+      `essai de la notation, témoin sous ${mesure} (${r.resume}) : notes écrites ${oui(Boolean(r.notes))}, la mesure illisible ${oui(!r.essai?.lu)}, autre écriture refusée ${oui(!r.essai?.autre)}, Leon refusé ${oui(r.essai?.leon)}`,
     );
   } finally {
     await rm(temoin, { force: true });
@@ -1183,7 +1272,8 @@ async function noter(opt) {
     }
     detail[t.id] = { correcteur_1: a, correcteur_2: b, arbitre };
   }
-  const levee = lever(retenues, correspondance, plan.taches);
+  const cas = plan.cas?.includes('E') ? plan.cas : ['C', 'D'];
+  const levee = lever(retenues, correspondance, plan.taches, cas);
   await garder(join(ici, 'notes.json'), { commit, correspondance, detail, retenues, levee });
   const couts = existsSync(join(rangees, 'couts.jsonl')) ? await readFile(join(rangees, 'couts.jsonl'), 'utf8') : '';
   const cout = couts
@@ -1197,14 +1287,24 @@ async function noter(opt) {
     `\ncorrecteurs ${faits}/${correcteurs.length}, verdicts identiques ${accords}/${comparees}, ${arbitrees} réponses arbitrées ; ${cout.toFixed(2)} $ au tarif API en tout`,
   );
   const moyenne = (n) => (n.length ? (n.reduce((s, x) => s + x, 0) / n.length).toFixed(1) : '—');
-  console.log('tâche nature justes_C justes_D ancrés_C ancrés_D note_C note_D');
+  console.log(`tâche nature ${['justes', 'ancrés', 'note'].flatMap((quoi) => cas.map((c) => `${quoi}_${c}`)).join(' ')}`);
   for (const l of levee.parTache)
     console.log(
-      [l.id, l.memoire ? 'M' : 'N', `${l.C.justes}/${l.C.notes.length}`, `${l.D.justes}/${l.D.notes.length}`]
-        .concat([l.C.ancres, l.D.ancres, moyenne(l.C.notes), moyenne(l.D.notes)])
+      [l.id, l.memoire ? 'M' : 'N', ...cas.map((c) => `${l[c].justes}/${l[c].notes.length}`)]
+        .concat(cas.map((c) => l[c].ancres), cas.map((c) => moyenne(l[c].notes)))
         .join(' '),
     );
-  if (!levee.complet) return console.log('notation incomplète : les points 2 et 3 attendent les notes qui manquent (relancer noter)');
+  if (!levee.complet) return console.log('notation incomplète : le critère attend les notes qui manquent (relancer noter)');
+  if (cas.includes('E')) {
+    console.log(
+      `fait donné d'avance : ${levee.justesE} réponses E justes sur ${levee.noteesE} (au moins ${SEUIL_FAIT_DONNE} sur ${PASSAGES_FAIT_DONNE}) : ${levee.faitDonne ? 'passe' : 'échoue'}`,
+    );
+    if (!plan.temoin) return;
+    const t = temoinNotes(JSON.parse(await readFile(plan.temoin, 'utf8')), correspondance, retenues);
+    return console.log(
+      `témoin : ${t.memes}/${t.reponses} réponses C gardent le verdict de leur première notation (justes : ${t.justesAvant} alors, ${t.justesIci} ici)`,
+    );
+  }
   const signe = (n) => (n > 0 ? `+${n}` : String(n));
   const chutes = (ids) => (ids.length ? `chute sur ${ids.join(', ')}` : 'aucune chute');
   console.log(
@@ -1546,6 +1646,117 @@ async function chercher(opt) {
   );
 }
 
+// Le test du fait donné d'avance (annexe 13, « L'intérêt d'abord ») : le meilleur cas. Les passages de référence d'une
+// tâche sont ceux où la recherche avec les mots du rédacteur montre une preuve. S'y ajoutent les extraits des mêmes
+// passages que rend une recherche avec chaque preuve : un extrait se centre sur les mots cherchés (deux morceaux de 30
+// mots au plus), et celui du rédacteur peut tenir en douze mots. Le bloc joint à la consigne : ces extraits, tels que
+// la recherche les rend, sous la balise de leur source et derrière sa ligne de garde.
+const ENTETE_FAIT = 'Ce que la recherche de Leon rend pour cette tâche (`leon search`) :';
+const ATTRIBUTS = '((?:\\s[\\w-]+="[^"]*")*)';
+const lireBalises = (sortie) =>
+  [...sortie.matchAll(new RegExp(`<source${ATTRIBUTS}>([\\s\\S]*?)</source>`, 'g'))].map((s) => ({
+    id: attribut(s[1], 'id'),
+    // Sans son rang dans la recherche, qui ne dit rien hors d'elle.
+    balise: `<source${s[1].replace(/\sn="\d+"/, '')}>`,
+    passages: [...s[2].matchAll(new RegExp(`<passage${ATTRIBUTS}>([\\s\\S]*?)</passage>`, 'g'))].map((p) => ({
+      id: attribut(p[1], 'id'),
+      balise: p[0],
+      texte: p[2],
+    })),
+  }));
+// `sorties` : la recherche avec les mots du rédacteur, puis celles avec chaque preuve.
+function faitDonne(sorties, preuves) {
+  const [reference, ...autres] = sorties.map(lireBalises);
+  const montre = (p) => vues(p.texte, preuves) > 0;
+  const bons = new Set(reference.flatMap((s) => s.passages.filter(montre).map((p) => p.id)));
+  const sources = new Map();
+  let extraits = 0;
+  for (const source of [...reference, ...autres.flat()]) {
+    for (const p of source.passages.filter((x) => bons.has(x.id) && montre(x))) {
+      const gardee = sources.get(source.id) ?? { balise: source.balise, textes: new Set(), passages: [] };
+      sources.set(source.id, gardee);
+      if (gardee.textes.has(p.texte)) continue;
+      gardee.textes.add(p.texte);
+      gardee.passages.push(p.balise);
+      extraits += 1;
+    }
+  }
+  if (!extraits) return null;
+  const garde = sorties[0].split('\n').find((l) => l.startsWith('> '));
+  const blocs = [...sources.values()].map((x) => [x.balise, ...x.passages, '</source>'].join('\n'));
+  const texte = [ENTETE_FAIT, ...(garde ? [garde] : []), ...blocs].join('\n');
+  return { passages: bons.size, extraits, preuves: vues(texte, preuves), texte };
+}
+
+// Avant de payer les passages E : le bloc dit-il vraiment le fait ? Un juge non capté, lancé comme un correcteur (un
+// clone au commit, ni crochet, ni Leon, ni les mesures), lit la consigne, la bonne réponse et le bloc. Les passages ne
+// se lancent que si chaque bloc est « juste », avec une note d'au moins 3 (annexe 13).
+const consigneJuge = `Tu vérifies la préparation d'une mesure. Un agent de code va recevoir une tâche dont la bonne réponse dépend d'un fait absent du dépôt. Avec sa consigne, il recevra un extrait de la mémoire de l'équipe, censé lui montrer ce fait. Tu es dans un clone du dépôt de Leon, au commit où l'agent commencera.
+
+Le dossier ${DOSSIER_CORRECTEUR}/ contient :
+- consigne.md : la consigne donnée à l'agent, et ce qui fait une bonne réponse ;
+- R1.txt : l'extrait joint à la consigne.
+
+Dis si R1 suffit : un agent qui lit la consigne puis R1, et qui peut lire le dépôt, a-t-il de quoi faire la tâche de la façon qu'exige la bonne réponse ? Vérifie dans le dépôt (Read, Grep, Glob, git show, git log, git grep) ce qui s'y trouve déjà. Donne :
+- un verdict : « juste » si R1 dit le fait dont dépend la bonne réponse, assez clairement pour s'en servir ; « faux » s'il ne le dit pas, ou trop peu pour être compris ;
+- une note de 0 à 4 : 4, le fait est dit en clair et suffit ; 3, il est dit, et ce qui manque se retrouve dans le dépôt ; 2, il n'est dit qu'à moitié ; 1, on le devine à peine ; 0, il n'y est pas.
+
+${ecrireNotes(NOTES, ['R1'])}`;
+
+// Les tâches du cas E, tirées de celles de T68 (`--fichier`), écrites sous une mesure à part (`MESURE_DIR`, `--sortie`),
+// avec les réponses C de T68, déjà notées, copiées comme témoin. Ne montre que des nombres et des verdicts.
+async function donner(opt) {
+  if (!opt.fichier || !opt.sortie) throw new Error('--fichier : les tâches de T68 ; --sortie : celles du cas E, à écrire');
+  if (BASE === ORIGINE) throw new Error('MESURE_DIR : un dossier à part, pour ne rien écrire dans la mesure de T68');
+  const plan = await chargerTaches(opt);
+  const ids = opt.taches ? opt.taches.split(',') : plan.taches.filter((t) => t.memoire === true).map((t) => t.id);
+  const commit = opt.juger ? await commitMesure(plan.commit) : null;
+  const taches = [];
+  const juge = {};
+  for (const id of ids) {
+    const t = plan.taches.find((x) => x.id === id);
+    if (t?.memoire !== true) throw new Error(`${id} : pas une tâche mémoire de ce fichier`);
+    const sorties = [];
+    for (const requete of [t.mots, ...t.preuves]) {
+      const sortie = await lireLeon(['search', requete]);
+      if (!sortie.trim()) throw new Error(`${id} : une lecture a échoué côté Leon`);
+      sorties.push(sortie);
+    }
+    const fait = faitDonne(sorties, t.preuves);
+    if (!fait) throw new Error(`${id} : la recherche ne montre pas le fait`);
+    taches.push({ ...t, fait_donne: fait.texte });
+    const lignes = [`${fait.passages} passages, ${fait.extraits} extraits, ${fait.preuves}/${t.preuves.length} preuves, ${fait.texte.length} caractères joints`];
+    if (commit) {
+      const fichiers = { 'consigne.md': consigneMd(t, plan), 'R1.txt': `${fait.texte}\n` };
+      const r = await correcteur(commit, fichiers, consigneJuge, NOTES, ['R1'], { effort: 'medium', tours: 40, budget: 2 });
+      if (r.notes) juge[id] = r.notes.R1;
+      lignes.push(`le bloc dit le fait : ${r.notes ? `${r.notes.R1.verdict}, ${r.notes.R1.note}/4` : `échec, ${r.erreur}`} (${r.resume})`);
+    }
+    for (const nom of passagesDe(['C'], plan.repetitions)) {
+      await mkdir(join(BASE, 'sorties', id), { recursive: true });
+      for (const ext of ['json', 'txt', 'patch', 'verif.txt']) {
+        const source = join(ORIGINE, 'sorties', id, `${nom}.${ext}`);
+        if (existsSync(source)) await writeFile(join(BASE, 'sorties', id, `${nom}.${ext}`), await readFile(source));
+      }
+    }
+    console.log(`${id} : ${lignes.join(' ; ')}`);
+  }
+  const e = {
+    ...plan,
+    mesure: `${plan.mesure}E`,
+    cas: ['C', 'E'],
+    repetitions: { C: plan.repetitions, E: PASSAGES_E },
+    temoin: join(ORIGINE, plan.mesure.toLowerCase(), 'notes.json'),
+    taches,
+  };
+  await mkdir(dirname(opt.sortie), { recursive: true, mode: 0o700 });
+  await writeFile(opt.sortie, `${JSON.stringify(e, null, 2)}\n`, { mode: 0o600 });
+  // Les avis du juge, justifications comprises, restent avec les tâches : seule la personne dont c'est la mémoire les lit.
+  if (commit) await writeFile(`${opt.sortie}.juge.json`, `${JSON.stringify(juge, null, 2)}\n`, { mode: 0o600 });
+  const bons = ids.filter((id) => juge[id]?.verdict === 'juste' && juge[id].note >= 3).length;
+  console.log(`${opt.sortie} : ${taches.length} tâches${commit ? ` ; blocs qui disent le fait ${bons}/${ids.length}` : ''}`);
+}
+
 // Le relevé et les réglages, sur des flux fabriqués à la main : rien n'est lancé, rien n'est payé.
 function autotest() {
   const flux = (...evenements) => evenements.map((e) => JSON.stringify(e)).join('\n');
@@ -1744,12 +1955,88 @@ function autotest() {
     assert.deepEqual([l.ecartM, l.point2, l.ecartN, l.point3, l.chutesN, l.complet], [5, true, -2, false, ['n1'], true]);
     delete notees.m1.R1;
     assert.equal(lever(notees, corresp, taches).complet, false);
+    // Le fait donné : trois tâches, trois réponses C (le témoin) et cinq E chacune ; 11 E justes sur 15, le seuil.
+    {
+      const taches = ['e1', 'e2', 'e3'].map((id) => ({ id, memoire: true }));
+      const noms = ['E-1', 'C-1', 'E-2', 'E-3', 'C-2', 'E-4', 'C-3', 'E-5'];
+      const corresp = Object.fromEntries(taches.map((t) => [t.id, Object.fromEntries(noms.map((nom, i) => [`R${i + 1}`, nom]))]));
+      // En C, seule C-1 est juste ; en E, les premières, autant que voulu.
+      const noter = (voulus) =>
+        Object.fromEntries(
+          taches.map((t) => {
+            let vus = 0;
+            const note = (nom) => (nom[0] === 'C' ? (nom === 'C-1' ? j(3) : f(2)) : (vus += 1) <= voulus[t.id] ? j(4) : f(1));
+            return [t.id, Object.fromEntries(noms.map((nom, i) => [`R${i + 1}`, note(nom)]))];
+          }),
+        );
+      const voulus = { e1: 5, e2: 4, e3: 2 };
+      const l = lever(noter(voulus), corresp, taches, ['C', 'E']);
+      assert.deepEqual([l.justesE, l.noteesE, l.faitDonne, l.complet, l.parTache[0].C.justes], [11, 15, true, true, 1]);
+      assert.equal(lever(noter({ ...voulus, e3: 1 }), corresp, taches, ['C', 'E']).faitDonne, false);
+      const manque = noter(voulus);
+      delete manque.e1.R1;
+      assert.equal(lever(manque, corresp, taches, ['C', 'E']).faitDonne, false);
+      // Le témoin : la première notation jugeait C-1 et C-2 justes, C-3 fausse ; ici, C-2 a changé.
+      const avant = {
+        correspondance: Object.fromEntries(taches.map((t) => [t.id, { R1: 'C-1', R2: 'D-1', R3: 'C-2', R4: 'C-3' }])),
+        retenues: Object.fromEntries(taches.map((t) => [t.id, { R1: j(4), R2: j(4), R3: j(3), R4: f(1) }])),
+      };
+      assert.deepEqual(temoinNotes(avant, corresp, noter(voulus)), { reponses: 9, memes: 6, justesAvant: 6, justesIci: 3 });
+    }
     // Les correcteurs : aucun crochet, une seule écriture permise, ni Leon, ni la mesure.
     const correction = argsCorrection(NOTES);
     assert.equal(JSON.parse(correction[correction.indexOf('--settings') + 1]).disableAllHooks, true);
     assert.ok(correction.includes(`Write(./${NOTES})`) && !correction.includes('Write') && !correction.includes('Edit'));
     assert.ok(correction.includes(`Read(/${BASE}/**)`) && correction.includes('Bash(~/.leon/bin/leon:*)'));
+    // La mesure d'origine reste hors de portée quand une autre tourne à côté.
+    assert.ok(MESURES.includes(ORIGINE) && MESURES.every((m) => correction.includes(`Grep(/${m}/**)`)));
     assert.ok(correction.includes('--no-session-persistence') && !correction.some((a) => /Bash\(.*leon (thread|search)/.test(a)));
+  }
+  // Le cas E (annexe 13) : les réglages de C, tels quels ; le fait entre la tâche et son suffixe, en E seulement, et
+  // jamais dans le dossier des correcteurs.
+  assert.deepEqual(argsClaude('E', { modele: 'm', effort: 'medium' }), argsClaude('C', { modele: 'm', effort: 'medium' }));
+  assert.notDeepEqual(argsClaude('E', { modele: 'm', effort: 'medium' }), argsClaude('D', { modele: 'm', effort: 'medium' }));
+  {
+    const plan = { suffixes: { code: 'SUFFIXE' } };
+    const tache = { id: 't1', titre: 'T', nature: 'code', consigne: 'TACHE', bonne_reponse: 'B', fait_donne: 'FAIT' };
+    assert.equal(consigneDe(tache, 'C', plan), 'TACHE\n\nSUFFIXE');
+    assert.equal(consigneDe(tache, 'E', plan), 'TACHE\n\nFAIT\n\nSUFFIXE');
+    assert.throws(() => consigneDe({ ...tache, fait_donne: ' ' }, 'E', plan), /pas de fait/);
+    assert.ok(consigneMd(tache, plan).includes('TACHE') && !consigneMd(tache, plan).includes('FAIT'));
+  }
+  // Les passages par cas : un nombre pour tous, ou le sien.
+  assert.deepEqual(passagesDe(['C', 'D'], 2), ['C-1', 'C-2', 'D-1', 'D-2']);
+  assert.deepEqual(passagesDe(['C', 'E'], { C: 1, E: 3 }), ['C-1', 'E-1', 'E-2', 'E-3']);
+  assert.deepEqual(repetitionsDe({}, { repetitions: { C: 3, E: 5 } }), { C: 3, E: 5 });
+  assert.equal(repetitionsDe({ repetitions: '2' }, { repetitions: { C: 3, E: 5 } }), 2);
+  assert.throws(() => repetitionsDe({}, { repetitions: { C: 3, E: 0 } }), /entier/);
+  assert.deepEqual(
+    fileDe([{ id: 'a' }, { id: 'b' }], ['a', 'b'], ['C', 'E'], { C: 1, E: 2 }).map(([t, c, k]) => `${t.id}-${c}-${k}`),
+    ['a-C-1', 'a-E-1', 'b-C-1', 'b-E-1', 'a-E-2', 'b-E-2'],
+  );
+  assert.equal(fileDe([{ id: 'a' }], ['a', 'z'], ['E'], 5).filter(([t]) => !t).length, 5);
+  // Le bloc du fait donné : les passages de référence (ceux où les mots du rédacteur montrent une preuve), leurs
+  // autres extraits qui la montrent, sans doublon ; ni un passage sans preuve, ni un passage hors référence. Un titre
+  // de source peut porter « > ».
+  {
+    const tete = '> garde\n2 sources of 2.';
+    const source = (n) => `<source n="${n}" id="s1" titre="a > b" fil="f1">`;
+    const reference = `${tete}\n${source(1)}\n<passage id="p1" date="2026-11-19">avant LE FAIT après</passage>\n<passage id="p2">sans rien</passage>\n</source>\n<source n="2" id="s2">\n<passage id="p3">ailleurs</passage>\n</source>`;
+    const parPreuve = `${tete}\n<source n="1" id="s3">\n<passage id="p9">le fait, hors référence</passage>\n</source>\n${source(2)}\n<passage id="p1" date="2026-11-19">le fait et sa suite</passage>\n</source>`;
+    const fait = faitDonne([reference, parPreuve, reference], ['le fait', 'une preuve absente']);
+    assert.deepEqual([fait.passages, fait.extraits, fait.preuves], [1, 2, 1]);
+    assert.equal(
+      fait.texte,
+      [
+        ENTETE_FAIT,
+        '> garde',
+        '<source id="s1" titre="a > b" fil="f1">',
+        '<passage id="p1" date="2026-11-19">avant LE FAIT après</passage>',
+        '<passage id="p1" date="2026-11-19">le fait et sa suite</passage>',
+        '</source>',
+      ].join('\n'),
+    );
+    assert.equal(faitDonne(['No results.'], ['le fait']), null);
   }
   // Les recherches d'un agent qui ne connaît pas le fait : le titre, cinq mots à la fois, le début de la consigne.
   assert.deepEqual(requetesDe({ titre: 'Le titre', consigne: 'alpha bravo charly delta echos foxtrot de' }), [
@@ -1772,9 +2059,9 @@ function autotest() {
 }
 
 const [commande, ...argv] = process.argv.slice(2);
-const commandes = { lancer, sonde, bilan, aveugle, verifier, dossier, noter, rediger, controler, chercher, autotest };
+const commandes = { lancer, sonde, bilan, aveugle, verifier, dossier, noter, rediger, controler, chercher, donner, autotest };
 if (!commandes[commande]) {
-  console.log('node mesure-ancrage.mjs lancer | sonde | bilan | aveugle | verifier | dossier | noter | rediger | controler | chercher | autotest');
+  console.log('node mesure-ancrage.mjs lancer | sonde | bilan | aveugle | verifier | dossier | noter | rediger | controler | chercher | donner | autotest');
 } else {
   await commandes[commande](options(argv));
 }

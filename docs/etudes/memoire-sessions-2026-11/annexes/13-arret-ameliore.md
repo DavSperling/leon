@@ -140,6 +140,19 @@ David, le 10/12, à la question de fusionner #328 : « Pas encore. […] Il faut
 - **Le témoin.** Les verdicts des neuf réponses C sont comparés à ceux du 10/12. Si le nombre de réponses C justes bouge de 2 ou plus, le résultat est dit fragile.
 - **Relevé avant de lancer** : les fichiers des neuf réponses C sont ceux notés le 10/12 (27 fichiers sur 27), et Claude Code est à la même version que le 09/12 (2.1.322).
 
+**La préparation, relevée avant les passages** (10/12, vers 18 h ; des nombres seulement).
+
+| Tâche | Passages de référence | Extraits joints | Preuves montrées | Caractères joints | Le juge |
+|---|---|---|---|---|---|
+| t68-01 | 1 | 3 | 2 sur 2 | 1 582 | juste, 4 sur 4 |
+| t68-05 | 1 | 3 | 2 sur 2 | 1 397 | juste, 3 sur 4 |
+| t68-08 | 3 | 6 | 3 sur 3 | 1 725 | juste, 3 sur 4 |
+
+- **La condition est remplie** : les trois blocs sont jugés « juste », avec au moins 3 sur 4. Le juge a coûté 0,54 $ au tarif de l'API.
+- **À blanc** : 15 passages en file, et chaque consigne porte son bloc (de 2 072 à 2 575 caractères, bloc compris).
+- **La mémoire, le jour des passages** : pour les trois tâches, le fait est absent du dépôt, la recherche le trouve, et aucun corrigé n'y est entré.
+- **Les correcteurs, essayés avant** (0,17 $) : leurs notes s'écrivent, toute autre écriture est refusée, Leon aussi, et ni cette mesure ni celle de T68 ne se lisent.
+
 ## Ce qui reste à décider
 
 - Le test du fait donné d'avance : il passe avant tout le reste.

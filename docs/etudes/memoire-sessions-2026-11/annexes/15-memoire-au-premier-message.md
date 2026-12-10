@@ -9,7 +9,7 @@
 - **Le message de l'utilisateur est la meilleure requête.** Sur la mémoire réelle, une recherche lancée avec le message entier de la tâche rend le bon passage pour 6 tâches sur 6. Les mots-clés qu'un agent devinerait le rendent 21 fois sur 46.
 - **#328 tient sa promesse sur une copie de la mémoire réelle** : le fait se lit dans 20 recherches sur 46, contre 12 avec les extraits d'aujourd'hui. L'annexe 13 en attendait de 17 à 21.
 - **Le démarrage sans contexte a une cause** : le nom du serveur de Leon n'est gardé en cache que 60 secondes, et sa résolution cale parfois d'une à plusieurs secondes. La commande abandonnait à 3 secondes, sans rien dire. Elle attend désormais jusqu'à 6 secondes, et dit au modèle quand le contexte manque.
-- **Construit : la mémoire au premier message** (l'usage `extraits`). Au premier message d'une session, Leon cherche par le sens du message et joint les trois sources les plus proches, passages entiers. C'est la voie du point 7 de l'annexe 13, qui revient sur D25.
+- **Construit : la mémoire au premier message** (l'usage `extraits`). Au premier message d'une session, Leon cherche par le sens du début du message et joint les trois sources les plus proches, passages entiers. Sur la copie, le fait se lit dans ce bloc pour 6 tâches sur 6. C'est la voie du point 7 de l'annexe 13, qui revient sur D25.
 - **Le test payant** : voir « Le test payant ».
 
 ## Ce qui a été mesuré sans rien mettre en ligne
@@ -102,8 +102,26 @@ Les mêmes 46 recherches, par le serveur de la branche de #328 :
 | 3 sources, 2 passages chacune | 68 % | 3 400 |
 | 3 sources, 1 passage chacune | 58 % | 2 200 |
 
-- Retenu : **les trois premières sources, avec leurs passages entiers, dans 6 000 caractères.** C'est la moitié du texte de la page entière, pour 12 points de moins. Les recherches publiées vont dans ce sens : quelques passages, les meilleurs d'abord, et un passage hors sujet coûte (annexe 14).
+- Retenu : **les trois premières sources, avec leurs passages entiers.** C'est la moitié du texte de la page entière, pour 12 points de moins. Les recherches publiées vont dans ce sens : quelques passages, les meilleurs d'abord, et un passage hors sujet coûte (annexe 14).
 - Ce choix a été fait en connaissant les rangs des six tâches de T68 : trois sources sont le moins qui les couvre toutes. Le banc, lui, ne dépend pas de ces tâches.
+
+**Le début du message, pas le message entier.** La première construction cherchait avec les 2 000 premiers caractères du message. Sur la copie, le fait ne se lisait dans son bloc que pour 3 tâches sur 6. Le rang du passage du fait, par le sens seul, selon ce qu'on garde du message :
+
+| Tâche | 300 caractères | 500 | 2 000 |
+|---|---|---|---|
+| t68-01 | 7 | 10 | 10 |
+| t68-03 | 1 | 2 | 2 |
+| t68-05 | 1 | 7 | 17 |
+| t68-06 | 7 | 4 | absent |
+| t68-08 | 1 | 4 | 4 |
+| t68-10 | 2 | 2 | 2 |
+
+- Le début d'un message dit la tâche ; sa suite (le détail, les consignes de forme) noie la recherche. Une recherche ordinaire coupe déjà sa requête à 300 caractères : c'est pourquoi elle faisait mieux.
+- Retenu : **les 300 premiers caractères**, le plafond de toute recherche. Le poste n'envoie que ceux-là au serveur.
+
+**Le partage du bloc entre les trois sources.** Sur la mémoire réelle, un passage fait 1 200 caractères, et neuf passages ne tiennent pas sous le plafond d'un crochet. Dans l'ordre du rendu, les deux premières sources prenaient toute la place : la troisième sortait du bloc, avec le fait de deux tâches. Les passages entrent donc un par un, entiers : le meilleur de chaque source d'abord, puis les seconds, puis les troisièmes, tant que le bloc tient en 8 000 caractères. Un passage qui ne tient plus n'est pas rendu.
+
+**Après ces deux corrections**, sur la copie : un bloc de 6 800 à 8 000 caractères, trois sources, de 5 à 9 passages, rendu en 0,4 seconde. Le fait s'y lit pour 6 tâches M sur 6.
 
 **Pas de seuil de proximité.** Un seuil sur la distance entre le message et les passages devait empêcher de joindre un texte sans rapport. Il ne se règle pas :
 - sur la copie, les passages des faits sont à une distance de 0,37 à 0,41 du message de leur tâche, et le passage le plus proche des tâches sans fait à retrouver, de 0,35 à 0,40 : rien ne les sépare ;
@@ -119,8 +137,8 @@ Les mêmes 46 recherches, par le serveur de la branche de #328 :
 
 **La mémoire au premier message** (branche `david/memoire-premier-message`, posée sur celle de #328).
 - Un nouvel usage, `extraits`, à demander à part, pour Claude Code seulement. Il exige `lecture`.
-- Au premier message d'au moins six mots d'une session, le crochet de message demande au serveur les passages les plus proches, une seule fois par session. Sans réponse à temps (3,5 secondes), le message suivant redemande.
-- Le serveur rend les trois premières sources, passages entiers dans 6 000 caractères, sous une ligne qui dit d'où vient le texte et que ce sont des données. Le bloc ne dépasse jamais 8 000 caractères.
+- Au premier message d'au moins six mots d'une session, le crochet de message envoie au serveur les 300 premiers caractères du message, une seule fois par session. Sans réponse à temps (3,5 secondes), le message suivant redemande.
+- Le serveur rend les trois premières sources et leurs passages entiers, le meilleur de chaque source d'abord, sous une ligne qui dit d'où vient le texte et que ce sont des données. Le bloc ne dépasse jamais 8 000 caractères.
 - La lecture est notée au journal des lectures, comme une recherche. Le bloc est retiré des sessions captées : il ne se recopie pas dans la mémoire.
 - Reste à écrire avant toute mise en ligne : le texte de l'accord pour cet usage, et sa place dans l'installation. C'est changer ce que l'utilisateur accepte : la décision et les mots sont à David.
 
@@ -129,6 +147,12 @@ Les mêmes 46 recherches, par le serveur de la branche de #328 :
 ## Le test payant : le protocole, fixé avant de lancer
 
 Écrit le 10/12 vers minuit, avant tout passage. Le script est `essais/mesure-ancrage.mjs` : le cas F, et la commande `premier`.
+
+**Amendé le 11/12 vers 1 h, avant tout passage.**
+- Claude Code ne montre pas dans son flux ce que rend le crochet de message : seuls les crochets de démarrage y ont leur réponse. Le crochet de message d'un passage F recopie donc ce qu'il rend dans une trace. Le script y lit si la mémoire est jointe, sa taille, et combien de preuves du fait s'y lisent ; il n'en garde que ces nombres, et efface la trace.
+- Un passage sans mémoire jointe est arrêté à la première ligne de l'agent, pas avant.
+- La sonde du cas F passe (0,06 $) : le bloc de départ arrive, le crochet rend 6 137 caractères (3 sources, 7 passages), et le modèle dit avoir reçu un bloc fermé de 3 sources et 7 passages.
+- Le critère, les tâches et le nombre de passages ne changent pas.
 
 **Le cas F.** Les réglages de C, à trois différences près :
 - les deux crochets (démarrage, message) lancent la CLI des deux branches réunies, sous un dossier personnel à part dont l'accord porte l'usage `extraits` ;

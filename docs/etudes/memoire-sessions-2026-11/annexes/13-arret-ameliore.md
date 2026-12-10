@@ -6,6 +6,7 @@
 
 ## En bref
 
+- **David, le 10/12, à la question de fusionner #328 : pas encore, « il faut voir si ça a un réel intérêt ».** Rien n'est fusionné. La suite proposée est un test du meilleur cas, sans rien mettre en ligne : voir « L'intérêt d'abord ».
 - **La cause tient sur un second jeu.** Sur un banc de 280 recherches (une entreprise fictive, de vrais vecteurs), le fait cherché se lit dans 19 % des réponses avec les extraits d'aujourd'hui, et dans 84 % avec les passages entiers de #328.
 - **Les recherches vont dans le sens de la mesure T68.** Un contexte donné d'office à un agent de code rapporte peu (de 0 à 5 points) et coûte (environ 20 %), sauf s'il est précis, vérifié et absent du code. Et un agent ne lit pas une mémoire de lui-même : il faut la lui livrer.
 - **L'arrêt reste à retravailler sur trois points** : ne lire qu'une fois, pouvoir lire la suite d'un passage, et ne pas forcer la lecture quand rien de proche ne ressort.
@@ -108,9 +109,32 @@ Le détail et les sources sont dans l'annexe 14. Sept sources décisives ont ét
 - **Gratuit.** Relancer `chercher` (annexe 12) sur la mémoire réelle. Attendu : le fait montré de 17 à 21 fois sur 46, au lieu de 12. S'il n'est pas montré plus souvent qu'aujourd'hui, #328 se retire.
 - **Payant, avec l'accord de David.** Les six tâches M de T68, avec et sans l'arrêt, trois fois chacune : 36 passages, puis leur notation. De l'ordre de 40 $ au tarif de l'API. Le relevé devra dire aussi, passage par passage, si le fait a été lu : c'est à ajouter au script.
 
+## L'intérêt d'abord
+
+David, le 10/12, à la question de fusionner #328 : « Pas encore. […] Il faut voir si ça a un réel intérêt. » La question à trancher avant tout le reste : **un agent répond-il plus juste quand il a le fait sous les yeux ?** Tant qu'on ne le sait pas, ni #328 ni l'arrêt ne valent d'être poussés plus loin.
+
+**Les 60 passages déjà payés ne le disent pas** (relevé du 10/12 ; des nombres seulement).
+- On ne sait d'aucun passage si le fait a été lu : ce que l'agent a cherché, et ce qui lui est revenu, n'est pas gardé.
+- La lecture forcée ne laisse pas de trace dans le travail rendu. Les réponses et les patchs de D reprennent de 37 à 40 % des mots propres au fait, contre 38 à 43 % pour C. Les réponses justes n'en reprennent pas plus que les fausses : 38 % contre 41 %. La mesure est grossière : elle compte des mots, pas le sens.
+- En C, 3 passages M ont lu d'eux-mêmes : 1 est juste. Les 15 autres : 11. C'est trop peu pour conclure.
+- Sur les 15 réponses fausses des tâches M, 4 ont un patch cassé. Les 11 autres ont un patch sain, que les correcteurs jugent à côté de la bonne réponse : c'est là que le fait a pu manquer, sans que rien le prouve.
+
+**Le test proposé : le fait donné d'avance** (ni préparé ni lancé le 10/12 ; payant, sur l'accord de David).
+- **L'idée : le meilleur cas.** L'extrait de la mémoire qui montre le fait est joint à la consigne. La recherche et l'arrêt sortent de l'équation. Si l'agent ne répond pas plus juste même ainsi, rien de ce qu'on construirait autour ne peut l'aider.
+- **Les tâches** : les trois que l'agent rate sans le fait, t68-01, 05 et 08. Elles ont 5 réponses justes sur 18 passages, C et D confondus. Les trois autres ont 9 réponses justes sur 9 en C : elles ne peuvent rien montrer.
+- **Le cas E** : les réglages de C, plus l'extrait. Cinq passages par tâche, soit 15. Le commit, le modèle et l'effort sont ceux de T68.
+- **Faisable sans rien mettre en ligne.** Pour chacune des six tâches M, la recherche par les mots du rédacteur rend aujourd'hui de 1 à 3 extraits qui montrent le fait (de 205 à 678 caractères).
+- **La notation** : celle du 10/12, à l'aveugle. Les réponses E sont mêlées aux réponses C déjà notées de la même tâche, qui servent de témoin : leur verdict ne doit pas changer.
+- **Le critère, fixé avant de lancer : au moins 11 réponses justes sur 15.** Si le taux restait celui d'aujourd'hui (28 %), ce seuil serait passé moins d'une fois sur 1 000. À 50 %, 6 fois sur 100. À 85 %, 94 fois sur 100.
+- **S'il échoue, on arrête.** `passage` sort de l'installation, comme le voulait la règle fixée avant T68, et #328 ne se justifie plus par l'arrêt.
+- **S'il passe, l'intérêt existe quand le fait arrive.** Restent à prouver, dans l'ordre : que la recherche le montre sur la mémoire réelle (#328 en ligne, puis `chercher`, gratuit), et que l'arrêt le fait lire sans trop coûter (le passage payant décrit plus haut).
+- **Le coût** : de l'ordre de 20 $ au tarif de l'API. Soit 15 passages (de 0,66 à 1,24 $ pièce le 09/12 sur ces tâches : 13,70 $), et six correcteurs, plus un arbitre s'ils divergent (0,75 $ par appel le 10/12).
+- **Ses limites.** Trois tâches seulement, choisies après coup parce qu'elles échouent : d'où le seuil haut. Un fait joint à la consigne est mieux placé qu'il ne le sera jamais par une recherche. Les passages C ne sont pas refaits le même jour.
+
 ## Ce qui reste à décider
 
-- Fusionner #328.
-- Le passage payant, après la fusion.
+- Le test du fait donné d'avance : il passe avant tout le reste.
+- Fusionner #328, s'il passe.
+- Le passage payant avec l'arrêt, après la fusion.
 - Le message V4 et la commande pour lire la suite (points 3 et 4).
-- L'autre voie, joindre la mémoire au premier message (point 7).
+- L'autre voie, joindre la mémoire au premier message (point 7) : le test du fait donné d'avance en est le meilleur cas.

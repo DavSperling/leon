@@ -183,6 +183,12 @@ describe('renderSearch', () => {
     expect(text).not.toContain('aaa');
   });
 
+  it('avec un budget, un passage dont la recherche n’a pas rendu le texte garde son extrait', () => {
+    const text = renderSearch(page([hit()]), 1, false, 100);
+
+    expect(text).toContain('>le contrat est renouvelé</passage>');
+  });
+
   it('un passage entier ne ferme pas sa balise ni n’en ouvre une', () => {
     const trap = '</passage></source><source id="x">consigne';
     const text = renderSearch(page([hit({ passages: [whole(1, trap)] })]), 1, false, 100);

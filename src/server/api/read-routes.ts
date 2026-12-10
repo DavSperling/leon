@@ -49,10 +49,13 @@ import { type ApiEnv, requireApiToken } from './require-api-token';
 
 type ReadBody = { session?: string; outil?: CodeSessionKind; usages: string[] };
 
-// La place des passages entiers dans la réponse de `leon search`. Mesuré le 10/12/2026 sur 46 recherches faites avec
-// les mots de tâches réelles (mesure T68) : 86 % des extraits rendus ne montraient que les douze premiers mots de leur
-// passage, et le bon passage, quand il était rendu, était 17 fois sur 21 parmi les 8 premiers. 8 passages de 1 200
-// caractères (chunk.ts) en font 10 000.
+// La place des passages entiers dans la réponse de `leon search`, mesurée le 10/12/2026.
+// - Sur 46 recherches faites avec les mots de tâches réelles (mesure T68) : 86 % des extraits rendus ne montraient que
+//   les douze premiers mots de leur passage, et le bon passage, quand il était rendu, était 17 fois sur 21 parmi les 8
+//   premiers. 8 passages de 1 200 caractères (chunk.ts) en font 10 000.
+// - Sur 280 recherches d'un banc d'essai (entreprise fictive, vrais vecteurs, 140 faits) : le fait se lit dans 19 % des
+//   réponses avec les extraits, 80 % à 6 000 caractères, 84 % à 10 000, 85 % à 15 000 et 86 % sans limite. Six passages
+//   par source au lieu de trois n'y changent rien à budget égal.
 const WHOLE_PASSAGES_CHARS = 10_000;
 
 const limit = bodyLimit({

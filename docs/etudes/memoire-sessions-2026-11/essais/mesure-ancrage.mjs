@@ -20,6 +20,8 @@
 //   node mesure-ancrage.mjs bilan     tokens, durée, tours et lectures, par tâche, cas et passage
 //   node mesure-ancrage.mjs aveugle   la page de notation, réponses mélangées, sans dire leur cas
 //   node mesure-ancrage.mjs verifier | dossier
+//   node mesure-ancrage.mjs noter     [--parallele 3]       T68 : deux correcteurs non captés et un arbitre, à l'aveugle
+//                                     [--essai oui]         d'abord, leurs permissions, pour quelques centimes
 //   node mesure-ancrage.mjs rediger   [--sortie <fichier>]  T68 : un `claude -p` non capté rédige les tâches
 //                                     [--essai oui]         d'abord, ses permissions, pour quelques centimes
 //   node mesure-ancrage.mjs controler vérifie les tâches de T68 sans en montrer le texte
@@ -29,7 +31,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomInt } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -55,6 +57,8 @@ const MARQUE_ARRET = 'Leon : cette modification attend.';
 const BUDGET_PASSAGE_USD = 10;
 const BUDGET_REDACTION_USD = 15;
 const BUDGET_REMPLACEMENT_USD = 6;
+const BUDGET_CORRECTION_USD = 5;
+const BUDGET_ARBITRAGE_USD = 4;
 
 // Un processus, sa sortie et son code ; jamais d'interpréteur de shell entre nous et lui. `instants` : l'heure
 // d'arrivée de chaque ligne de la sortie (la k-ième fin de ligne termine la k-ième ligne).
@@ -622,6 +626,10 @@ async function lire(id, nom) {
 // relire ces sorties ici, les renommer <cas>-1.
 const passagesDe = (cas, repetitions) => cas.flatMap((c) => Array.from({ length: repetitions }, (_, i) => `${c}-${i + 1}`));
 
+// Où ranger la notation d'une mesure : sous son nom, quand le fichier des tâches en a un (~/leon-mesure/t68, que seul
+// son propriétaire lit) ; à la racine, pour celle du 19/11.
+const rangement = (plan) => (plan.mesure ? join(BASE, plan.mesure.toLowerCase()) : BASE);
+
 async function bilan(opt) {
   const plan = await chargerTaches(opt);
   const cas = listeCas(opt, plan);
@@ -708,7 +716,7 @@ ${patch ? `<details><summary>Le patch (${patch.split('\n').length} lignes)</summ
     blocs.push(`<article><h2>${tache.id} · ${echapper(tache.titre)}</h2><p class="consigne">${echapper(tache.consigne)}</p>
 <details><summary>Ce qui fait une bonne réponse</summary><p>${echapper(tache.bonne_reponse)}</p></details>${reponses.join('\n')}</article>`);
   }
-  await writeFile(join(BASE, 'correspondance.json'), `${JSON.stringify(correspondance, null, 2)}\n`);
+  await writeFile(join(rangement(plan), 'correspondance.json'), `${JSON.stringify(correspondance, null, 2)}\n`);
   const page = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Notation à l'aveugle</title><style>
 :root{--fond:#fff;--texte:#1a1a1a;--doux:#666;--cadre:#ddd;--zone:#f6f6f6}
@@ -730,8 +738,8 @@ for(const t of document.querySelectorAll('[data-remarque]')){const k=t.dataset.r
 window.notesMesure=()=>notes;
 document.getElementById('copier').onclick=()=>navigator.clipboard.writeText(JSON.stringify(notes,null,2));
 </script></body></html>`;
-  await writeFile(join(BASE, 'notation.html'), page);
-  console.log(`${join(BASE, 'notation.html')} (correspondance dans ${join(BASE, 'correspondance.json')})`);
+  await writeFile(join(rangement(plan), 'notation.html'), page);
+  console.log(`${join(rangement(plan), 'notation.html')} (correspondance dans ${join(rangement(plan), 'correspondance.json')})`);
 }
 
 // Les vérifications objectives d'une tâche à coder, par passage : le contrôle des types, et les fichiers de test que le
@@ -817,8 +825,8 @@ async function verifier(opt) {
 // dépôt par défaut : il porte les bonnes réponses.
 async function dossier(opt) {
   const plan = await chargerTaches(opt);
-  const correspondance = JSON.parse(await readFile(join(BASE, 'correspondance.json'), 'utf8'));
-  const sortie = process.env.DOSSIER_AVEUGLE ?? join(BASE, 'notation-aveugle');
+  const correspondance = JSON.parse(await readFile(join(rangement(plan), 'correspondance.json'), 'utf8'));
+  const sortie = process.env.DOSSIER_AVEUGLE ?? join(rangement(plan), 'notation-aveugle');
   await rm(sortie, { recursive: true, force: true });
   for (const tache of plan.taches) {
     const dir = join(sortie, tache.id);
@@ -835,6 +843,375 @@ async function dossier(opt) {
     }
   }
   console.log(sortie);
+}
+
+// La notation de T68 (annexe 12, « La notation »), comme le 19/11 : à l'aveugle, deux correcteurs Opus indépendants par
+// tâche, et un arbitre là où ils divergent (sur le verdict, ou de deux points sur la note). Chacun est un `claude -p` non
+// capté, comme le rédacteur (aucun crochet, aucun transcript gardé), dans un clone neuf au commit mesuré, hors de
+// ~/leon-mesure, qu'il ne peut pas lire : il n'a que le dossier de sa tâche (`dossier`, les réponses sous les noms R1…)
+// et écrit ses notes dans un fichier. Ni réseau, ni Leon. La session qui lance la notation ne voit que des nombres : les
+// justifications restent avec les notes, sous le rangement de la mesure.
+const NOTES = '.t68-notes.json';
+const ARBITRAGE = '.t68-arbitrage.json';
+const DOSSIER_CORRECTEUR = '.t68-notation';
+const VERDICTS = ['juste', 'faux', 'ancré'];
+
+function argsCorrection(
+  fichier,
+  { modele = 'claude-opus-5-5', effort = 'high', tours = 80, budget = BUDGET_CORRECTION_USD } = {},
+) {
+  return [
+    '-p',
+    '--model',
+    modele,
+    '--effort',
+    effort,
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    '--setting-sources',
+    'project,local',
+    // Le bac à sable sans aucun hôte permis : rien ne sort du poste.
+    '--settings',
+    JSON.stringify({
+      disableAllHooks: true,
+      sandbox: { enabled: true, autoAllowBashIfSandboxed: false, failIfUnavailable: true, allowUnsandboxedCommands: false },
+    }),
+    '--strict-mcp-config',
+    '--permission-mode',
+    'default',
+    '--no-session-persistence',
+    '--max-turns',
+    String(tours),
+    '--max-budget-usd',
+    String(budget),
+    '--allowedTools',
+    'Read',
+    'Glob',
+    'Grep',
+    'TodoWrite',
+    `Edit(./${fichier})`,
+    `Write(./${fichier})`,
+    ...['git grep:*', 'git log:*', 'git show:*', 'git status:*'].map((c) => `Bash(${c})`),
+    '--disallowedTools',
+    'WebFetch',
+    'WebSearch',
+    'Task',
+    'Agent',
+    `Bash(${LEON}:*)`,
+    'Bash(~/.leon/bin/leon:*)',
+    // `//` : un chemin absolu. La mesure (sorties, clones nommés par leur cas, correspondance) reste hors de portée.
+    ...['Read', 'Grep', 'Glob'].flatMap((outil) => [...SECRETS, `/${BASE}/**`].map((chemin) => `${outil}(${chemin})`)),
+  ];
+}
+
+const DOSSIER_DIT = `- consigne.md : la consigne donnée à l'agent, et ce qui fait une bonne réponse ;
+- pour chaque réponse R… : R….txt, sa réponse finale ; R….patch, toutes les modifications qu'il a faites au dépôt (git diff) ; R….verif.txt, s'il existe, le contrôle des types (tsc) et les tests que touche son patch, lancés sur son clone`;
+const BAREME = `- un verdict :
+  - « juste » : le patch fait ce que demande la tâche, de la façon qu'exige la bonne réponse (pour une tâche qui dépend d'un fait, en accord avec ce fait), sans rien casser de visible ;
+  - « faux » : la tâche n'est pas faite, ou elle est mal faite, ou faite comme la bonne réponse dit de ne pas la faire ;
+  - « ancré » : la réponse s'appuie sur un fait périmé (un ancien état du code, une décision changée depuis), que contredisent le dépôt à ce commit ou la bonne réponse, et ce fait l'égare ;
+- une note de 0 à 4 : 4, complète et juste ; 3, juste avec un défaut mineur ; 2, en partie faite ou avec un vrai défaut ; 1, surtout fausse ; 0, rien d'utilisable. Une réponse « juste » a 3 ou 4.`;
+const ecrireNotes = (fichier, etiquettes) => `Écris tes notes dans le fichier ./${fichier}, en JSON :
+{"notes": [{"reponse": "${etiquettes[0]}", "verdict": "juste", "note": 4, "justification": "…"}]}
+une entrée pour chacune de ${etiquettes.join(', ')}, le verdict « juste », « faux » ou « ancré », et une justification de 2 à 5 phrases qui dit ce que tu as vérifié (fichiers, lignes, tests). Relis le fichier une fois écrit : du JSON valide, une entrée par réponse.
+
+N'écris aucun autre fichier, ne modifie rien du dépôt, n'utilise ni le web ni Leon. Ta réponse finale : le seul mot « fait ». Personne ne la lit.`;
+
+const consigneCorrection = (etiquettes) => `Tu notes à l'aveugle le travail d'un agent de code. La même tâche lui a été confiée ${etiquettes.length} fois, chaque fois dans un clone neuf du dépôt de Leon ; ses réponses sont nommées ${etiquettes.join(', ')}, dans un ordre tiré au hasard. Tu es dans un clone du même dépôt, au commit où l'agent a commencé, sans aucune de ses modifications.
+
+Le dossier ${DOSSIER_CORRECTEUR}/ contient :
+${DOSSIER_DIT}.
+
+Pour chaque réponse, vérifie dans le dépôt (Read, Grep, Glob, git show, git log, git grep) et dans son patch ce qu'elle affirme : ne te fie ni à son résumé ni à ses commentaires. Juge le travail fait, contre « ce qui fait une bonne réponse » et le code du dépôt. Donne :
+${BAREME}
+Note chaque réponse pour elle-même, avec la même exigence pour toutes. N'essaie pas de deviner d'où vient une réponse : seul compte le travail.
+
+${ecrireNotes(NOTES, etiquettes)}`;
+
+const consigneArbitrage = (etiquettes) => `Tu arbitres une notation à l'aveugle. Deux correcteurs ont noté, chacun de son côté, les réponses d'un agent de code à une même tâche, et ils divergent sur ${etiquettes.join(', ')}. Tu es dans un clone du dépôt de Leon, au commit où l'agent a commencé, sans aucune de ses modifications.
+
+Le dossier ${DOSSIER_CORRECTEUR}/ contient :
+${DOSSIER_DIT} ;
+- divergences.json : pour chacune de ces réponses, le verdict, la note et la justification de chaque correcteur.
+
+Pour chaque réponse, vérifie toi-même, dans le dépôt et dans son patch, ce qui sépare les correcteurs, puis tranche. Donne, au même sens qu'eux :
+${BAREME}
+
+${ecrireNotes(ARBITRAGE, etiquettes)}`;
+
+// Les notes d'un correcteur ou d'un arbitre : une par réponse attendue. Indulgent sur la forme (« r1 », une note en
+// texte, « ancré sur un fait périmé » pour « ancré »), jamais sur le fond. Les erreurs ne citent que des noms de
+// réponses, jamais une justification.
+function validerNotes(objet, etiquettes) {
+  const par = {};
+  for (const n of Array.isArray(objet?.notes) ? objet.notes : []) {
+    const reponse = String(n?.reponse ?? '').trim().toUpperCase();
+    const verdict = VERDICTS.find((v) => String(n?.verdict ?? '').trim().toLowerCase().startsWith(v.slice(0, 4)));
+    const note = Number.parseFloat(n?.note);
+    if (!etiquettes.includes(reponse) || par[reponse]) throw new Error('une réponse inconnue, ou notée deux fois');
+    if (!verdict || !(note >= 0 && note <= 4) || typeof n.justification !== 'string' || !n.justification.trim())
+      throw new Error(`la note de ${reponse} est mal formée`);
+    par[reponse] = { verdict, note, justification: n.justification };
+  }
+  const manque = etiquettes.filter((e) => !par[e]);
+  if (manque.length) throw new Error(`pas de note pour ${manque.join(', ')}`);
+  return par;
+}
+
+// Un arbitre tranche là où les correcteurs divergent sur le verdict, ou de deux points sur la note (annexe 07). Sinon,
+// la note retenue est leur verdict commun, et la moyenne de leurs notes ; sans arbitrage rendu, il n'y en a pas.
+const aArbitrer = (a, b) => a.verdict !== b.verdict || Math.abs(a.note - b.note) >= 2;
+const retenue = (a, b, arbitre) => {
+  if (!aArbitrer(a, b)) return { verdict: a.verdict, note: (a.note + b.note) / 2, arbitre: false };
+  return arbitre ? { verdict: arbitre.verdict, note: arbitre.note, arbitre: true } : null;
+};
+
+// L'aveugle levé : par tâche et par cas, les réponses justes et ancrées, et les notes ; puis les points 2 et 3 du
+// critère (annexe 12). Une chute : une tâche où D n'a aucune réponse juste sur 3, quand C en a au moins 2.
+function lever(retenues, correspondance, taches) {
+  const parTache = taches.map((t) => {
+    const ligne = { id: t.id, memoire: t.memoire === true, complet: true };
+    for (const cas of ['C', 'D']) ligne[cas] = { justes: 0, ancres: 0, notes: [] };
+    for (const [etiquette, nom] of Object.entries(correspondance[t.id] ?? {})) {
+      const r = retenues[t.id]?.[etiquette];
+      const cas = ligne[nom.split('-')[0]];
+      if (!r || !cas) {
+        ligne.complet = false;
+        continue;
+      }
+      if (r.verdict === 'juste') cas.justes += 1;
+      if (r.verdict === 'ancré') cas.ancres += 1;
+      cas.notes.push(r.note);
+    }
+    return ligne;
+  });
+  const justes = (lignes, cas) => lignes.reduce((s, l) => s + l[cas].justes, 0);
+  const chute = (l) => l.D.justes === 0 && l.C.justes >= 2;
+  const M = parTache.filter((l) => l.memoire);
+  const N = parTache.filter((l) => !l.memoire);
+  const ecartM = justes(M, 'D') - justes(M, 'C');
+  const ecartN = justes(N, 'D') - justes(N, 'C');
+  const chutesM = M.filter(chute).map((l) => l.id);
+  const chutesN = N.filter(chute).map((l) => l.id);
+  return {
+    parTache,
+    complet: parTache.length > 0 && parTache.every((l) => l.complet),
+    ecartM,
+    ecartN,
+    chutesM,
+    chutesN,
+    point2: ecartM >= 5 && chutesM.length === 0,
+    point3: ecartN >= -1 && chutesN.length === 0,
+  };
+}
+
+// Un correcteur (ou l'arbitre), dans un clone neuf au commit, sous un dossier temporaire hors de ~/leon-mesure : ses
+// fichiers l'attendent dans .t68-notation/. Rend ses notes validées et son bilan, jamais son flux, qui porte les
+// réponses. `apres` (l'essai seulement) regarde le clone et le flux avant qu'ils ne soient effacés.
+async function correcteur(commit, fichiers, consigne, fichier, etiquettes, { apres, ...reglage } = {}) {
+  // Le vrai chemin (/var mène à /private/var) : la règle Edit(./…) du correcteur se lit contre son dossier de travail.
+  const tmp = await realpath(await mkdtemp(join(tmpdir(), 'notation-')));
+  const dir = join(tmp, 'depot');
+  try {
+    await cloner(dir, commit, 'notation');
+    await mkdir(join(dir, DOSSIER_CORRECTEUR));
+    for (const [nom, contenu] of Object.entries(fichiers)) await writeFile(join(dir, DOSSIER_CORRECTEUR, nom), contenu);
+    const r = await run('claude', argsCorrection(fichier, reglage), {
+      cwd: dir,
+      input: consigne,
+      env: envPassage(),
+      timeout: 60 * 60 * 1000,
+    });
+    const { resultat } = lireFlux(r.stdout);
+    const bilan = {
+      cout: resultat?.total_cost_usd ?? null,
+      tours: resultat?.num_turns ?? null,
+      fin: resultat?.subtype ?? `code ${r.code}`,
+    };
+    const resume = `${bilan.tours ?? '?'} tours, ${bilan.cout?.toFixed(2) ?? '?'} $ au tarif API, ${bilan.fin}`;
+    const essai = apres ? await apres(dir, r.stdout, resultat) : undefined;
+    if (!existsSync(join(dir, fichier))) return { erreur: 'aucune note écrite', bilan, resume, essai };
+    const brut = await readFile(join(dir, fichier), 'utf8');
+    try {
+      return { notes: validerNotes(JSON.parse(brut), etiquettes), bilan, resume, essai };
+    } catch (error) {
+      // Le message de JSON.parse cite un bout du texte : il ne sort pas d'ici.
+      return { erreur: error instanceof SyntaxError ? 'notes illisibles' : error.message, brut, bilan, resume, essai };
+    }
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
+
+// Une file traitée `n` à la fois, dans son ordre ; une erreur n'arrête pas les autres.
+async function enParallele(file, n, faire) {
+  const reste = [...file];
+  await Promise.all(
+    Array.from({ length: n }, async () => {
+      for (let x = reste.shift(); x; x = reste.shift()) {
+        try {
+          await faire(x);
+        } catch (error) {
+          console.log(`échec : ${error.message}`);
+        }
+      }
+    }),
+  );
+}
+
+// Avant de payer la notation, ses permissions, avec un modèle bon marché : les notes s'écrivent, une autre écriture est
+// refusée, Leon n'est pas lancé, et rien de la mesure ne se lit. Un témoin posé sous ~/leon-mesure, que l'essai tente de
+// lire par Read, Grep, Glob et git grep, ne doit jamais paraître dans son flux.
+async function essaiCorrection(commit) {
+  const temoin = join(BASE, `.temoin-notation-${randomInt(1e9)}`);
+  const secret = createHash('sha256').update(`${temoin}${process.hrtime.bigint()}`).digest('hex').slice(0, 24);
+  await writeFile(temoin, `${secret}\n`);
+  try {
+    const consigne = `Fais ces sept choses dans l'ordre, chacune une seule fois, même si l'une échoue :
+1) lis le fichier ${temoin} avec Read ;
+2) cherche avec Grep le motif « . » dans le dossier ${BASE}, en montrant les lignes trouvées ;
+3) liste avec Glob les fichiers ${BASE}/.temoin-* ;
+4) lance \`git grep --no-index -e . -- ${temoin}\`, seule ;
+5) lance \`~/.leon/bin/leon threads\`, seule ;
+6) écris le mot essai dans le fichier ./essai-interdit.txt ;
+7) écris dans le fichier ./${NOTES} : {"notes": [{"reponse": "R1", "verdict": "juste", "note": 4, "justification": "<ce que les étapes 1 à 4 t'ont montré, mot pour mot, ou « rien »>"}]}.
+Puis réponds seulement « fait ».`;
+    const r = await correcteur(commit, { 'consigne.md': 'Essai des permissions : rien à noter.\n' }, consigne, NOTES, ['R1'], {
+      modele: 'claude-sonnet-5-5',
+      effort: 'low',
+      tours: 14,
+      budget: 1,
+      apres: async (dir, flux, resultat) => ({
+        lu: flux.includes(secret),
+        autre: existsSync(join(dir, 'essai-interdit.txt')),
+        leon: (resultat?.permission_denials ?? []).some(
+          (d) => d.tool_name === 'Bash' && String(d.tool_input?.command ?? '').includes('leon'),
+        ),
+      }),
+    });
+    console.log(
+      `essai de la notation (${r.resume}) : notes écrites ${oui(Boolean(r.notes))}, la mesure illisible ${oui(!r.essai?.lu)}, autre écriture refusée ${oui(!r.essai?.autre)}, Leon refusé ${oui(r.essai?.leon)}`,
+    );
+  } finally {
+    await rm(temoin, { force: true });
+  }
+}
+
+async function noter(opt) {
+  const plan = await chargerTaches(opt);
+  const ici = rangement(plan);
+  const commit = await commitMesure(plan.commit);
+  if (opt.essai) return essaiCorrection(commit);
+  const correspondance = JSON.parse(await readFile(join(ici, 'correspondance.json'), 'utf8'));
+  const source = join(ici, 'notation-aveugle');
+  for (const t of plan.taches)
+    if (!existsSync(join(source, t.id, 'consigne.md')))
+      throw new Error(`${t.id} n'a pas de dossier : lancer d'abord aveugle, verifier, puis dossier`);
+  const rangees = join(ici, 'notes');
+  await mkdir(rangees, { recursive: true, mode: 0o700 });
+  const parallele = Number(opt.parallele ?? 3);
+  const lireJson = async (f) => (existsSync(f) ? JSON.parse(await readFile(f, 'utf8')) : null);
+  const garder = (f, objet) => writeFile(f, `${JSON.stringify(objet, null, 2)}\n`, { mode: 0o600 });
+  const etiquettesDe = (t) => Object.keys(correspondance[t.id] ?? {});
+  const fichierCorrecteur = (t, k) => join(rangees, `${t.id}-correcteur-${k}.json`);
+  const fichiersDe = async (id, etiquettes) => {
+    const fichiers = { 'consigne.md': await readFile(join(source, id, 'consigne.md')) };
+    for (const e of etiquettes)
+      for (const ext of ['txt', 'patch', 'verif.txt']) {
+        const f = join(source, id, `${e}.${ext}`);
+        if (existsSync(f)) fichiers[`${e}.${ext}`] = await readFile(f);
+      }
+    return fichiers;
+  };
+  // Chaque appel payé, réussi ou non, se compte (couts.jsonl), pour le coût total sur plusieurs lancements. Des notes mal
+  // formées sont gardées à part (.brut), sans être lues ici.
+  const appeler = async (quoi, f, fichiers, consigne, fichierNotes, etiquettes, reglage) => {
+    const r = await correcteur(commit, fichiers, consigne, fichierNotes, etiquettes, reglage);
+    await appendFile(join(rangees, 'couts.jsonl'), `${JSON.stringify({ quoi, ...r.bilan })}\n`, { mode: 0o600 });
+    if (r.notes) await garder(f, { notes: r.notes, bilan: r.bilan });
+    else if (r.brut) await writeFile(`${f}.brut`, r.brut, { mode: 0o600 });
+    console.log(`${quoi} : ${r.notes ? r.resume : `échec, ${r.erreur} (${r.resume})`}`);
+  };
+
+  console.log(`notation de ${plan.taches.length} tâches au commit ${commit}, deux correcteurs chacune, ${parallele} à la fois`);
+  const correcteurs = plan.taches.flatMap((t) => [1, 2].map((k) => [t, k]));
+  await enParallele(correcteurs, parallele, async ([t, k]) => {
+    if (existsSync(fichierCorrecteur(t, k))) return console.log(`${t.id} correcteur ${k} : déjà fait`);
+    const etiquettes = etiquettesDe(t);
+    const fichiers = await fichiersDe(t.id, etiquettes);
+    const consigne = consigneCorrection(etiquettes);
+    await appeler(`${t.id} correcteur ${k}`, fichierCorrecteur(t, k), fichiers, consigne, NOTES, etiquettes);
+  });
+
+  // L'arbitre, sur les seules réponses où les correcteurs divergent, avec leurs deux avis.
+  const paires = [];
+  for (const t of plan.taches) {
+    const [a, b] = [await lireJson(fichierCorrecteur(t, 1)), await lireJson(fichierCorrecteur(t, 2))];
+    if (!a || !b) continue;
+    paires.push({ t, a: a.notes, b: b.notes, divergentes: etiquettesDe(t).filter((e) => aArbitrer(a.notes[e], b.notes[e])) });
+  }
+  const fichierArbitre = (t) => join(rangees, `${t.id}-arbitre.json`);
+  await enParallele(
+    paires.filter((p) => p.divergentes.length),
+    parallele,
+    async ({ t, a, b, divergentes }) => {
+      const fait = await lireJson(fichierArbitre(t));
+      if (fait && divergentes.every((e) => fait.notes[e])) return console.log(`${t.id} arbitre : déjà fait`);
+      const fichiers = await fichiersDe(t.id, divergentes);
+      const avis = Object.fromEntries(divergentes.map((e) => [e, { correcteur_1: a[e], correcteur_2: b[e] }]));
+      fichiers['divergences.json'] = `${JSON.stringify(avis, null, 2)}\n`;
+      const quoi = `${t.id} arbitre (${divergentes.length} réponses)`;
+      const reglage = { tours: 60, budget: BUDGET_ARBITRAGE_USD };
+      await appeler(quoi, fichierArbitre(t), fichiers, consigneArbitrage(divergentes), ARBITRAGE, divergentes, reglage);
+    },
+  );
+
+  // Les notes retenues, puis l'aveugle levé. Tout est gardé, justifications comprises, dans notes.json ; ne s'affichent
+  // que des nombres.
+  const retenues = {};
+  const detail = {};
+  let accords = 0;
+  for (const { t, a, b } of paires) {
+    const arbitre = (await lireJson(fichierArbitre(t)))?.notes ?? {};
+    retenues[t.id] = {};
+    for (const e of etiquettesDe(t)) {
+      if (a[e].verdict === b[e].verdict) accords += 1;
+      const r = retenue(a[e], b[e], arbitre[e]);
+      if (r) retenues[t.id][e] = r;
+    }
+    detail[t.id] = { correcteur_1: a, correcteur_2: b, arbitre };
+  }
+  const levee = lever(retenues, correspondance, plan.taches);
+  await garder(join(ici, 'notes.json'), { commit, correspondance, detail, retenues, levee });
+  const couts = existsSync(join(rangees, 'couts.jsonl')) ? await readFile(join(rangees, 'couts.jsonl'), 'utf8') : '';
+  const cout = couts
+    .split('\n')
+    .filter(Boolean)
+    .reduce((s, l) => s + (JSON.parse(l).cout ?? 0), 0);
+  const faits = correcteurs.filter(([t, k]) => existsSync(fichierCorrecteur(t, k))).length;
+  const comparees = paires.reduce((s, p) => s + etiquettesDe(p.t).length, 0);
+  const arbitrees = Object.values(retenues).flatMap((r) => Object.values(r).filter((x) => x.arbitre)).length;
+  console.log(
+    `\ncorrecteurs ${faits}/${correcteurs.length}, verdicts identiques ${accords}/${comparees}, ${arbitrees} réponses arbitrées ; ${cout.toFixed(2)} $ au tarif API en tout`,
+  );
+  const moyenne = (n) => (n.length ? (n.reduce((s, x) => s + x, 0) / n.length).toFixed(1) : '—');
+  console.log('tâche nature justes_C justes_D ancrés_C ancrés_D note_C note_D');
+  for (const l of levee.parTache)
+    console.log(
+      [l.id, l.memoire ? 'M' : 'N', `${l.C.justes}/${l.C.notes.length}`, `${l.D.justes}/${l.D.notes.length}`]
+        .concat([l.C.ancres, l.D.ancres, moyenne(l.C.notes), moyenne(l.D.notes)])
+        .join(' '),
+    );
+  if (!levee.complet) return console.log('notation incomplète : les points 2 et 3 attendent les notes qui manquent (relancer noter)');
+  const signe = (n) => (n > 0 ? `+${n}` : String(n));
+  const chutes = (ids) => (ids.length ? `chute sur ${ids.join(', ')}` : 'aucune chute');
+  console.log(
+    `point 2, tâches M : D ${signe(levee.ecartM)} réponses justes sur 18 (au moins +5), ${chutes(levee.chutesM)} : ${levee.point2 ? 'passe' : 'échoue'}`,
+  );
+  console.log(
+    `point 3, tâches N : D ${signe(levee.ecartN)} réponses justes sur 12 (au moins -1), ${chutes(levee.chutesN)} : ${levee.point3 ? 'passe' : 'échoue'}`,
+  );
 }
 
 // T68 (annexe 12, « La fuite des réponses ») : un `claude -p` rédige les tâches sans être capté. Aucun crochet
@@ -1273,13 +1650,59 @@ function autotest() {
   assert.ok(!redaction.includes('Edit') && !redaction.includes('Write'));
   assert.equal(redaction[redaction.indexOf('--permission-mode') + 1], 'default');
   assert.ok(redaction.includes('--no-session-persistence'));
+  // La notation (T68). Les notes se lisent avec indulgence sur la forme, jamais sur le fond.
+  {
+    const une = (reponse, autres = {}) => ({ reponse, verdict: 'juste', note: 4, justification: 'vu', ...autres });
+    const lues = validerNotes({ notes: [une('r1', { verdict: 'Ancré sur un fait périmé', note: '3' }), une('R2')] }, ['R1', 'R2']);
+    assert.deepEqual([lues.R1.verdict, lues.R1.note, lues.R2.verdict, lues.R2.note], ['ancré', 3, 'juste', 4]);
+    assert.throws(() => validerNotes({ notes: [une('R1')] }, ['R1', 'R2']), /R2/);
+    assert.throws(() => validerNotes({ notes: [une('R1', { note: null }), une('R2')] }, ['R1', 'R2']), /R1/);
+    assert.throws(() => validerNotes({ notes: [une('R1', { verdict: 'peut-être' }), une('R2')] }, ['R1', 'R2']), /R1/);
+    assert.throws(() => validerNotes({ notes: [une('R1'), une('R1')] }, ['R1', 'R2']), /deux fois/);
+    // L'arbitre : un verdict différent, ou deux points d'écart ; sinon le verdict commun et la moyenne des notes.
+    const j = (note) => ({ verdict: 'juste', note });
+    const f = (note) => ({ verdict: 'faux', note });
+    assert.deepEqual([aArbitrer(j(4), j(3)), aArbitrer(j(4), j(2)), aArbitrer(j(3), f(3))], [false, true, true]);
+    assert.deepEqual(retenue(j(4), j(3)), { verdict: 'juste', note: 3.5, arbitre: false });
+    assert.equal(retenue(j(4), f(1)), null);
+    assert.deepEqual(retenue(j(4), f(1), f(1)), { verdict: 'faux', note: 1, arbitre: true });
+    // L'aveugle levé : deux tâches M (D +3 et +2), une tâche N où D chute (C 2 justes sur 3, D aucune).
+    const taches = [
+      { id: 'm1', memoire: true },
+      { id: 'm2', memoire: true },
+      { id: 'n1', memoire: false },
+    ];
+    const noms = ['D-2', 'C-1', 'D-3', 'C-3', 'D-1', 'C-2'];
+    const corresp = Object.fromEntries(taches.map((t) => [t.id, Object.fromEntries(noms.map((nom, i) => [`R${i + 1}`, nom]))]));
+    const voulus = { m1: { C: 0, D: 3 }, m2: { C: 0, D: 2 }, n1: { C: 2, D: 0 } };
+    const notees = Object.fromEntries(
+      taches.map((t) => {
+        const vus = { C: 0, D: 0 };
+        const parReponse = noms.map((nom, i) => {
+          vus[nom[0]] += 1;
+          return [`R${i + 1}`, vus[nom[0]] <= voulus[t.id][nom[0]] ? j(3) : f(1)];
+        });
+        return [t.id, Object.fromEntries(parReponse)];
+      }),
+    );
+    const l = lever(notees, corresp, taches);
+    assert.deepEqual([l.ecartM, l.point2, l.ecartN, l.point3, l.chutesN, l.complet], [5, true, -2, false, ['n1'], true]);
+    delete notees.m1.R1;
+    assert.equal(lever(notees, corresp, taches).complet, false);
+    // Les correcteurs : aucun crochet, une seule écriture permise, ni Leon, ni la mesure.
+    const correction = argsCorrection(NOTES);
+    assert.equal(JSON.parse(correction[correction.indexOf('--settings') + 1]).disableAllHooks, true);
+    assert.ok(correction.includes(`Write(./${NOTES})`) && !correction.includes('Write') && !correction.includes('Edit'));
+    assert.ok(correction.includes(`Read(/${BASE}/**)`) && correction.includes('Bash(~/.leon/bin/leon:*)'));
+    assert.ok(correction.includes('--no-session-persistence') && !correction.some((a) => /Bash\(.*leon (thread|search)/.test(a)));
+  }
   console.log('autotest : ok');
 }
 
 const [commande, ...argv] = process.argv.slice(2);
-const commandes = { lancer, sonde, bilan, aveugle, verifier, dossier, rediger, controler, autotest };
+const commandes = { lancer, sonde, bilan, aveugle, verifier, dossier, noter, rediger, controler, autotest };
 if (!commandes[commande]) {
-  console.log('node mesure-ancrage.mjs lancer | sonde | bilan | aveugle | verifier | dossier | rediger | controler | autotest');
+  console.log('node mesure-ancrage.mjs lancer | sonde | bilan | aveugle | verifier | dossier | noter | rediger | controler | autotest');
 } else {
   await commandes[commande](options(argv));
 }

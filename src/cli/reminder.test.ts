@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -21,7 +22,20 @@ import {
   REMINDER_TIMEOUT_MS,
   runReminder,
 } from './reminder';
-import { hasTemoin } from './temoins';
+import { hasTemoin, TEMOIN_MAX_AGE_MS, temoinPath, writeTemoin } from './temoins';
+
+// La purge des vieux témoins, réelle, sauf quand un cas la fait échouer.
+const purge = vi.hoisted(() => ({ fails: false }));
+vi.mock('./temoins', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./temoins')>();
+  return {
+    ...real,
+    purgeOldTemoins: async (...args: Parameters<typeof real.purgeOldTemoins>) => {
+      if (purge.fails) throw new Error('disque en panne');
+      return real.purgeOldTemoins(...args);
+    },
+  };
+});
 
 const env = { url: 'http://localhost:3000', token: `leon_${'a'.repeat(43)}` };
 const serverEnv = { LEON_URL: env.url, LEON_TOKEN: env.token };
@@ -593,6 +607,42 @@ describe('runReminder avec la mémoire au premier message', () => {
 
     const fetchImpl = byPath(() => Response.json({ texte: BLOCK }));
     expect((await run(withExtraits, hook(session), fetchImpl)).out).toEqual([BLOCK]);
+  });
+
+  // Comme `leon read-first` : le rattrapage, qui purge aussi, ne tourne pas sur un poste qui n'a que Claude Code.
+  it('le témoin posé, les témoins de plus de 7 jours sont effacés', async () => {
+    await writeTemoin(withExtraits, 'claude_code', 'ancienne');
+    const oldPath = temoinPath(withExtraits, 'claude_code', 'ancienne');
+    const old = new Date(Date.now() - TEMOIN_MAX_AGE_MS - 60_000);
+    await utimes(oldPath, old, old);
+    const session = crypto.randomUUID();
+
+    const run1 = await run(
+      withExtraits,
+      hook(session),
+      byPath(() => Response.json({ texte: BLOCK })),
+    );
+
+    expect(run1.out).toEqual([BLOCK]);
+    expect(existsSync(oldPath)).toBe(false);
+    expect(await hasTemoin(withExtraits, 'claude_code', `${session}:extraits`)).toBe(true);
+  });
+
+  it('une purge qui échoue ne change ni la sortie ni le code', async () => {
+    purge.fails = true;
+    try {
+      const session = crypto.randomUUID();
+      const failed = await run(
+        withExtraits,
+        hook(session),
+        byPath(() => Response.json({ texte: BLOCK })),
+      );
+
+      expect(failed).toMatchObject({ code: 0, out: [BLOCK], err: [] });
+      expect(await hasTemoin(withExtraits, 'claude_code', `${session}:extraits`)).toBe(true);
+    } finally {
+      purge.fails = false;
+    }
   });
 
   it('un texte vide du serveur : rien sur la sortie standard, mais la session n’est plus redemandée', async () => {

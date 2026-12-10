@@ -5,7 +5,8 @@
 //
 // Un marqueur technique, permis par D31 : `~/.leon/temoins/<outil>/<empreinte de la conversation>`, vide, en 0600. Rien
 // de la conversation n'y est écrit, pas même son identifiant en clair. Le rattrapage efface ceux de plus de 7 jours, et
-// `leon read-first` aussi après un refus : le rattrapage ne tourne pas sur un poste qui n'a que Claude Code.
+// `leon read-first` aussi après un refus, et `leon reminder` après le témoin des extraits : le rattrapage ne tourne
+// pas sur un poste qui n'a que Claude Code.
 import { createHash } from 'node:crypto';
 import { lstat, mkdir, readdir, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';

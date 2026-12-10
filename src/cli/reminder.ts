@@ -8,6 +8,7 @@
 // - `askExcerpts`, Claude Code seul pour l'instant : sans les usages `extraits` et `lecture`, rien ne part. Elle part en
 //   même temps que le rappel. Le témoin de la session (temoins.ts, clé `<session>:extraits`, à part de celui de
 //   `leon read-first`) n'est posé que sur une réponse du serveur, même vide : sans réponse, le message suivant redemande.
+//   Ceux de plus de 7 jours sont effacés ensuite (purgeOldTemoins).
 // - Ce qui quitte le poste, pour les deux demandes : le message masqué (maskSecrets), puis coupé, au serveur de Leon :
 //   à 2 000 caractères pour le rappel, à 300 pour les extraits (QUERY_MAX_CHARS, le plafond de toute recherche : le
 //   début d'un message dit la tâche, sa suite noie la recherche, annexe 15). Il le masque de nouveau et ne le stocke ni
@@ -41,7 +42,7 @@ import { isOtherToolHook, readHookStdin } from './capture-session';
 import { type FactsConsent, factsConsent } from './consent';
 import { resolveServerEnv, type ServerEnv } from './env';
 import { type GitRunner, projectKeyFor } from './project-key';
-import { hasTemoin, writeTemoin } from './temoins';
+import { hasTemoin, purgeOldTemoins, writeTemoin } from './temoins';
 
 export const REMINDER_TIMEOUT_MS = 1500;
 export const EXTRAITS_TIMEOUT_MS = 3500;
@@ -199,6 +200,9 @@ export async function runReminder(deps: ReminderCommandDeps): Promise<0> {
     // Trop long pour le crochet, le tout serait remplacé par un aperçu : la ligne cède, le bloc reste entier.
     const text = both.length > HOOK_OUTPUT_MAX_CHARS ? excerpts.texte : both;
     if (text !== '') deps.out(text);
+    // Les témoins de plus de 7 jours, comme `leon read-first` : le rattrapage ne tourne pas sur un poste qui n'a que
+    // Claude Code. Un échec ne change rien à la sortie.
+    if (excerpts.answered) await purgeOldTemoins(deps.home, new Date()).catch(() => {});
   } catch (error) {
     // Messages fixes (resolveServerEnv) : ils ne recopient ni le jeton, ni une adresse, ni le message.
     deps.err(`Leon: ${error instanceof Error ? error.message : 'reminder unavailable.'}`);

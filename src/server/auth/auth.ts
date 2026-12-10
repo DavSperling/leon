@@ -275,10 +275,11 @@ export const auth = betterAuth({
     oneTap(),
     // SSO d'entreprise (OIDC ou SAML : Okta, Entra, Google Workspace…). Aucune connexion tant que l'espace n'a pas
     // prouvé, par un enregistrement DNS, qu'il possède le domaine : sinon un espace pourrait déclarer le domaine
-    // d'un autre et se connecter à la place de ses employés. Qui se connecte par le SSO entre dans l'espace.
+    // d'un autre et se connecter à la place de ses employés. Le SSO ne fait entrer personne : on entre par un lien
+    // d'invitation. Sinon un membre retiré, dont le compte d'entreprise tient encore, revient dès qu'il se connecte.
     sso({
       domainVerification: { enabled: true, tokenPrefix: SSO_DNS_PREFIX },
-      organizationProvisioning: { defaultRole: 'member' },
+      organizationProvisioning: { disabled: true },
       saml: { requireTimestamps: true },
     }),
     nextCookies(), // en dernier : cookies posés par les server actions

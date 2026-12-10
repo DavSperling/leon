@@ -307,7 +307,56 @@ describe('ingestConnectorItems', () => {
     expect(edited.turns).toBe(1);
     expect(edited.runs).toHaveLength(1);
     const sourceId = await sourceIdOf(paul, externalId);
-    expect(await readTurns(paul, sourceId)).toHaveLength(4);
+    expect(await readTurns(paul, sourceId)).toHaveLength(3);
+  });
+
+  // 0113 : l'ancien prix d'un devis corrigé ne doit plus se chercher ni se répondre.
+  it('un texte modifié remplace l’ancien ; ce que l’outil n’a pas rendu cette fois reste', async () => {
+    const connection = await connectionOf(paul);
+    const externalId = `page:${randomUUID()}`;
+    const read = async (turnList: ConnectorTurn[]) => {
+      await ingestConnectorItems(paul, connection, [
+        normalized(connectorItem(externalId, turnList)),
+      ]);
+      const rows = await readTurns(paul, await sourceIdOf(paul, externalId));
+      return rows.map((turn) => turn.text).sort();
+    };
+    const long = (word: string) => `${word} bêta gamma. `.repeat(350).trim();
+    await read([body('Prix : 900 €.'), comment(1, 'Bon pour accord.'), comment(2, 'Merci.')]);
+
+    expect(await read([body('Prix : 1 200 €.'), comment(2, ' ')])).toEqual([
+      'Bon pour accord.',
+      'Prix : 1 200 €.',
+    ]);
+    // Un texte qui devient long (découpé), puis perd sa dernière part sans que les autres changent, puis redevient court.
+    const parts = [long('Alpha'), long('Delta'), long('Zêta')];
+    expect(await read([body(parts.join('\n\n'))])).toEqual(['Bon pour accord.', ...parts].sort());
+    expect(await read([body(parts.slice(0, 2).join('\n\n'))])).toEqual(
+      ['Bon pour accord.', ...parts.slice(0, 2)].sort(),
+    );
+    expect(await read([body('Prix : 900 €.')])).toEqual(['Bon pour accord.', 'Prix : 900 €.']);
+  });
+
+  it('un texte modifié ne touche ni l’élément voisin, ni la copie d’un collègue', async () => {
+    const mine = await connectionOf(paul);
+    const theirs = await connectionOf(marie);
+    const [edited, other] = [`page:${randomUUID()}`, `page:${randomUUID()}`];
+    const item = (id: string, text: string) => normalized(connectorItem(id, [body(text)]));
+    await ingestConnectorItems(paul, mine, [item(edited, 'Avant.'), item(other, 'Voisin.')]);
+    await ingestConnectorItems(marie, theirs, [item(edited, 'Avant.')]);
+
+    await ingestConnectorItems(paul, mine, [item(edited, 'Après.')]);
+
+    const { rows } = await adminPool.query<{ owner: string; text: string }>(
+      `select s.owner_user_id as owner, t.text from turns t join sources s on s.id = t.source_id
+        where s.external_id = any($1) order by t.text`,
+      [[edited, other]],
+    );
+    expect(rows).toEqual([
+      { owner: paul.userId, text: 'Après.' },
+      { owner: marie.userId, text: 'Avant.' },
+      { owner: paul.userId, text: 'Voisin.' },
+    ]);
   });
 
   it('un interblocage (une ouverture qui tamponne) : la relève reprend, et chaque tour ne s’écrit qu’une fois', async () => {

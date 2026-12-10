@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { members, ssoProviders } from '@/server/db/schema/auth';
+import { members, ssoProviders, users } from '@/server/db/schema/auth';
 import { adminDb } from '@/test/db';
 import { createTestTenant } from '@/test/fixtures';
 import { auth } from './auth';
@@ -55,11 +55,40 @@ async function insertProvider(ctx: TenantContext, verified: boolean) {
       authorizationEndpoint: `${IDP}/authorize`,
       tokenEndpoint: `${IDP}/token`,
       jwksEndpoint: `${IDP}/jwks`,
+      userInfoEndpoint: `${IDP}/userinfo`,
       tokenEndpointAuthentication: 'client_secret_basic',
       pkce: true,
     }),
   });
   return { providerId, domain };
+}
+
+// Le retour du fournisseur, qui a reconnu `email` : la connexion entière, sans le réseau.
+async function comeBackFromSso(email: string) {
+  const { headers, response } = await auth.api.signInSSO({
+    body: { email, callbackURL: '/' },
+    headers: new Headers(),
+    returnHeaders: true,
+  });
+  const to = new URL(response.url);
+  const answers: Record<string, unknown> = {
+    '/token': { access_token: 'jeton', token_type: 'Bearer' },
+    '/userinfo': { sub: email, email, name: 'Jeanne' },
+  };
+  vi.stubGlobal('fetch', async (input: Request | string | URL) =>
+    Response.json(answers[new URL(input instanceof Request ? input.url : input).pathname]),
+  );
+  const cookie = headers
+    .getSetCookie()
+    .map((c) => c.split(';')[0])
+    .join('; ');
+  const back = new URL(to.searchParams.get('redirect_uri') ?? '');
+  back.search = String(
+    new URLSearchParams({ code: 'code', state: to.searchParams.get('state') ?? '' }),
+  );
+  const done = await auth.handler(new Request(back, { headers: { cookie } }));
+  vi.unstubAllGlobals();
+  return done;
 }
 
 const signInSso = (email: string) =>
@@ -117,6 +146,25 @@ describe('SSO d’entreprise', () => {
     expect(url.startsWith(`${IDP}/authorize?`)).toBe(true);
     expect(await anyVerifiedSso()).toBe(true);
     expect((await readSsoSetup(owner))?.dns).toBeNull();
+  });
+
+  // Un membre retiré dont le compte d'entreprise tient encore revenait tout seul.
+  it('se connecter par le SSO ouvre une session, sans faire entrer dans l’espace', async () => {
+    const { owner, tenantId } = await workspace();
+    const { domain } = await insertProvider(owner, true);
+    const email = `jeanne@${domain}`;
+
+    const response = await comeBackFromSso(email);
+
+    expect(response.headers.get('location')).toBe('/');
+    expect(response.headers.getSetCookie().join()).toContain('session_token');
+    const [jeanne] = await adminDb.select().from(users).where(eq(users.email, email));
+    expect(jeanne?.name).toBe('Jeanne');
+    const entered = await adminDb
+      .select()
+      .from(members)
+      .where(and(eq(members.organizationId, tenantId), eq(members.userId, jeanne?.id ?? '')));
+    expect(entered).toEqual([]);
   });
 
   it('un autre espace ne voit pas ce SSO', async () => {

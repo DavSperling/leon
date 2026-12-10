@@ -63,6 +63,20 @@ export async function startNodeInstrumentation() {
   } else {
     console.warn('[leon] LEON_CONNECTORS_KEY absente : les connecteurs ne tournent pas.');
   }
+  // Une mise en ligne arrête ce serveur (SIGTERM) : ce qu'il était en train de faire est rendu, et le serveur suivant le
+  // reprend aussitôt au lieu d'attendre 15 à 30 minutes qu'il soit tenu pour perdu. D'abord, car Next, qui écoute déjà
+  // ce signal, quitte dès ses requêtes finies.
+  const { getBoss } = await import('@/server/pipeline/queue');
+  const { releaseRunningSyncs } = await import('@/server/connectors/sync');
+  const others = process.listeners('SIGTERM');
+  process.removeAllListeners('SIGTERM');
+  process.once('SIGTERM', async (signal) => {
+    await Promise.allSettled([
+      releaseRunningSyncs(),
+      getBoss().then((boss) => boss.stop({ graceful: false })),
+    ]);
+    for (const listener of others) listener(signal);
+  });
   // Une paire d'appli OAuth à moitié remplie désactive le bouton sans rien dire : on le dit.
   const { warnIncompleteOAuthPairs } = await import('@/server/connectors/oauth-env');
   warnIncompleteOAuthPairs();

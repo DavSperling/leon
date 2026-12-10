@@ -14,6 +14,7 @@ import {
   claimConnection,
   finishSync,
   type LoadedConnection,
+  releaseConnection,
   saveAccountKey,
   saveSyncProgress,
   UnreadableSecretError,
@@ -234,8 +235,13 @@ async function recordFailure(
   return 'error';
 }
 
-// Toute issue d'une connexion réservée passe par `finishSync`, qui libère la réservation, sauf une
-// réservation perdue en route : elle appartient déjà à une autre relève.
+// Les connexions que ce serveur relève en ce moment, pour les rendre s'il s'arrête.
+const running = new Map<string, () => Promise<void>>();
+
+export async function releaseRunningSyncs(): Promise<void> {
+  await Promise.all([...running.values()].map((release) => release()));
+}
+
 export async function runConnectorSync(job: ConnectorSyncJob, deps: SyncDeps): Promise<SyncResult> {
   const ctx = await resolveTenantContext(job.userId, job.tenantId);
   if (!ctx) return 'skipped';
@@ -246,6 +252,22 @@ export async function runConnectorSync(job: ConnectorSyncJob, deps: SyncDeps): P
     await finishSync(ctx, job.connectionId, connection.unreadable, outcome);
     return 'error';
   }
+  const { id, lockedAt } = connection;
+  running.set(id, () => releaseConnection(ctx, id, lockedAt));
+  try {
+    return await syncClaimed(ctx, connection, deps);
+  } finally {
+    running.delete(id);
+  }
+}
+
+// Toute issue d'une connexion réservée passe par `finishSync`, qui libère la réservation, sauf une
+// réservation perdue en route : elle appartient déjà à une autre relève.
+async function syncClaimed(
+  ctx: TenantContext,
+  connection: LoadedConnection,
+  deps: SyncDeps,
+): Promise<SyncResult> {
   let fresh: LoadedConnection;
   try {
     fresh = await withFreshTokens(ctx, connection, deps);

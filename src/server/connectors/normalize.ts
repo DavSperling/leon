@@ -42,7 +42,11 @@ export type NormalizedTurn = {
   text: string;
   ts: Date;
 };
-export type NormalizedItem = Omit<ConnectorItem, 'turns'> & { turns: NormalizedTurn[] };
+// `stems` : les racines (turnStem) des tours lus, même devenus vides : leur ancien texte part (retirer_ancien_texte).
+export type NormalizedItem = Omit<ConnectorItem, 'turns'> & {
+  turns: NormalizedTurn[];
+  stems: string[];
+};
 
 // Fin d'une coupe à `max` caractères au plus : un cran avant si elle tomberait au milieu d'un emoji
 // (une paire de substitution). Une moitié d'emoji n'est plus du texte valide et un jsonb la refuse.
@@ -426,6 +430,7 @@ export function normalizeItem(item: ConnectorItem, provider: ProviderId): Normal
     updatedAt: updatedAt.toISOString(),
     origin: cleanOrigin(item.origin),
     turns,
+    stems: item.turns.map((turn) => turnStem(turn.externalId)),
     ...(item.audience === undefined ? {} : { audience: clean(item.audience) }),
   };
 }

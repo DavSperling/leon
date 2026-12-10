@@ -1,12 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TenantContext } from '@/server/auth/tenant-context';
+import { pool } from '@/server/db/client';
 import { getBoss } from '@/server/pipeline/queue';
 import { adminPool } from '@/test/db';
 import { fakeConnector } from '@/test/fake-connector';
 import { fakeFetch } from '@/test/fake-fetch';
 import { createTestTenant, seedConnection } from '@/test/fixtures';
 import { CONNECTOR_QUEUES, type ConnectorSyncJob } from './queue';
-import { enqueueDueSyncs } from './sync';
+import { enqueueDueSyncs, releaseRunningSyncs, runConnectorSync } from './sync';
 import type { AnyConnector } from './types';
 import { startConnectorWorker } from './worker';
 
@@ -165,5 +166,49 @@ describe('worker de relève', () => {
       CONNECTOR_QUEUES.sync,
       jobs.map((job) => job.id),
     );
+  });
+
+  // En dernier : il arrête pg-boss. Le serveur qui s'arrête rend son passage, sans quoi le suivant attend 30 minutes.
+  it('rend la connexion et le job en cours quand le serveur s’arrête', async () => {
+    let started = false;
+    let goOn = () => {};
+    connector = {
+      ...fakeConnector({ items: 1, pageSize: 1 }),
+      async *sync() {
+        started = true;
+        await new Promise<void>((resolve) => {
+          goOn = resolve;
+        });
+        yield { items: [], cursor: 'suite' };
+      },
+    };
+    const id = await seedConnection(paul, { nextSyncAt: DUE });
+    const boss = await getBoss();
+    const deps = { getConnector: () => connector, fetchImpl: fakeFetch([]) };
+    let result: unknown;
+    await boss.work<ConnectorSyncJob>(CONNECTOR_QUEUES.sync, async ([job]) => {
+      if (job) result = await runConnectorSync(job.data, deps);
+    });
+    const jobId = await boss.send(CONNECTOR_QUEUES.sync, jobOf(id), { singletonKey: id });
+    expect(
+      await waitFor(
+        async () => started,
+        (value) => value,
+      ),
+    ).toBe(true);
+
+    await Promise.all([releaseRunningSyncs(), boss.stop({ graceful: false })]);
+
+    // Le passage coupé continue jusqu'à la fin du serveur : il ne reprend pas la connexion rendue.
+    goOn();
+    await waitFor(
+      async () => result,
+      (value) => value !== undefined,
+    );
+    expect(result).toBe('skipped');
+    const lock = await adminPool.query('select sync_lock_at from connections where id = $1', [id]);
+    expect(lock.rows).toEqual([{ sync_lock_at: null }]);
+    const job = await pool.query('select state from pgboss.job where id = $1', [jobId]);
+    expect(job.rows).toEqual([{ state: 'retry' }]);
   });
 });

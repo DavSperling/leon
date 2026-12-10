@@ -609,7 +609,7 @@ export function MailView({
   place?: string;
   nav?: ReactNode;
   max: number;
-  failed?: boolean | 'bouge';
+  failed?: boolean | 'bouge' | 'incertain';
   sending?: boolean;
   discarding?: boolean;
   kept?: Flow;
@@ -693,7 +693,13 @@ export function MailView({
       </div>
       {failed && (
         <Notice tone="error" live="alert" className="mb-4">
-          {nb(failed === 'bouge' ? t('sendDraft.moved') : f('errorFailed'))}
+          {nb(
+            failed === 'bouge'
+              ? t('sendDraft.moved')
+              : failed === 'incertain'
+                ? t('sendDraft.uncertain')
+                : f('errorFailed'),
+          )}
         </Notice>
       )}
 
@@ -1322,7 +1328,7 @@ export function ReplyDrafts({
   const [asked, setAsking] = useState<Asking>(null);
   // « Ne plus me demander » : coché dans la confirmation de « Supprimer le mail », puis retenu.
   const [dontAsk, setDontAsk] = useState(false);
-  const [failed, setFailed] = useState<boolean | 'bouge'>(false);
+  const [failed, setFailed] = useState<boolean | 'bouge' | 'incertain'>(false);
   const [panel, dispatch] = useReducer(panelReducer, CLOSED);
   // Ses réponses en cours, mail par mail : fermer le panneau (un clic à côté) ne les perd pas.
   const [kept, setKept] = useState<Record<string, Flow>>({});
@@ -1381,10 +1387,12 @@ export function ReplyDrafts({
     start(async () => {
       setFailed(false);
       const result = await call().catch((): Result => ({ error: 'echec' }));
-      // Le fil a bougé depuis : rien n'est parti, la question se referme et le mail dit pourquoi.
-      if ('error' in result && result.error === 'bouge') setAsking(null);
-      if ('error' in result && result.error !== 'introuvable')
-        return setFailed(result.error === 'bouge' ? 'bouge' : true);
+      // Le fil a bougé depuis, ou le mail est peut-être parti : la question se referme et le mail dit pourquoi.
+      if ('error' in result && (result.error === 'bouge' || result.error === 'incertain')) {
+        setAsking(null);
+        return setFailed(result.error);
+      }
+      if ('error' in result && result.error !== 'introuvable') return setFailed(true);
       if ('error' in result) toast.error(goneWord);
       setAsking(null);
       dispatch({ type: 'close', mails, key: mail.key, id: 'ok' in result ? after(result) : null });
@@ -1400,7 +1408,8 @@ export function ReplyDrafts({
     close(
       mail,
       startSending,
-      () => sendBrouillonAction(mail.id),
+      // Leon qui ne répond pas non plus : le mail est peut-être parti quand même.
+      () => sendBrouillonAction(mail.id).catch(() => ({ error: 'incertain' })),
       () => {
         toast.success(t(isRelance(mail) ? 'sendDraft.doneRelance' : 'sendDraft.done'));
         return null;

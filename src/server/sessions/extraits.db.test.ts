@@ -130,6 +130,25 @@ describe('firstMessageMemory', () => {
       expect(passages.some((passage) => passage.includes(`fin-${s}-`))).toBe(true);
   });
 
+  it('le meilleur passage vient avec la suite de son message, qui n’est pas redite plus bas', async () => {
+    const [paul] = await team();
+    // Un seul tour, trop long pour un passage : le début ressemble au message, la suite finit par sa marque.
+    const debut = `${MESSAGE}, `.repeat(24);
+    const suite = `${'la marge recule et la facture part sans relance, '.repeat(20)}fin-du-message.`;
+    await seedIndexed(paul, {
+      title: 'Session longue',
+      metadata: { project: PROJECT },
+      turns: [{ text: `${debut}${suite}` }],
+    });
+
+    const block = await memory(paul);
+
+    expect(block).toContain('fin-du-message.');
+    expect(block.split('fin-du-message.')).toHaveLength(2);
+    expect(block.match(/<passage /g)).toHaveLength(1);
+    expect(block.length).toBeLessThanOrEqual(EXTRAITS_MAX_CHARS);
+  });
+
   it('ne donne au fournisseur de vecteurs que le début du message, comme toute recherche', async () => {
     const [paul] = await team();
     const embedder = createFakeEmbedder();

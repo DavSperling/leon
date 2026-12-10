@@ -497,7 +497,8 @@
       "done": "Réponse envoyée.",
       "doneRelance": "Relance envoyée.",
       "dontAsk": "Ne plus me demander",
-      "moved": "Rien n’est parti : quelqu’un a écrit dans ce fil depuis. Relisez-le dans Gmail, où ce brouillon vous attend."
+      "moved": "Ce fil a changé depuis : un autre message y est arrivé, ou votre réponse est déjà partie. Relisez-le dans Gmail.",
+      "uncertain": "Gmail n’a pas répondu : ce mail est peut-être parti. Regardez vos messages envoyés avant de recommencer."
     },
     "pile": {
       "all": "Tout traiter",
@@ -1430,7 +1431,6 @@
     "depotAdded": "Dépôt ajouté aux dépôts d’équipe.",
     "depotFailed": "Impossible d’enregistrer. Réessayez.",
     "ssoTitle": "SSO d’entreprise",
-    "ssoDescription": "Votre équipe se connecte avec le compte de l’entreprise (Okta, Microsoft Entra, Google Workspace…). Qui se connecte ainsi entre directement dans cet espace.",
     "ssoProtocol": "Protocole",
     "ssoOidc": "OIDC (Okta, Entra, Auth0…)",
     "ssoSaml": "SAML",

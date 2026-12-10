@@ -520,6 +520,22 @@ export async function saveAccountKey(
   );
 }
 
+// Le serveur s'arrête en plein passage : la connexion, encore due, est rendue pour que le suivant la reprenne sans
+// attendre les trente minutes de la réservation. `lastSyncStartedAt` change : le passage, qui tourne jusqu'au bout de
+// l'arrêt, ne la reprend pas à sa page suivante (stillOurs).
+export async function releaseConnection(
+  ctx: TenantContext,
+  id: string,
+  lockedAt: string,
+): Promise<void> {
+  await withTenant(ctx, (tx) =>
+    tx
+      .update(connections)
+      .set({ syncLockAt: null, lastSyncStartedAt: sql`now()` })
+      .where(stillOurs(id, lockedAt)),
+  );
+}
+
 // Le prochain créneau de bureau, heure de Paris : 8 h, 11 h, 14 h ou 17 h, le jour même ou le lendemain.
 // Rien la nuit : une relève par Pipedream est payée à la requête (docs/etudes/pipedream-2026-10).
 const OFFICE_HOURS = sql`(select min(slot) from (

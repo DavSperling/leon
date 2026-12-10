@@ -497,7 +497,8 @@
       "done": "Reply sent.",
       "doneRelance": "Follow-up sent.",
       "dontAsk": "Don’t ask me again",
-      "moved": "Nothing was sent: someone has written in this thread since. Check it in Gmail, where this draft is waiting."
+      "moved": "This thread has changed since: another message came in, or your reply has already gone out. Check it in Gmail.",
+      "uncertain": "Gmail didn’t answer: this email may have been sent. Check your sent mail before trying again."
     },
     "pile": {
       "all": "Go through them all",
@@ -1430,7 +1431,6 @@
     "depotAdded": "Repository added to team repositories.",
     "depotFailed": "Couldn’t save. Try again.",
     "ssoTitle": "Company SSO",
-    "ssoDescription": "Your team signs in with the company account (Okta, Microsoft Entra, Google Workspace…). Anyone who signs in this way joins this workspace directly.",
     "ssoProtocol": "Protocol",
     "ssoOidc": "OIDC (Okta, Entra, Auth0…)",
     "ssoSaml": "SAML",

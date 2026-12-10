@@ -30,7 +30,7 @@ export type ConnectorTurn = {
   automated?: boolean;
   text: string; // texte brut (HTML déjà passé par htmlToText)
   // ISO 8601. Tour document : updatedAt de l'élément (l'état décrit vaut à cette date ; un corps
-  // modifié donne un tour daté de la modification). Commentaire ou prise de parole : sa propre date.
+  // modifié donne un tour daté de la modification, qui remplace l'ancien). Commentaire ou prise de parole : sa propre date.
   ts: string;
 };
 

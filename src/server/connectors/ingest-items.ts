@@ -67,10 +67,12 @@ async function upsertItemSource(
   return source;
 }
 
-// Les tours nouveaux d'un élément, à l'accès de sa source, et un run s'il y en a.
+// Les tours nouveaux d'un élément, à l'accès de sa source, et un run s'il y en a. L'ancien texte de ce qui a été
+// modifié chez l'outil s'en va (0113).
 async function writeTurns(
   tx: Tx,
   ctx: TenantContext,
+  connection: ConnectionRef,
   source: { id: string; acl: string[] },
   item: NormalizedItem,
   result: Written,
@@ -93,6 +95,10 @@ async function writeTurns(
     acl: source.acl,
   }));
   const { ids, lastTs } = await insertNewTurns(tx, rows);
+  await tx.execute(
+    sql`select retirer_ancien_texte(${connection.id}, ${source.id}, ${textArray(item.stems)},
+          ${textArray(rows.map((row) => row.externalId))})`,
+  );
   await updateSource(tx, source.id, undefined, lastTs);
   result.turns += ids.length;
   if (ids.length > 0) result.runs.push(await createIngestRun(tx, ctx, source.id, ids, source.acl));
@@ -140,7 +146,7 @@ async function writeOwnItems(
       acl,
       repris.has(item.externalId),
     );
-    await writeTurns(tx, ctx, source, item, result);
+    await writeTurns(tx, ctx, connection, source, item, result);
   }
   if (reprises.length > 0) {
     const ids = textArray(reprises.map((row) => row.id));
@@ -186,8 +192,9 @@ async function writePlacedItems(
             ${item.title || null}, ${JSON.stringify(metadataOf(item))}::jsonb, ${start.toISOString()}::timestamptz)`,
     );
     const [source] = found.rows;
-    if (source)
-      await writeTurns(tx, ctx, { id: source.source_id, acl: source.source_acl }, item, result);
+    if (!source) continue;
+    const { source_id: id, source_acl } = source;
+    await writeTurns(tx, ctx, connection, { id, acl: source_acl }, item, result);
   }
 }
 

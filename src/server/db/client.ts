@@ -6,10 +6,15 @@ import { env } from '../env';
 // API, pages), et chacune ouvrirait sinon son propre pool. En développement, le rechargement à chaud non plus.
 const globalForPool = globalThis as { leonPool?: Pool };
 
-// 4 ici, 2 pour pg-boss et 1 pour son écoute (pipeline/queue.ts) : 7 par instance, 14 au plus pendant le
-// recouvrement d'une mise en ligne. Taillé pour le pooler de Supabase (15 clients par rôle, EMAXCONNSESSION au-delà).
-// shortcut: RDS (db.t4g.small) accepte ~200 connexions directes ; relever quand le débit des tâches le demande.
-globalForPool.leonPool ??= new Pool({ connectionString: env.DATABASE_URL, max: 4 });
+// 20 ici, 2 pour pg-boss et 1 pour son écoute (pipeline/queue.ts) : 23 par instance, sur les ~200 connexions de RDS
+// (db.t4g.small). Une recherche en tient une jusqu'à 2 s : à 4, quatre recherches faisaient attendre tout le monde.
+// Sans limite, une page attend une connexion pour toujours ; une requête de plus de deux minutes est perdue.
+globalForPool.leonPool ??= new Pool({
+  connectionString: env.DATABASE_URL,
+  max: 20,
+  connectionTimeoutMillis: 10_000,
+  statement_timeout: 120_000,
+});
 export const pool = globalForPool.leonPool;
 
 export const db = drizzle({ client: pool });

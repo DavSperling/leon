@@ -6,7 +6,7 @@ import { gmailClient } from '@/server/connectors/gmail/client';
 import { gmailConnector } from '@/server/connectors/gmail/connector';
 import { replyRaw } from '@/server/connectors/gmail/reply';
 import { googleHttp } from '@/server/connectors/google';
-import { ConnectorHttpError } from '@/server/connectors/http';
+import { ConnectorHttpError, maybeDone } from '@/server/connectors/http';
 import { ensureFreshTokens } from '@/server/connectors/oauth';
 import { graphClient } from '@/server/connectors/outlook/client';
 import { outlookConnector } from '@/server/connectors/outlook/connector';
@@ -206,12 +206,14 @@ export async function depositBrouillon(
 // que telle qu'à la dernière relève, et l'accueil a pu être chargé avant. Quelqu'un a écrit dans le fil après le
 // message auquel le brouillon répond (on lui a répondu, elle a répondu depuis Gmail) : 'bouge', rien ne part et rien
 // n'est touché, ni dans Leon ni dans Gmail ; c'est à elle de relire le fil.
+// Gmail ne répond pas à l'envoi (délai, panne) : 'incertain', le mail est peut-être parti. Elle regarde ses messages
+// envoyés ; un second clic relit le fil, et rend 'bouge' s'il y est.
 // L'envoi posé (envoye_le, 0088), la ligne quitte l'accueil aussitôt.
 export async function sendBrouillon(
   ctx: TenantContext,
   id: string,
   deps: Deps = {},
-): Promise<'envoye' | 'introuvable' | 'bouge' | 'echec'> {
+): Promise<'envoye' | 'introuvable' | 'bouge' | 'incertain' | 'echec'> {
   const mine = and(
     eq(brouillons.tenantId, ctx.tenantId),
     eq(brouillons.userId, ctx.userId),
@@ -241,7 +243,13 @@ export async function sendBrouillon(
     const threadId = /^thread:(.+)$/.exec(row.thread)?.[1];
     if (!client || !messageId || !threadId) return 'echec';
     if (!(await client.replyHeaders(threadId, messageId))) return 'bouge';
-    await client.sendDraft(row.brouillonGmail);
+    try {
+      await client.sendDraft(row.brouillonGmail);
+    } catch (error) {
+      if (!maybeDone(error)) throw error;
+      logError('brouillons.send_uncertain', error, { userId: ctx.userId, brouillonId: id });
+      return 'incertain';
+    }
     // Le mail est parti : la base qui refuse de le noter ne doit pas lui faire lire « échec », elle le renverrait à la
     // main. La ligne reste à l'accueil jusqu'à la relève, qui voit son mail dans le fil ; un second clic rend 'bouge'.
     try {

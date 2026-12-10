@@ -6,7 +6,7 @@
   },
   "deploy": {
     "preDeployCommand": ["pnpm db:migrate"],
-    "startCommand": "pnpm start",
+    "startCommand": "node node_modules/next/dist/bin/next start",
     "healthcheckPath": "/api/health",
     "healthcheckTimeout": 120,
     "overlapSeconds": "0",

@@ -55,6 +55,12 @@ export class ConnectorHttpError extends Error {
   }
 }
 
+// Une écriture (jamais rejouée) partie sans réponse (délai, réseau), à laquelle l'outil a répondu par une panne, ou dont
+// la réponse est illisible : elle a peut-être été faite. La personne vérifie avant de recommencer.
+export const maybeDone = (error: unknown): boolean =>
+  error instanceof ConnectorHttpError &&
+  (error.status === null || error.status >= 500 || error.status < 300);
+
 // Une réponse au-delà de BODY_MAX_BYTES : l'appelant peut laisser de côté ce qu'il demandait.
 export class ResponseTooBigError extends ConnectorHttpError {
   override name = 'ResponseTooBigError';

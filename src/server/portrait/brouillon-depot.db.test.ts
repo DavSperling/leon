@@ -1165,6 +1165,45 @@ describe('sendBrouillon : une relance déposée part de sa boîte Gmail', () => 
   });
 });
 
+describe('sendBrouillon : Gmail ne dit pas si le mail est parti', () => {
+  it.each([
+    [502, 'incertain'],
+    [404, 'echec'],
+  ] as const)(
+    '%s à l’envoi : %s, une seule tentative, et Leon garde le brouillon',
+    async (status, outcome) => {
+      const [julie] = await team();
+      const { id } = await drafted(julie, COMPLET, { connectionId: await gmailOf(julie) });
+      await deposited(id, 'r-1');
+      const fetchImpl = fakeFetch([
+        TOKEN,
+        readRoute({ json: { id: 't', messages: [RECEIVED] } }),
+        { ...sendRoute, status, json: {} },
+      ]);
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      expect(await sendBrouillon(julie, id, { fetchImpl })).toBe(outcome);
+
+      expect(
+        fetchImpl.calls.filter(
+          (call) => call.method === 'POST' && target(call) === `${GMAIL}/drafts/send`,
+        ),
+      ).toHaveLength(1);
+      expect(await stored(id)).toMatchObject({ brouillonGmail: 'r-1', envoyeLe: null });
+    },
+  );
+
+  it('Gmail en panne avant l’envoi, à la relecture du fil : un échec, rien n’est parti', async () => {
+    const [julie] = await team();
+    const { id } = await drafted(julie, COMPLET, { connectionId: await gmailOf(julie) });
+    await deposited(id, 'r-1');
+    const fetchImpl = fakeFetch([TOKEN, readRoute({ status: 502 })]);
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    expect(await sendBrouillon(julie, id, { fetchImpl })).toBe('echec');
+  });
+});
+
 describe('sendBrouillon : chez Gmail, le fil a bougé depuis la relève', () => {
   it('on a répondu à son mail relancé : la relance ne part pas, et reste telle quelle', async () => {
     const [julie] = await team();

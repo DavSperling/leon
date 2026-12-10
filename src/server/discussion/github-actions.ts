@@ -3,7 +3,7 @@ import { ACTION_KEYS, type ActionError, type ActionKind } from '@/lib/actions';
 import type { TenantContext } from '@/server/auth/tenant-context';
 import { type GithubClient, refPath } from '@/server/connectors/github/client';
 import { REPO_PATTERN } from '@/server/connectors/github/connector';
-import { ConnectorAuthError, ConnectorHttpError } from '@/server/connectors/http';
+import { ConnectorAuthError, ConnectorHttpError, maybeDone } from '@/server/connectors/http';
 import { OAuthRefusedError } from '@/server/connectors/oauth';
 import type { AgentTool } from '@/server/llm/llm';
 import { DATA_GUARD_LINE, escapeData } from '@/server/llm/prompt-guard';
@@ -930,15 +930,7 @@ export function errorCode(error: unknown, id: string, log = 'action.github'): Ac
   const code = error instanceof ConnectorHttpError ? HTTP_ERRORS[error.status ?? 0] : undefined;
   if (code) return code;
   logError(log, error, { action: id });
-  // Une écriture (jamais rejouée) partie sans réponse (délai, réseau), à laquelle l'outil a répondu par une panne, ou
-  // dont la réponse est illisible : elle a peut-être été faite. L'utilisateur la vérifie avant de redemander.
-  if (
-    error instanceof ConnectorHttpError &&
-    (error.status === null || error.status >= 500 || error.status < 300)
-  ) {
-    return 'incertain';
-  }
-  return 'echec';
+  return maybeDone(error) ? 'incertain' : 'echec';
 }
 
 // Écrire chez GitHub avec la connexion de l'auteur, celle de la proposition. Rien du texte de GitHub n'est gardé.

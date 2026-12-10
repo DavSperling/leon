@@ -1494,29 +1494,56 @@ async function controler(opt) {
 
 // Le fait d'une tâche mémoire remonte-t-il à qui ne le connaît pas ? `controler` cherche avec les mots du rédacteur, qui
 // le connaît ; `chercher`, avec ceux de la tâche, comme un agent arrêté : son titre, sa consigne par groupes de cinq mots
-// de cinq lettres et plus (six groupes au plus), puis le début de la consigne. Gratuit ; ne montre que des nombres.
+// de cinq lettres et plus (six groupes au plus), puis le début de la consigne. Pour chaque recherche, où le fait se
+// perd : montré ; son passage rendu, mais l'extrait pris ailleurs ; sa session rendue par un autre passage ; rien. Le
+// passage et la session de référence sont ceux où les mots du rédacteur montrent une preuve. Gratuit ; ne montre que
+// des nombres.
 function requetesDe({ titre, consigne }) {
   const m = [...new Set(mots(consigne).filter((x) => x.length > 4))].slice(0, 30);
   const groupes = Array.from({ length: Math.ceil(m.length / 5) }, (_, i) => m.slice(5 * i, 5 * i + 5).join(' '));
   return [titre, ...groupes, consigne.slice(0, 300)];
 }
 
+// Les sources et les passages d'une sortie de `leon search` (render.ts du serveur) : leurs ids et le texte rendu.
+const attribut = (balise, nom) => new RegExp(`\\s${nom}="([^"]*)"`).exec(balise)?.[1];
+const lireRecherche = (sortie) =>
+  [...sortie.matchAll(/<source([^>]*)>([\s\S]*?)<\/source>/g)].map((s) => ({
+    id: attribut(s[1], 'id'),
+    passages: [...s[2].matchAll(/<passage([^>]*)>([\s\S]*?)<\/passage>/g)].map((p) => ({ id: attribut(p[1], 'id'), texte: p[2] })),
+  }));
+
 async function chercher(opt) {
   if (!opt.fichier) throw new Error('--fichier : le fichier des tâches de T68');
-  const total = { recherches: 0, fil: 0, fait: 0 };
+  const ISSUES = { fait: 'fait montré', passage: 'bon passage sans le fait', session: 'bonne session sans le bon passage', rien: 'rien' };
+  const ligne = (n) => Object.entries(ISSUES).map(([k, nom]) => `${nom} ${n[k]}`).join(', ');
+  const total = { recherches: 0, fait: 0, passage: 0, session: 0, rien: 0 };
+  const longueurs = [];
   for (const t of (await chargerTaches(opt)).taches.filter((t) => t.memoire === true)) {
-    const n = { recherches: 0, fil: 0, fait: 0 };
+    const reference = lireRecherche(await lireLeon(['search', t.mots]));
+    const bons = new Set(reference.flatMap((s) => s.passages.filter((p) => vues(p.texte, t.preuves) > 0).map((p) => p.id)));
+    const bonnes = new Set(reference.filter((s) => s.passages.some((p) => bons.has(p.id))).map((s) => s.id));
+    const n = { recherches: 0, fait: 0, passage: 0, session: 0, rien: 0 };
     for (const requete of requetesDe(t)) {
       const sortie = await lireLeon(['search', requete]);
       if (!sortie.trim()) throw new Error(`${t.id} : une lecture a échoué côté Leon`);
+      const sources = lireRecherche(sortie);
+      const passages = sources.flatMap((s) => s.passages);
+      longueurs.push(...passages.map((p) => p.texte.length));
       n.recherches += 1;
-      if (sortie.includes(t.fil)) n.fil += 1;
-      if (vues(sortie, t.preuves) > 0) n.fait += 1;
+      if (passages.some((p) => vues(p.texte, t.preuves) > 0)) n.fait += 1;
+      else if (passages.some((p) => bons.has(p.id))) n.passage += 1;
+      else if (sources.some((s) => bonnes.has(s.id))) n.session += 1;
+      else n.rien += 1;
     }
     for (const k of Object.keys(total)) total[k] += n[k];
-    console.log(`${t.id} : ${n.recherches} recherches, la bonne conversation ${n.fil} fois, le fait ${n.fait} fois`);
+    console.log(`${t.id} : ${bons.size ? '' : 'référence introuvable ; '}${n.recherches} recherches → ${ligne(n)}`);
   }
-  console.log(`en tout : ${total.recherches} recherches, la bonne conversation ${total.fil} fois, le fait ${total.fait} fois`);
+  console.log(`en tout : ${total.recherches} recherches → ${ligne(total)}`);
+  longueurs.sort((a, b) => a - b);
+  const courts = longueurs.filter((l) => l < 150).length;
+  console.log(
+    `passages rendus : ${longueurs.length} ; longueur médiane ${longueurs[Math.floor(longueurs.length / 2)] ?? 0} caractères ; sous 150 caractères : ${courts}`,
+  );
 }
 
 // Le relevé et les réglages, sur des flux fabriqués à la main : rien n'est lancé, rien n'est payé.
@@ -1731,6 +1758,16 @@ function autotest() {
     'foxtrot',
     'alpha bravo charly delta echos foxtrot de',
   ]);
+  // La sortie de `leon search` : deux sources, leurs passages et le texte rendu.
+  assert.deepEqual(
+    lireRecherche(
+      '> garde\n2 sources of 2.\n<source n="1" id="s1" outil="Claude Code" fil="f1">\n<passage id="p1" date="2026-12-01">un\ndeux</passage>\n<passage id="p2">trois</passage>\n</source>\n<source n="2" id="s2">\n</source>',
+    ),
+    [
+      { id: 's1', passages: [{ id: 'p1', texte: 'un\ndeux' }, { id: 'p2', texte: 'trois' }] },
+      { id: 's2', passages: [] },
+    ],
+  );
   console.log('autotest : ok');
 }
 

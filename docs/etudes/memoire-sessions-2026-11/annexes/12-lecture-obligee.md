@@ -17,7 +17,8 @@
 - **Comment on l'allume.** Par un usage à part, `passage`, éteint par défaut. Il est demandé en `[y/N]` dans un terminal, pour Claude Code seulement, et seulement avec `lecture`.
 - **Comment on l'éteint.** Par `leon retirer-crochets --usage passage`, sur le poste seulement. La mémoire n'en perd rien.
 - **Ce qui décide de le garder.** Une mesure (le cas D), avec un critère fixé avant de la lancer. Si elle échoue, l'option sort de l'installation : elle reste dans le code, éteinte.
-- **Le résultat (09 et 10/12).** L'arrêt fait lire la mémoire 30 fois sur 30, mais l'agent n'en devient pas plus juste : 21 réponses justes sur 30 avec l'arrêt, 22 sans. Et il coûte 27,2 % de tokens en plus, pour 10 % permis. Les points 2 et 4 échouent : l'option sort de l'installation (voir « La notation du 10/12 »).
+- **Le résultat (09 et 10/12).** L'arrêt fait lire la mémoire 30 fois sur 30, mais l'agent n'en devient pas plus juste : 21 réponses justes sur 30 avec l'arrêt, 22 sans. Et il coûte 27,2 % de tokens en plus, pour 10 % permis. Les points 2 et 4 échouent (voir « La notation du 10/12 »).
+- **La suite (10/12).** David garde l'arrêt et le fait améliorer. La cause principale est trouvée : la recherche ne montrait à l'agent que les douze premiers mots de la plupart des passages (voir « La suite : améliorer l'arrêt »).
 - **Ce qui est réutilisé** :
   - la pose des crochets par l'installateur (celle du rappel) et le lanceur ;
   - les témoins de Cursor et d'Antigravity ;
@@ -640,7 +641,7 @@ Les quatre points du critère :
 | 3. Jamais pire sur les N | D ≥ C − 1, aucune chute | D = C + 2, aucune chute | passe |
 | 4. Au plus 10 % de tokens en plus | 110 % | 127,2 % | **échoue** |
 
-Deux points échouent : selon « Si elle échoue », `passage` sort de l'installation. L'appliquer attend l'accord de David.
+Deux points échouent : selon « Si elle échoue », `passage` sortirait de l'installation. David a tranché le 10/12 : l'arrêt reste, et on l'améliore (voir « La suite : améliorer l'arrêt »). `passage` reste donc proposé, éteint par défaut. C'est un écart à la règle fixée avant la mesure.
 
 **Ce qu'il faut en retenir.**
 - Aucun écart mesurable. Les deux écarts, − 3 sur les M et + 2 sur les N, sont de l'ordre du hasard (test exact de Fisher : p = 0,50 et p = 0,48).
@@ -653,12 +654,20 @@ Deux points échouent : selon « Si elle échoue », `passage` sort de l'install
 - Il fallait donc 17 réponses justes sur 18 en D. Un D juste 9 fois sur 10 n'aurait passé ce point que 44 fois sur 100.
 - Le point 2 seul ne dit donc pas que la mémoire ne sert à rien. Le point 4, lui, ne dépend pas des tâches.
 
-**Pourquoi la lecture n'aide pas** (un indice, pas une preuve).
+**Pourquoi la lecture n'aide pas** (relevé du 10/12, par la commande `chercher`).
 - Ce n'est pas faute de chercher. Les 30 passages D ont lancé une recherche après l'arrêt, et toutes ont rendu quelque chose. La cause à regarder d'abord, notée le 08/12 (l'agent ne lit que son fil), est écartée.
-- C'est plutôt ce que la recherche montre. La commande `chercher` refait, pour chaque tâche M, les recherches d'un agent qui ne connaît pas le fait : le titre de la tâche, sa consigne par groupes de cinq mots, et le début de sa consigne. Sur 46 recherches, le 10/12 :
-  - la bonne conversation ressort 34 fois ;
-  - une preuve du fait ne s'y lit que 12 fois.
-- Les extraits sont courts : trois passages au plus par conversation, et deux morceaux d'une trentaine de mots par passage (`HEADLINE_OPTIONS`, `src/server/search/search.ts`). Aucune commande du poste ne lit la suite : seul le MCP a `fetch`.
+- C'est ce que la recherche montre. `chercher` refait, pour chaque tâche M, les recherches d'un agent qui ne connaît pas le fait : le titre de la tâche, sa consigne par groupes de cinq mots, et le début de sa consigne. Le passage de référence est celui où les mots du rédacteur montrent le fait. Sur 46 recherches :
+
+  | ce que la recherche montre | fois |
+  |---|---|
+  | le fait | 12 |
+  | le bon passage, mais l'extrait est pris ailleurs | 9 |
+  | la bonne session, par un autre passage | 13 |
+  | rien de la bonne session | 12 |
+
+- La cause principale : un passage trouvé par le sens, sans aucun mot de la requête, n'a pour extrait que ses douze premiers mots (`MinWords` de `ts_headline`, `src/server/search/search.ts`). Sur 1 120 passages rendus, 963 font moins de 150 caractères, et la médiane est de 67. Un passage en compte jusqu'à 1 600.
+- Une réponse de `leon search` fait environ 7 500 caractères, dont 1 600 de texte : le reste est du balisage. Aucune commande du poste ne lit la suite : seul le MCP a `fetch`.
+- Quand le bon passage est rendu (21 fois), il est 17 fois parmi les 8 premiers, dans l'ordre du rendu.
 - La préparation ne l'a pas vu. `controler` cherche avec les mots du rédacteur, qui connaît le fait : il prouve que le fait est dans la mémoire, pas qu'un agent l'y trouve.
 - Montrer le fait ne suffira peut-être pas. Sur les trois tâches où la recherche le montre le plus (t68-05, 06 et 08), D n'est pas plus juste : 4 réponses justes sur 9, contre 5 en C.
 - Ces chiffres sont approchés. Un fait dit avec d'autres mots n'est pas compté, la mémoire a changé depuis le 09/12, et ce que les agents ont vraiment cherché n'est pas gardé.
@@ -684,6 +693,28 @@ Deux points échouent : selon « Si elle échoue », `passage` sort de l'install
 - Deux correcteurs du même modèle peuvent se tromper de la même façon : leur accord ne prouve pas qu'ils ont raison.
 - Aucune réponse ni aucun patch ne cite le nom de son clone, qui dirait le cas. Mais 8 réponses D sur 30, et 4 réponses C, parlent de Leon ou de la mémoire : un correcteur a pu deviner. Sa consigne lui demande de ne pas le faire.
 - Les 8 passages écartés le 09/12 n'ont pas été notés.
+
+### La suite : améliorer l'arrêt (10/12)
+
+David a tranché le 10/12, après la notation : améliorer l'arrêt plutôt que le retirer.
+
+**Fait : `leon search` rend les passages entiers** (#328, en brouillon le 10/12).
+- Les premiers passages se lisent en entier, dans la limite de 10 000 caractères : huit passages de 1 200 caractères. Les suivants gardent leur extrait.
+- Un test reproduit le défaut : un passage de 22 mots trouvé par le sens ne montre que ses douze premiers.
+- La barre de recherche, le MCP et la discussion gardent leurs extraits.
+- Après le déploiement, `chercher` doit montrer le fait plus de 12 fois sur 46 : de 17 à 21 attendues.
+
+**Ce que l'arrêt coûte, et pourquoi** (relevé des 60 passages).
+- D fait 6,1 tours de plus que C par passage : 34,5 contre 28,4. Un tour relit tout le contexte, soit 31 000 à 33 000 tokens.
+- Dans 26 passages D sur 30, l'agent lance deux commandes entre l'arrêt et la modification refaite : `thread`, puis `search`. L'arrêt dure 15 s en moyenne.
+- Par construction, l'arrêt ajoute la modification refusée et les lectures : trois tours si les deux commandes partent l'une après l'autre, deux avec une seule. Le reste de l'écart, environ trois tours, est du travail en plus ou du hasard : selon la tâche, D coûte de 8 % de moins à 80 % de plus.
+- En dollars, D coûte 18,4 % de plus : 0,92 contre 0,77 $ par passage. Le surcoût se partage entre le cache écrit (0,06 $), le cache lu (0,05 $) et la sortie (0,04 $).
+- Avec une seule lecture, le plancher est d'environ deux tours, soit 7 % de tokens, plus ce que pèse le texte lu jusqu'à la fin du passage. Le seuil de 10 % (point 4) est donc à peine tenable par construction.
+
+**Ce qui reste à décider**, dans l'ordre :
+1. une seule lecture au lieu de deux : un message V4 ;
+2. un moyen de lire la suite d'une session depuis le poste, pour les 13 cas où la bonne session ressort par un autre passage ;
+3. une nouvelle mesure, avec des tâches que l'agent rate sans la mémoire, un relevé qui dit si le fait a été vu, et un critère fixé avant de lancer.
 
 ## Le découpage
 

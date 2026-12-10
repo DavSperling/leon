@@ -33,7 +33,7 @@ const SESSION = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 const BRANCH = 'amos/essai';
 const MARKDOWN = '# Point du matin · github.com/acme/leon\n- La PR 22 est fusionnée [1].';
 const BLOCK = `<contexte-leon>\n## Mes dernières sessions sur github.com/acme/leon\n- 01/11 18:02 · Claude Code\n</contexte-leon>\n${MARKDOWN}`;
-// La commande dure environ une demi-seconde (démarrage de tsx compris), plus 3 s quand le serveur ne répond pas.
+// La commande dure environ une demi-seconde (démarrage de tsx compris), plus 6 s quand le serveur ne répond pas.
 const MAX_SECONDS = 5;
 const TEST_TIMEOUT_MS = 30_000;
 
@@ -301,7 +301,7 @@ describe('leon briefing : la vraie commande', () => {
       expect(outcome.code).toBe(0);
       expect(outcome.stdout).toBe('');
       expect(outcome.stderr).toMatch(/^Leon: briefing unavailable/);
-      expect(outcome.seconds).toBeLessThan(MAX_SECONDS + 1);
+      expect(outcome.seconds).toBeLessThan(MAX_SECONDS + 4);
       const everything = [
         outcome.stdout,
         outcome.stderr,

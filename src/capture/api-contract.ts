@@ -159,8 +159,8 @@ export type SessionFacts = z.infer<typeof SessionFactsSchema>;
 // sont connus dès maintenant : une CLI qui en enverra un nouveau ne verra pas ses faits refusés par ce serveur.
 // `passage` (D40, T67) : la lecture obligée de Claude Code, que seul le crochet vérifie, sur le poste. Il entre ici dans
 // la même PR que la commande : un serveur qui ne le connaîtrait pas refuserait en 400 tout corps qui le porte.
-// `extraits` : la mémoire au premier message de Claude Code (leon reminder), hors d'AUTHORIZE_USAGES tant que son texte
-// d'accord n'est pas écrit.
+// `extraits` : la mémoire au premier message de Claude Code (leon reminder), hors d'AUTHORIZE_USAGES comme `passage` :
+// seul l'installateur de Claude Code le demande, dans un terminal (EXTRAITS_LINES, install-hooks.ts).
 export const USAGES = [
   'lecture',
   'rappel',

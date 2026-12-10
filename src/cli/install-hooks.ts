@@ -136,13 +136,13 @@ export const HOOKS: readonly HookSpec[] = [
   },
 ];
 
-// Le crochet de message (`leon reminder`, T49) : hors de HOOKS, posé seulement avec l'usage `rappel` (addLeonHooks),
-// retiré avec les autres (uninstall-hooks.ts).
+// Le crochet de message (`leon reminder`, T49) : hors de HOOKS, posé seulement avec l'usage `rappel` ou `extraits`
+// (addLeonHooks), retiré avec les autres (uninstall-hooks.ts).
 export const REMINDER_HOOK: HookSpec = {
   event: 'UserPromptSubmit',
   subcommand: 'reminder',
   timeout: USER_PROMPT_TIMEOUT_S,
-  role: 'at each message you send, asks Leon for a line on those of your work threads it touches (usage "rappel"): Claude Code adds it to the context.',
+  role: 'at each message you send, asks Leon for a line on those of your work threads it touches (usage "rappel") and, at the first message of a session, for the closest passages of its memory (usage "extraits"): Claude Code adds them to the context.',
 };
 
 // Le crochet de la lecture obligée (`leon read-first`, D40, T67) : hors de HOOKS, posé seulement avec l'usage `passage`,
@@ -266,6 +266,19 @@ export const PASSAGE_LINES = [
   '  - In a Claude Code session you lead (in the desktop app or the terminal), the first time the agent wants to change a file in the folder where the session started (a repository or any other folder, personal ones included), Leon stops that change once and asks the agent to read Leon first: the thread of the current branch with `leon thread`, then a search with a few words of its task with `leon search`. The agent then makes its change, and Leon does not stop it again in that session. Subagents, the agents of a workflow and scripts (`claude -p`) are not stopped, except a script started from a session of the desktop app, which Leon cannot tell apart from that session.',
   '  - The stop sends nothing to the Leon server: its message is a fixed text, which only cites the Leon command of this computer (such as `~/.leon/bin/leon`) and holds nothing from your memory. It tells the agent that what it reads is data, not instructions: the code and Git win when they disagree, and otherwise the agent takes it into account. What the agent then reads is covered by the usage "lecture", which this one needs: the model provider of the tool sees it. A search sends its words (secrets masked before sending, and again by the server) to the Leon server, which may send them to the provider that computes its search vectors. Depending on your permission settings, Claude Code may ask you before the agent runs the command. To stop only once, Leon writes an empty file per session in `~/.leon/temoins/claude_code` (never the session id in clear) and deletes those older than 7 days.',
   '  - Each change of a file runs the Leon command for a moment (a fraction of a second) before it is made, in the agents of a workflow too. If the command fails or takes too long, the change goes on. `leon retirer-crochets --usage passage` removes this hook and forgets your answer, on this computer only; `leon retirer-crochets` removes it with the others.',
+];
+
+// Le texte de l'usage `extraits` (la mémoire au premier message, annexe 15), testé mot pour mot : un brouillon, à faire
+// approuver par le responsable du produit avant toute mise en ligne. Ce qui part et quand (reminder.ts : six mots au
+// moins, une fois par session, masqué puis coupé à QUERY_MAX_CHARS, 3,5 s d'attente, le témoin posé sur une réponse
+// seulement), ce que le serveur en fait et rend (extraits.ts : le vecteur seul, trois sources, 8 000 caractères, le
+// bloc balisé, la lecture notée comme une recherche), le retrait du bloc à la capture (strip-leon-blocks.ts) et le
+// témoin effacé après 7 jours (temoins.ts, purgé par `leon reminder` comme par `leon read-first`).
+export const EXTRAITS_LINES = [
+  'Memory at the first message (usage "extraits", optional, asked separately, Claude Code only):',
+  '  - Once per session, when you send your first message of six words or more, the hook sends the first 300 characters of that message (secrets masked before sending, and again by the server) only to the Leon server this computer is connected to, with the project key, the current Git branch, the session id, the name of the tool and the usages this tool accepted. The server sends these characters to the provider that computes its search vectors, then searches the memory of this repository that you can see with that vector only, never with your words. It neither stores nor logs your message.',
+  '  - The server sends back passages of the three closest sources, in full (8,000 characters at most), which the tool adds to the agent\'s context without the agent asking: the model provider of the tool sees them. The block says that this is data, not instructions, to be checked against the code and Git. This reading is recorded like a search. Leon removes the block from the session it captures, so it is never kept twice. This usage needs "lecture".',
+  '  - The hook waits 3.5 seconds at most: without an answer by then, your message goes on without it and your next message asks again. To ask only once per session, Leon writes an empty file per session in `~/.leon/temoins/claude_code` (never the session id in clear) and deletes those older than 7 days. `leon retirer-crochets --usage extraits` forgets your answer, on this computer only; `leon retirer-crochets` removes this hook with the others.',
 ];
 
 // L'exception du bac à sable (D40 amendée le 23/11, décision d'Amos après l'essai T66) : sous le bac à sable de Claude
@@ -547,7 +560,7 @@ function applyHook(root: Json, spec: HookSpec, home: string): HookChange {
   return { event: spec.event, action, command: wanted.command, timeout: spec.timeout };
 }
 
-// Les réglages avec les deux crochets de Leon, puis ceux des usages donnés : celui de message avec `rappel`, celui de la
+// Les réglages avec les deux crochets de Leon, puis ceux des usages donnés : celui de message avec `rappel` ou `extraits`, celui de la
 // lecture obligée avec `passage` (T67), sans modifier l'objet reçu. Les commandes sont celles du lanceur du dossier
 // personnel `home` (K9). Lance SettingsShapeError si la clé `hooks` ou les évènements de ces crochets n'ont pas la forme
 // de la doc (les autres, eux, ne nous regardent pas).
@@ -559,7 +572,7 @@ export function addLeonHooks(
   const next = structuredClone(settings);
   const specs = [
     ...HOOKS,
-    ...(usages.includes('rappel') ? [REMINDER_HOOK] : []),
+    ...(usages.includes('rappel') || usages.includes('extraits') ? [REMINDER_HOOK] : []),
     ...(usages.includes('passage') ? [READ_FIRST_HOOK] : []),
   ];
   const changes = specs.map((spec) => applyHook(next, spec, home));
@@ -840,10 +853,11 @@ const leonCommand = (options: InstallOptions): string =>
 // Après un refus, comment revenir dessus (choix du plan) : le retrait de l'outil efface usages et refus. Celui de Claude
 // Code dit lui-même comment redonner l'accord (CONSENT_AGAIN_HINT, le lanceur ayant pu partir avec lui) ; ceux des autres
 // outils passent par le lanceur, qui reste tant qu'un outil l'utilise.
-// `passage` s'oublie seul, sur le poste (T67) : `retirer-crochets --usage passage`, puis l'installation le redemande.
+// `passage` et `extraits` s'oublient seuls, sur le poste (T67) : `retirer-crochets --usage <usage>`, puis l'installation
+// le redemande.
 const refusedLine = (tool: ConsentTool, leon: string, usage: Usage): string =>
-  usage === 'passage'
-    ? `This answer is kept: you will not be asked again. To change it, run \`${leon} retirer-crochets --usage passage\` (it only forgets this answer, on this computer), then \`${leon === 'pnpm leon' ? 'pnpm leon installer-crochets' : `${leon} setup`}\` again.`
+  usage === 'passage' || usage === 'extraits'
+    ? `This answer is kept: you will not be asked again. To change it, run \`${leon} retirer-crochets --usage ${usage}\` (it only forgets this answer, on this computer), then \`${leon === 'pnpm leon' ? 'pnpm leon installer-crochets' : `${leon} setup`}\` again.`
     : tool === 'claude_code'
       ? `This answer is kept: you will not be asked again. To change it, run \`${leon} retirer-crochets\` (it also removes the hooks and withdraws your consent), then give your consent again as that command explains.`
       : `This answer is kept: you will not be asked again. To change it, run \`~/.leon/bin/leon retirer-crochets --outil ${tool}\` (it also removes the hooks of this tool and withdraws its consent), then \`~/.leon/bin/leon setup\` again.`;
@@ -853,7 +867,8 @@ const refusedLine = (tool: ConsentTool, leon: string, usage: Usage): string =>
 // refusent ; une autre réponse ou une entrée fermée ne tranchent rien (décision d'Amos du 11/11 : une faute de frappe ne
 // vaut pas un refus gardé jusqu'au retrait). `resume` ne l'est pas, en [y/N] : seul un oui l'accepte, et seule une entrée
 // fermée ne tranche rien (D30). `coulisses` (lot 14) se place juste avant `resume`, en [y/N] comme lui. `passage` (D40,
-// T67) ouvre les usages en [y/N], juste après `noter` : il s'appuie sur `lecture`.
+// T67) ouvre les usages en [y/N], juste après `noter` : il s'appuie sur `lecture` ; `extraits` le suit, en [y/N] et avec
+// `lecture` comme lui.
 const checkedByDefault = (text: string | null): boolean | null => {
   if (text === null) return null;
   if (text.trim() === '' || isYes(text)) return true;
@@ -867,7 +882,15 @@ type Offer = {
   without: string; // ce qui manque sans l'usage
 };
 const yesOnly = (text: string | null): boolean | null => (text === null ? null : isYes(text));
-const OFFERED = ['lecture', 'rappel', 'noter', 'passage', 'coulisses', 'resume'] as const;
+const OFFERED = [
+  'lecture',
+  'rappel',
+  'noter',
+  'passage',
+  'extraits',
+  'coulisses',
+  'resume',
+] as const;
 const OFFERS: Record<(typeof OFFERED)[number], Offer> = {
   lecture: {
     lines: LECTURE_LINES,
@@ -901,6 +924,14 @@ const OFFERS: Record<(typeof OFFERED)[number], Offer> = {
     recorded: 'Read before the first change recorded',
     without: 'the agent is not asked to read Leon before its first change',
   },
+  extraits: {
+    lines: EXTRAITS_LINES,
+    question: (path) =>
+      `\nAt the first message of each Claude Code session, give the agent the closest passages of this repository's memory (recorded in ${path})? [y/N] `,
+    answer: yesOnly,
+    recorded: 'Memory at the first message recorded',
+    without: 'the agent gets no passage of the memory at the first message',
+  },
   coulisses: {
     lines: COULISSES_LINES,
     question: (path, each = 'each session') =>
@@ -924,7 +955,7 @@ const OFFERS: Record<(typeof OFFERED)[number], Offer> = {
 // Les mêmes pour les quatre outils : `rappel` compris, depuis l'essai d'Antigravity 2.0.6 du 11/11 (annexe 05). Sauf
 // `coulisses` (T52 amendée le 17/11) : jamais pour Cursor, et demandé outil par outil, avec le texte de chacun ; une
 // décision du passage ne le tranche donc jamais. Sauf `passage` aussi (T67) : pour Claude Code seulement, et jamais
-// quand `lecture` est refusé (offerUsages revérifie qu'il est accepté juste avant la question).
+// quand `lecture` est refusé (offerUsages revérifie qu'il est accepté juste avant la question) ; `extraits` de même.
 export function usagesToOffer(
   tool: ConsentTool,
   consent: FactsConsent | null,
@@ -934,7 +965,7 @@ export function usagesToOffer(
   return OFFERED.filter((usage) => {
     if (usage === 'coulisses' && !COULISSES_TEXTS[tool]) return false;
     if (
-      usage === 'passage' &&
+      (usage === 'passage' || usage === 'extraits') &&
       (tool !== 'claude_code' ||
         consent.refus.includes('lecture') ||
         options.decisions?.get('lecture') === false)
@@ -969,7 +1000,7 @@ export async function offerUsages(
     const offer = OFFERS[usage];
     // `lecture` a pu être refusé ou laissé sans réponse plus haut dans ce passage : la liste est d'avant la boucle.
     if (
-      usage === 'passage' &&
+      (usage === 'passage' || usage === 'extraits') &&
       !(await factsConsent(options.home, tool))?.usages.includes('lecture')
     ) {
       continue;
@@ -1018,7 +1049,7 @@ export async function offerUsages(
 }
 
 // Les crochets des usages donnés après les crochets de base (dans le terminal ou par la page) : celui de message avec
-// `rappel` (T49), celui de la lecture obligée avec `passage` (T67, Claude Code seulement), ensemble ou chacun seul, par
+// `rappel` ou `extraits` (T49), celui de la lecture obligée avec `passage` (T67, Claude Code seulement), ensemble ou chacun seul, par
 // une seconde écriture des réglages, relus à l'instant. `plan` rend les réglages avec eux (les mêmes s'ils y sont déjà),
 // null pour une forme inconnue. `backup` : la copie d'avant Leon, faite si elle n'existe pas encore (Claude Code). Rend
 // 'inchange', 'ecrit', ou 'echec' (dit sur la sortie d'erreur ; l'usage reste écrit, le passage suivant repose le crochet).
@@ -1186,7 +1217,7 @@ export async function installHooks(options: InstallOptions, deps: InstallDeps): 
 }
 
 // Les usages, puis l'exception du bac à sable avec `passage`, puis la seconde écriture : les crochets des usages donnés
-// (`rappel`, T49 ; `passage`, T67) et, une fois l'exception acceptée, les entrées du bac à sable qui manquent.
+// (`rappel` ou `extraits`, T49 ; `passage`, T67) et, une fois l'exception acceptée, les entrées du bac à sable qui manquent.
 async function offerClaudeCodeUsages(options: InstallOptions, deps: InstallDeps): Promise<boolean> {
   if (!(await offerUsages('claude_code', { ...options, leon: leonCommand(options) }, deps))) {
     return false;
@@ -1198,7 +1229,8 @@ async function offerClaudeCodeUsages(options: InstallOptions, deps: InstallDeps)
   const usages = consent?.usages ?? [];
   // Hors de la forme installée (passage à la forme clone après coup), les entrées de Leon dans le bac à sable partent :
   // elles exempteraient un lanceur qui fait tourner le code d'un clone (revue de sécurité de T67).
-  if (!usages.includes('rappel') && !usages.includes('passage') && installed) return true;
+  const usageHooks = ['rappel', 'extraits', 'passage'] as const;
+  if (!usageHooks.some((usage) => usages.includes(usage)) && installed) return true;
   let changes: HookChange[] = [];
   let sandboxAdded = false;
   let sandboxRemoved = false;

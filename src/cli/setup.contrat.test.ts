@@ -167,6 +167,7 @@ describe('leon setup', () => {
       expect(outcome.stdout).not.toContain('usage "resume"');
       expect(outcome.stdout).not.toContain('usage "lecture"');
       expect(outcome.stdout).not.toContain('usage "passage"');
+      expect(outcome.stdout).not.toContain('usage "extraits"');
       expect((await factsConsent(home, 'claude_code'))?.usages).toEqual([]);
       expect(
         JSON.parse(await readFile(join(home, '.leon', 'accord.json'), 'utf8')).outils.claude_code,

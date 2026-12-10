@@ -24,7 +24,7 @@ import {
   connectionWithdrawal,
   type UninstallDeps,
   uninstallHooks,
-  uninstallPassage,
+  uninstallUsage,
   WITHDRAWAL_NOT_TOLD_LAST_MESSAGE,
   WITHDRAWAL_NOT_TOLD_MESSAGE,
   WITHDRAWAL_REFUSED_MESSAGE,
@@ -368,7 +368,7 @@ describe('uninstallHooks : les crochets de la forme du lanceur (K9)', () => {
 
 // La lecture obligée (D40, T67) : son crochet PreToolUse et les entrées de Leon du bac à sable partent avec le retrait
 // complet ; `--usage passage` ne retire qu'eux, et oublie les réponses à `passage` et au bac à sable, sur le poste seul.
-describe('uninstallHooks et uninstallPassage : le crochet de passage et l’exception du bac à sable', () => {
+describe('uninstallHooks et uninstallUsage : le crochet de passage et l’exception du bac à sable', () => {
   const readFirst = () => ({
     matcher: 'Edit|Write|MultiEdit|NotebookEdit',
     hooks: [{ type: 'command', command: launcherHookCommand(home, 'read-first'), timeout: 5 }],
@@ -410,7 +410,8 @@ describe('uninstallHooks et uninstallPassage : le crochet de passage et l’exce
   };
   const removePassage = async () => {
     const lines: string[] = [];
-    const code = await uninstallPassage(
+    const code = await uninstallUsage(
+      'passage',
       { configDir, home },
       { out: (text) => lines.push(text), err: (text) => lines.push(text) },
     );
@@ -514,6 +515,86 @@ describe('uninstallHooks et uninstallPassage : le crochet de passage et l’exce
     expect(run.code).toBe(1);
     expect(await readFile(settingsPath, 'utf8')).toBe(text);
     expect((await factsConsent(home, 'claude_code'))?.usages).toEqual(['lecture', 'rappel']);
+  });
+});
+
+// `rappel` et `extraits` partagent le crochet de message (`leon reminder`) : `--usage` oublie la réponse de l'un, et ne
+// retire le crochet que si l'autre n'est pas accepté non plus. Les entrées du bac à sable, elles, ne bougent jamais.
+describe('uninstallUsage : rappel et extraits, le crochet de message', () => {
+  const reminder = () => ({
+    hooks: [{ type: 'command', command: launcherHookCommand(home, 'reminder'), timeout: 5 }],
+  });
+  const sandbox = () => ({ enabled: true, excludedCommands: sandboxEntries(home) });
+  const installed = () =>
+    writeSettings({
+      sandbox: sandbox(),
+      hooks: {
+        SessionStart: [leonStart()],
+        SessionEnd: [leonEnd()],
+        UserPromptSubmit: [reminder()],
+      },
+    });
+  const given = async (usages: readonly ('rappel' | 'extraits')[]) => {
+    await writeConsent(home, 'claude_code', 2);
+    await addUsage(home, 'claude_code', 'lecture');
+    for (const usage of usages) await addUsage(home, 'claude_code', usage);
+  };
+  const remove = async (usage: 'rappel' | 'extraits') => {
+    const lines: string[] = [];
+    const code = await uninstallUsage(
+      usage,
+      { configDir, home },
+      { out: (text) => lines.push(text), err: (text) => lines.push(text) },
+    );
+    return { code, output: lines.join('\n') };
+  };
+
+  it.each([
+    ['extraits', 'rappel'],
+    ['rappel', 'extraits'],
+  ] as const)('--usage %s garde le crochet quand %s reste', async (usage, other) => {
+    const text = await installed();
+    await given(['rappel', 'extraits']);
+
+    const run = await remove(usage);
+
+    expect(run.code).toBe(0);
+    expect(run.output).toContain(
+      `The message hook stays in ${settingsPath}: the usage "${other}" still uses it.`,
+    );
+    expect(run.output).toContain(`Your answer to the usage "${usage}" is forgotten in`);
+    expect(await readFile(settingsPath, 'utf8')).toBe(text);
+    expect((await factsConsent(home, 'claude_code'))?.usages).toEqual(['lecture', other]);
+    expect(server.told).toEqual([]);
+    expect(await consentWithdrawn(home, 'claude_code')).toBe(false);
+  });
+
+  it.each(['extraits', 'rappel'] as const)(
+    '--usage %s seul : le crochet part, le bac à sable reste, la réponse est oubliée',
+    async (usage) => {
+      await installed();
+      await given([usage]);
+
+      const run = await remove(usage);
+
+      expect(run.code).toBe(0);
+      expect(run.output).toContain(`  UserPromptSubmit · ${launcherHookCommand(home, 'reminder')}`);
+      expect(await readSettings()).toEqual({
+        sandbox: sandbox(),
+        hooks: { SessionStart: [leonStart()], SessionEnd: [leonEnd()] },
+      });
+      expect((await factsConsent(home, 'claude_code'))?.usages).toEqual(['lecture']);
+    },
+  );
+
+  it('--usage extraits oublie aussi un refus, et redonne la question à l’installation suivante', async () => {
+    await installed();
+    await given([]);
+    await addRefusal(home, 'claude_code', 'extraits');
+
+    await remove('extraits');
+
+    expect((await factsConsent(home, 'claude_code'))?.refus).toEqual([]);
   });
 });
 
@@ -1122,7 +1203,31 @@ describe('leon retirer-crochets : la vraie commande', () => {
     expect(await factsConsent(home, 'claude_code')).toMatchObject({ version: 2, usages: [] });
   }, 30_000);
 
-  it.each([[['--usage', 'lecture']], [['--usage', 'passage', '--outil', 'codex']]])(
+  it('--usage extraits : le crochet de message, sans retirer l’accord', async () => {
+    const reminder = launcherHookCommand(home, 'reminder');
+    await writeSettings({
+      hooks: {
+        SessionStart: [leonStart()],
+        UserPromptSubmit: [{ hooks: [{ type: 'command', command: reminder, timeout: 5 }] }],
+      },
+    });
+    await writeConsent(home, 'claude_code', 2);
+    await addUsage(home, 'claude_code', 'extraits');
+
+    const run = await leon(['retirer-crochets', '--usage', 'extraits']);
+
+    expect(run.code).toBe(0);
+    expect(run.stderr).toBe('');
+    expect(run.stdout).toContain(`  UserPromptSubmit · ${reminder}`);
+    expect(await readSettings()).toEqual({ hooks: { SessionStart: [leonStart()] } });
+    expect(await factsConsent(home, 'claude_code')).toMatchObject({ version: 2, usages: [] });
+  }, 30_000);
+
+  it.each([
+    [['--usage', 'lecture']],
+    [['--usage', 'passage', '--outil', 'codex']],
+    [['--usage', 'extraits', '--outil', 'codex']],
+  ])(
     'refuse %j sans rien retirer, par un message fixe',
     async (options) => {
       const text = await writeSettings({ hooks: { SessionStart: [leonStart()] } });
@@ -1132,7 +1237,8 @@ describe('leon retirer-crochets : la vraie commande', () => {
       expect(run).toEqual({
         code: 1,
         stdout: '',
-        stderr: '--usage: only passage, for Claude Code, can be removed alone.\n',
+        stderr:
+          '--usage: only passage, rappel or extraits, for Claude Code, can be removed alone.\n',
       });
       expect(await readFile(settingsPath, 'utf8')).toBe(text);
     },

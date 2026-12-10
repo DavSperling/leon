@@ -61,10 +61,11 @@ import {
 import { ensureLauncher, isLeonRepo, runSetup, type SetupLogin } from './setup';
 import {
   connectionWithdrawal,
+  SOLO_USAGES,
   tellBeforeConsent,
   type UninstallDeps,
   uninstallHooks,
-  uninstallPassage,
+  uninstallUsage,
 } from './uninstall-hooks';
 
 // Le dépôt de Leon qui lance la commande (le dossier qui contient src/cli/leon.ts). Cette valeur ne vaut que sous la
@@ -122,7 +123,9 @@ Commands:
                        the \`rappel\` consent of Claude Code in ~/.leon/accord.json: then the first 2,000 characters of
                        the message, with secrets masked, and the project, the branch, the session and the consents of
                        the tool, go to your Leon server, which neither stores nor logs the message. A slow, missing or
-                       older server prints nothing, within 2 seconds
+                       older server prints nothing, within 2 seconds. With the \`extraits\` and \`lecture\` consents,
+                       at the first message of six words or more of a session, it also prints the closest passages of
+                       the repository's memory (the first 300 characters of the message are sent, 3.5 seconds at most)
   read-first           Before the first change of a file of the project in a Claude Code session you lead, stop that
                        change once and ask the agent to read Leon first (for Claude Code's PreToolUse hook: the hook
                        JSON is read from standard input). Only with the \`passage\` and \`lecture\` consents of Claude
@@ -195,8 +198,8 @@ Commands:
                        (briefing) and SessionEnd (capter-session) hooks into Claude Code's settings
                        (~/.claude/settings.json, or CLAUDE_CONFIG_DIR) and record your consent in ~/.leon/accord.json,
                        after confirmation (only the consent when the hooks are already there); in a terminal, then
-                       the usages (\`lecture\`, \`rappel\`, \`noter\`, \`passage\` for Claude Code only, \`coulisses\`
-                       except for Cursor, \`resume\`) that are neither accepted nor refused
+                       the usages (\`lecture\`, \`rappel\`, \`noter\`, \`passage\` and \`extraits\` for Claude Code
+                       only, \`coulisses\` except for Cursor, \`resume\`) that are neither accepted nor refused
       --oui                do not ask for confirmation (a launcher that points to a clone is still asked about)
       --depot <path>       Leon repository the launcher runs (default: the one running this command)
       --outil <tool>       codex: its hooks in \${CODEX_HOME:-~/.codex}/hooks.json; cursor: in ~/.cursor/hooks.json;
@@ -210,6 +213,9 @@ Commands:
       --usage passage      remove only the hook of the usage \`passage\` and Leon's sandbox exceptions from Claude
                            Code's settings, and forget your answers to them, on this computer only: your consent, your
                            other usages and the server are not touched
+      --usage rappel|extraits  forget your answer to that usage, on this computer only, and remove the message hook
+                           when neither \`rappel\` nor \`extraits\` is left: your consent, your other usages and the
+                           server are not touched
   --version            Print the version of this CLI ("dev" when run from a clone)
 
 Real uploads (import-claude-code without --dry-run), briefing, capter-session and the reading commands need a
@@ -616,14 +622,17 @@ async function runUninstallHooks(args: string[]): Promise<number> {
   if (values.outil !== undefined && !tools.includes(values.outil)) {
     throw new Error(`--outil: unknown tool (one of: ${tools.join(', ')}).`);
   }
-  // `passage` seul s'éteint à part (D40, T67), et seulement pour Claude Code.
+  // `passage`, `rappel` et `extraits` s'éteignent seuls (D40, T67), et seulement pour Claude Code.
   if (values.usage !== undefined) {
-    if (values.usage !== 'passage' || (values.outil ?? 'claude_code') !== 'claude_code') {
-      throw new Error('--usage: only passage, for Claude Code, can be removed alone.');
+    const usage = SOLO_USAGES.find((solo) => solo === values.usage);
+    if (usage === undefined || (values.outil ?? 'claude_code') !== 'claude_code') {
+      throw new Error(
+        '--usage: only passage, rappel or extraits, for Claude Code, can be removed alone.',
+      );
     }
     const configDir = claudeConfigDir(process.env);
     if (!isAbsolute(configDir)) throw new Error('CLAUDE_CONFIG_DIR must be an absolute path.');
-    return uninstallPassage({ configDir, home: homedir() }, uninstallDeps());
+    return uninstallUsage(usage, { configDir, home: homedir() }, uninstallDeps());
   }
   if (values.outil === 'cursor') return uninstallCursorHooks({ home: homedir() }, uninstallDeps());
   if (values.outil === 'antigravity') {

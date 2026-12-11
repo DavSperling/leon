@@ -708,6 +708,29 @@ describe('installFetchInterceptor : claude.ai au fil de l’eau', () => {
     for (const one of await exchangeEnvelopes(X)) stream.push(one);
     await vi.waitFor(() => expect(emit).toHaveBeenCalledExactlyOnceWith({ exchange: captured }));
   });
+
+  it('un flux ouvert avant l’activation n’est pas lu : la réponse qui y arrive est perdue, la capture reprend au flux suivant', async () => {
+    const before = pagedStream();
+    const after = pagedStream();
+    const { target, emit, setActive } = setupClaude([
+      timelineResponse(before.body),
+      timelineResponse(after.body),
+    ]);
+    // Inactif (au chargement, ou en pause), la page ouvre son flux de conversation, qui reste ouvert.
+    setActive(false);
+    await target.fetch(TIMELINE, timelineInit);
+    setActive(true);
+    // Un envoi suivi, dont la réponse arrive sur ce flux-là.
+    await target.fetch(PERFORM, await sendInit());
+    for (const one of await exchangeEnvelopes(X)) before.push(one);
+    await settle();
+    expect(emit).not.toHaveBeenCalled();
+    // Le flux suivant que la page ouvre (une conversation neuve, un rechargement) est suivi.
+    await target.fetch(TIMELINE, timelineInit);
+    await target.fetch(PERFORM, await sendInit());
+    for (const one of await exchangeEnvelopes(X)) after.push(one);
+    await vi.waitFor(() => expect(emit).toHaveBeenCalledExactlyOnceWith({ exchange: captured }));
+  });
 });
 
 describe('installFetchInterceptor : inactif tant que le script isolé ne l’a pas dit', () => {

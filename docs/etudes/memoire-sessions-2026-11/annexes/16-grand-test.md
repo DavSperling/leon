@@ -271,7 +271,9 @@ Un lecteur à part a repris les dix tâches mémoire que G rate ou dont une rép
   | une tâche qui bascule, et deux qui perdent une réponse | 0,092 : échoue |
 
   - Sur les 14 premières tâches, trois ont basculé et trois ont perdu une réponse. Au même rythme, huit tâches de plus donnent une chance sur deux environ.
-- **Son coût** (aux tarifs relevés : 17,84 $ l'écriture d'un lot, 1,09 $ le passage, 1,86 $ la notation d'une tâche) : environ 102 $ pour dix tâches, 85 $ pour huit, 68 $ pour six. Le total irait de 273 à 307 $, pour un plafond validé de 280 $ : **les passages du lot de plus attendent l'accord de David** dès que le total dépasse ce plafond.
+- **Il est écrit, incomplet** (13 h 58 à 14 h 12) : 163 tours, 19,47 $, et cinq tâches au lieu de dix, trois tâches mémoire et deux témoins. Le rédacteur s'est arrêté de lui-même, sous ses plafonds : après les 28 faits déjà pris, la copie de test n'en avait plus que trois à donner. Ses cinq tâches passent leurs contrôles. C'est la règle du lot incomplet : gardé tel quel, et le test vaut pour le nombre de tâches qu'il y a.
+- **Avec trois tâches mémoire de plus**, le tout passe si l'une bascule et qu'au plus une autre perd une réponse ; il échoue si aucune ne bascule.
+- **Ses 30 passages commencent à 14 h 14**, sur le code figé (serveur `95e33e42`, même CLI). Aux tarifs relevés (1,09 $ le passage, 1,86 $ la notation d'une tâche), environ 42 $ : le total resterait vers 270 $, sous le plafond validé de 280 $.
 
 ## La suite : cinq promesses, et où en est chacune
 

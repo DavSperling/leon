@@ -20,20 +20,20 @@ import { searchByMeaning } from '@/server/search/search';
 //   une copie de la mémoire réelle (annexe 15 de l'étude mémoire des sessions) : avec 300 caractères, le passage du
 //   fait sort aux rangs 7, 1, 1, 7, 1 et 2 pour six tâches ; avec 2 000, la fin d'un long message noie son début, et
 //   il sort aux rangs 10, 2, 17, 4 et 2, ou pas du tout.
-// - Trois sources (EXTRAITS_SOURCES). Banc de 280 recherches (annexe 13) : trois sources et leurs passages entiers
-//   montrent le fait 70 fois sur 100, pour 4 200 caractères en moyenne, contre 82 pour la page entière de 10 000 ; et
-//   le bon passage des six tâches est dans les trois premières sources.
+// - Les passages les plus proches, d'où qu'ils viennent : les EXTRAITS_CANDIDATES premiers par le sens, dans cet ordre.
+//   Une session de code est longue, et un fait s'y dit en plusieurs messages : trois passages par source, comme une
+//   recherche en rend, laissaient dehors des passages classés quatrième et cinquième de tout le dépôt, au profit de
+//   deux autres sessions moins proches (annexe 16 de l'étude mémoire des sessions). Sur le banc de 140 questions, à
+//   place égale, le passage de la réponse est dans le bloc 83 fois ainsi, contre 71 par trois sources.
 // - Le bloc ne dépasse jamais EXTRAITS_MAX_CHARS : Claude Code coupe la sortie d'un crochet à 10 000 caractères, et la
-//   ligne du rappel la partage. Les passages y entrent un par un, entiers : le meilleur de chaque source d'abord, puis
-//   les seconds, puis les troisièmes. Sur la mémoire réelle, neuf passages de 1 200 caractères n'y tiennent pas, et
-//   dans l'ordre du rendu la troisième source n'aurait plus eu de place : deux faits sur six s'y trouvent. Un passage
-//   qui ne tient plus n'est pas rendu (un suivant, plus court, peut encore entrer), une source sans passage non plus.
+//   ligne du rappel la partage. Les passages y entrent un par un, entiers. Un passage qui ne tient plus n'est pas
+//   rendu (un suivant, plus court, peut encore entrer), une source sans passage non plus.
 // - Le meilleur passage vient avec la suite de son message : un long message est coupé en passages, et le fait finit
 //   souvent dans le suivant. Test payant du 11/12 (annexe 15), 15 passages sur trois tâches : quand le bloc montrait
 //   tout le fait, 5 réponses justes sur 6 ; un morceau seulement, 3 sur 9. Pour une tâche, le reste du fait était dans
 //   le passage suivant du même message, entré trop tard pour tenir.
 
-export const EXTRAITS_SOURCES = 3;
+export const EXTRAITS_CANDIDATES = 12;
 export const EXTRAITS_MAX_CHARS = 8000;
 
 const OPEN =
@@ -82,16 +82,24 @@ export async function firstMessageMemory(
           filters: { depot: input.projet },
           embedder: deps.embedder === undefined ? getEmbedder(env) : deps.embedder,
           wholePassages: true,
+          // Une seule session peut donner tous les candidats.
+          passagesPerSource: EXTRAITS_CANDIDATES,
         });
   if (!found || found.hits.length === 0) {
     count('vide', input.outil);
     return '';
   }
-  const best = found.hits[0]?.passages[0];
+  // Les candidats : les passages de la page, du plus proche au plus loin du message, d'où qu'ils viennent.
+  const candidates = found.hits
+    .flatMap((hit) => hit.passages)
+    .filter((passage) => passage.text !== undefined)
+    .sort((a, b) => (b.score ?? 0) - (a.score ?? 0))
+    .slice(0, EXTRAITS_CANDIDATES);
+  const best = candidates[0];
   const suite = best ? await withNext(ctx, best.passageId) : null;
   const proches = {
     ...found,
-    hits: found.hits.slice(0, EXTRAITS_SOURCES).map((hit) => ({
+    hits: found.hits.map((hit) => ({
       ...hit,
       passages: hit.passages
         // La suite du meilleur passage est déjà dans son texte : elle n'est pas redite plus bas.
@@ -110,14 +118,10 @@ export async function firstMessageMemory(
   });
   const block = () =>
     `${OPEN}\n${renderSearch(shown(), 1, false, Number.MAX_SAFE_INTEGER)}\n${CLOSE}`;
-  const ranks = Math.max(...proches.hits.map((hit) => hit.passages.length));
-  for (let rank = 0; rank < ranks; rank++) {
-    for (const hit of proches.hits) {
-      const passage = hit.passages[rank];
-      if (passage?.text === undefined) continue;
-      kept.add(passage.passageId);
-      if (block().length > EXTRAITS_MAX_CHARS) kept.delete(passage.passageId);
-    }
+  for (const passage of candidates) {
+    if (passage.passageId === suite?.next) continue;
+    kept.add(passage.passageId);
+    if (block().length > EXTRAITS_MAX_CHARS) kept.delete(passage.passageId);
   }
   const page = shown();
   if (page.hits.length === 0) {

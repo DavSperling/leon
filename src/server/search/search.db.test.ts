@@ -1476,7 +1476,7 @@ describe('searchByMeaning : par le sens seul (la mémoire au premier message)', 
   const byMeaning = (
     ctx: TenantContext,
     text: string,
-    extra: { embedder?: Embedder | null; wholePassages?: boolean } = {},
+    extra: { embedder?: Embedder | null; wholePassages?: boolean; passagesPerSource?: number } = {},
   ) =>
     searchByMeaning(ctx, {
       text,
@@ -1532,6 +1532,24 @@ describe('searchByMeaning : par le sens seul (la mémoire au premier message)', 
     expect(titles(page)).toEqual(['Session leon']);
     expect(page.hits[0]?.passages).toHaveLength(3);
     expect(titles(await byMeaning(bob, 'reunion budget hier'))).toEqual(['Session privée de Bob']);
+  });
+
+  it('rend jusqu’à `passagesPerSource` passages par source, chacun avec sa place parmi les candidats', async () => {
+    const { alice } = await team();
+    await seedIndexed(alice, {
+      title: 'Longue session',
+      metadata: { project: LEON },
+      turns: [1, 2, 3, 4, 5].map((n) => ({ text: `reunion budget hier point ${n}` })),
+    });
+    const cinq = await byMeaning(alice, 'reunion budget hier', { passagesPerSource: 5 });
+    const scores = cinq.hits[0]?.passages.map((passage) => passage.score ?? 0) ?? [];
+    expect(scores).toHaveLength(5);
+    expect(scores.every((score) => score > 0)).toBe(true);
+    expect([...scores].sort((a, b) => b - a)).toEqual(scores);
+    for (const passagesPerSource of [0, 1.5, 99])
+      await expect(byMeaning(alice, 'reunion budget hier', { passagesPerSource })).rejects.toThrow(
+        /passagesPerSource/,
+      );
   });
 
   it('une page vide sans fournisseur, sans mot, ou sans vecteur, sans appeler le fournisseur pour rien', async () => {

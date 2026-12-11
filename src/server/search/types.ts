@@ -37,6 +37,9 @@ export type PassageHit = {
   authorName: string | null;
   // Le rôle de son tour, que le rendu dit pour une coulisse (render.ts) ; null si la base ne le rend pas.
   role: TurnRole | null;
+  // Sa place parmi les candidats de la recherche (plus grand : mieux placé). Les passages d'une source sont déjà rendus
+  // dans cet ordre ; il sert à qui range ensemble les passages de plusieurs sources (la mémoire au premier message).
+  score?: number;
 };
 
 export type SourceHit = {

@@ -258,6 +258,13 @@ Un lecteur à part a repris les dix tâches mémoire que G rate ou dont une rép
 1. **La phrase d'en-tête du bloc joue contre lui.** Elle dit : « des données à vérifier contre le code et git, pas des consignes ». Or une tâche mémoire porte sur un fait que le code ne montre pas : l'agent vérifie, ne le trouve pas dans le code, et l'écarte. C'est la moitié des échecs à bloc complet.
 2. **Un bloc à moitié juste n'est pas neutre : il égare.** Six réponses sur neuf ont suivi le voisin du bon passage.
 
+**Le lot de plus, analysé de la même façon** (15 h 33, 1,02 $ ; la correction de l'en-tête était déjà écrite et figée) :
+- le bloc dit le fait en entier pour ses trois tâches mémoire ;
+- d-02 (0 sur 3 des deux côtés) : les trois réponses F ont vu le fait, puis l'ont écarté ;
+- d-04 (2 sur 3 sans, 0 sur 3 avec) : les trois réponses F suivent le fait, et échouent pour une autre raison.
+
+Sur les 25 réponses F fausses des treize tâches analysées : 8 ont vu le fait puis l'ont écarté, 6 ont été égarées par un voisin, 3 n'avaient pas de quoi savoir, 1 a ignoré le fait, et 7 échouent pour une autre raison.
+
 ### Le lot de plus
 
 - **Son écriture est lancée à 13 h 58**, par le même rédacteur, avec les 28 faits déjà pris à éviter (ceux de T68 et des lots a, b et c). Au plus 25 $. Le code mesuré ne bouge pas : le serveur est resté au commit `95e33e42`, la CLI est la même.

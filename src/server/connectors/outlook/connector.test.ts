@@ -14,7 +14,7 @@ import me from './fixtures/me.json';
 import inbox1 from './fixtures/messages-inbox-1.json';
 import inbox2 from './fixtures/messages-inbox-2.json';
 import sent from './fixtures/messages-sent.json';
-import { eventToItem } from './map';
+import { eventToItem, meetingTime } from './map';
 import { outlookOAuth } from './oauth';
 import type { GraphEvent } from './schemas';
 
@@ -436,11 +436,11 @@ describe('outlookConnector.sync : agenda', () => {
         author: { name: 'Marie Durand', email: 'marie.durand@acme.test' },
         side: 'team',
         text: [
-          'Début : 2026-10-14T09:00:00Z',
-          'Fin : 2026-10-14T10:00:00Z',
-          'Lieu : Salle Montmartre',
-          'Organisateur : Marie Durand',
-          'Participants : Paul Lambert, Sophie Bernard',
+          'Start: Wed 2026-10-14, 11:00 (Paris time)',
+          'End: Wed 2026-10-14, 12:00 (Paris time)',
+          'Location: Salle Montmartre',
+          'Organizer: Marie Durand',
+          'Attendees: Paul Lambert, Sophie Bernard',
           '',
           'Ordre du jour :',
           '- budget',
@@ -455,7 +455,7 @@ describe('outlookConnector.sync : agenda', () => {
     const { pages } = await runSync(fullRoutes());
 
     const annule = pages[3]?.items[1];
-    expect(annule?.turns[0]?.text).toContain('Statut : annulée');
+    expect(annule?.turns[0]?.text).toContain('Status: cancelled');
     expect(annule?.turns[0]?.text).toContain('Atelier reporté à une date ultérieure.');
     expect(annule?.turns[0]?.text).not.toContain('<');
     expect(annule?.turns[0]?.author).toEqual({
@@ -503,8 +503,21 @@ describe('outlookConnector.sync : agenda', () => {
     ]);
 
     expect(pages[0]?.items[0]?.turns[0]?.text).toContain(
-      'Début : 2026-10-14T09:00:00 (Romance Standard Time)',
+      'Start: Wed 2026-10-14, 09:00 (Romance Standard Time)',
     );
+  });
+
+  it('écrit l’heure UTC à l’heure de Paris, hiver compris, et laisse telle quelle une heure illisible', () => {
+    expect(meetingTime({ dateTime: '2026-12-05T14:00:00.0000000', timeZone: 'UTC' })).toBe(
+      'Sat 2026-12-05, 15:00 (Paris time)',
+    );
+    expect(meetingTime({ dateTime: '2026-12-31T23:30:00.0000000', timeZone: 'UTC' })).toBe(
+      'Fri 2027-01-01, 00:30 (Paris time)',
+    );
+    expect(meetingTime({ dateTime: 'demain', timeZone: 'UTC' })).toBe('demain (UTC)');
+    expect(
+      meetingTime({ dateTime: '2026-13-45T09:00:00', timeZone: 'Romance Standard Time' }),
+    ).toBe('2026-13-45T09:00:00 (Romance Standard Time)');
   });
 
   it('laisse l’agenda de côté quand Microsoft le refuse (droit Calendars.Read absent)', async () => {

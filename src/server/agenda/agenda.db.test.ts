@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { nextDays, parisTime, weekDays } from '@/lib/agenda';
 import type { TenantContext } from '@/server/auth/tenant-context';
+import { meetingTime } from '@/server/connectors/outlook/map';
 import { createFakeLlm } from '@/server/llm/fake-llm';
 import { DATA_GUARD_LINE } from '@/server/llm/prompt-guard';
 import { adminPool } from '@/test/db';
@@ -40,6 +41,9 @@ const mail = (owner: TenantContext, text: string, acl?: string[]) =>
     status: 'done',
     ...(acl ? { acl } : {}),
   });
+
+// Une heure UTC telle que l'écrit le connecteur Outlook.
+const utc = (dateTime: string) => meetingTime({ dateTime, timeZone: 'UTC' });
 
 const event = (owner: TenantContext, versions: Array<{ text: string; ts: Date }>) =>
   seedRun(owner, {
@@ -199,13 +203,20 @@ describe('readWeek', () => {
         text: `Début : ${day(2)}T07:00:00Z\nFin : ${day(2)}T08:00:00Z`,
         ts: new Date(now.getTime() - 5 * HOUR),
       },
+      // La version relevée depuis, au format du connecteur d'aujourd'hui (l'ancienne reste en UTC).
       {
-        text: `Début : ${day(3)}T09:00:00Z\nFin : ${day(3)}T10:00:00Z`,
+        text: `Start: ${utc(`${day(3)}T09:00:00`)}\nEnd: ${utc(`${day(3)}T10:00:00`)}`,
         ts: new Date(now.getTime() - HOUR),
       },
     ]);
     await event(alice, [
-      { text: `Début : ${day(4)}T09:00:00Z\nStatut : annulée`, ts: new Date(now.getTime() - HOUR) },
+      {
+        text: `Start: ${utc(`${day(4)}T09:00:00`)}\nStatus: cancelled`,
+        ts: new Date(now.getTime() - HOUR),
+      },
+    ]);
+    await event(alice, [
+      { text: `Début : ${day(5)}T09:00:00Z\nStatut : annulée`, ts: new Date(now.getTime() - HOUR) },
     ]);
     await event(alice, [{ text: '2001-01-01', ts: now }]);
     await event(bob, [{ text: `Début : ${day(1)}T09:00:00Z`, ts: now }]);

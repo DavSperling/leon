@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { API_PATHS } from '../capture/api-contract';
-import { BRIEFING_STDIN_TIMEOUT_MS } from './briefing';
+import { START_DEADLINE_MS } from './briefing';
 import { HOOK_DEADLINE_MS } from './capture-session';
 import { writeConnection } from './connection';
 import {
@@ -190,10 +190,8 @@ describe('installHooks : écrire les deux crochets', () => {
     expect(SESSION_END_TIMEOUT_S * 1000).toBeGreaterThan(HOOK_DEADLINE_MS);
     // « up to 60 seconds » (doc des crochets, SessionEnd)
     expect(SESSION_END_TIMEOUT_S).toBeLessThanOrEqual(60);
-    // briefing.ts : lecture de l'entrée + git (3 s) + serveur (3 s) + démarrage, sous le délai du crochet.
-    expect(SESSION_START_TIMEOUT_S * 1000).toBeGreaterThanOrEqual(
-      BRIEFING_STDIN_TIMEOUT_MS + 3000 + 3000 + 500,
-    );
+    // briefing.ts : le serveur s'arrête à 8,5 s depuis le début de la commande, plus le démarrage (une demi-seconde).
+    expect(SESSION_START_TIMEOUT_S * 1000).toBeGreaterThanOrEqual(START_DEADLINE_MS + 500);
   });
 
   it('garde les autres réglages et les autres crochets, dans leur ordre', async () => {

@@ -101,7 +101,7 @@ import { resolveServerEnv } from './env';
 import { type HookSubcommand, launcherHookCommand, launcherPath } from './hook-commands';
 import { launcherScript, previousLauncherScripts } from './launcher';
 
-// 7,5 s au pire pour le démarrage (briefing.ts) : 10 s. Pour la fin de session, 30 s sont de la marge sur les 15 s
+// 9 s au pire pour le démarrage (briefing.ts, START_DEADLINE_MS et le démarrage de Node) : 10 s. Pour la fin de session, 30 s sont de la marge sur les 15 s
 // de l'envoi (HOOK_DEADLINE_MS) et restent sous le maximum de 60 s de Claude Code.
 export const SESSION_START_TIMEOUT_S = 10;
 export const SESSION_END_TIMEOUT_S = 30;

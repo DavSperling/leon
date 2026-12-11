@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { startUnavailableMessage } from '@/cli/briefing';
 import { renderBriefing, renderEmptyBriefing } from '@/server/briefing/briefing-prompt';
 import { BRIEFING_NO_MODEL_MARKDOWN, BRIEFING_PENDING_MARKDOWN } from '@/server/briefing/briefings';
 import { renderContext } from '@/server/sessions/render-context';
@@ -23,6 +24,12 @@ const START_BLOCK = renderContext({
 });
 
 describe('stripLeonBlocks', () => {
+  it('retire aussi le bloc court du démarrage sans contexte (serveur injoignable ou trop lent)', () => {
+    expect(stripLeonBlocks(`Avant\n${startUnavailableMessage('~/.leon/bin/leon')}\nAprès`)).toBe(
+      'Avant\n\nAprès',
+    );
+  });
+
   it('retire le bloc de démarrage et le point du matin, en-tête compris, et garde le texte autour', () => {
     expect(START_BLOCK).toContain('<contexte-leon>');
     expect(START_BLOCK).toContain('# Morning briefing · ');

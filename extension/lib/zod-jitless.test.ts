@@ -51,18 +51,9 @@ describe('Zod sans eval', () => {
     expect(text.match(/^import\s[^;]+;/m)?.[0]).toMatch(/^import '(\.\.\/)+lib\/zod-jitless';$/);
   });
 
-  // D'abord : Zod garde le résultat de son essai pour tout le fichier de test (un processus par fichier).
+  // Le témoin ; « avec lui » est dans zod-jitless-actif.test.ts.
   it('sans lui, Zod essaie new Function à la construction (le test voit l’essai)', async () => {
     const calls = await functionCalls(loadAndParse);
     expect(calls).toContainEqual(['']);
-  });
-
-  it('avec lui, ni la construction des schémas ni l’analyse n’appellent le constructeur Function', async () => {
-    vi.resetModules();
-    const calls = await functionCalls(async () => {
-      await import('./zod-jitless');
-      await loadAndParse();
-    });
-    expect(calls).toEqual([]);
   });
 });

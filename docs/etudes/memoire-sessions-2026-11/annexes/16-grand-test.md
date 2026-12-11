@@ -152,3 +152,49 @@ Au tarif de l'API, d'après les relevés des annexes 12 et 15 :
 ## Le résultat
 
 À venir.
+
+## La suite : cinq promesses, et où en est chacune
+
+David, le 11/12 vers 10 h 40 : il veut pouvoir dire aux équipes de développement que Leon fait gagner des tokens, rend l'assistant plus efficace, évite de lui réexpliquer le contexte, aide à travailler en équipe et marche avec plusieurs outils. « Est-ce qu'on arrive à ça ou pas encore ? Si on n'y arrive pas, mets un plan d'étape. » Réponse : pas encore. Le plan ci-dessous est celui qu'il a validé (« ok go »).
+
+| Promesse | Ce qui existe | Ce qui est mesuré | Où on en est |
+|---|---|---|---|
+| Une IA plus efficace | la mémoire jointe au premier message (#331) | le plafond : 13 réponses justes sur 15 quand le fait arrive, contre 5 sur 18 ; un premier essai raté (8 sur 15) | cet examen |
+| Moins de tokens | rien de dédié | le bloc de départ : environ 10 % de moins (annexe 07, un passage par tâche) ; l'arrêt : 27 % de plus (annexe 12) ; la mémoire jointe : le même coût (annexe 15) | non prouvé |
+| Ne plus réexpliquer | le bloc de départ, la mémoire jointe | jamais mesuré : les tâches des mesures ont des consignes de 3 à 10 lignes, qui se suffisent | non prouvé |
+| Travailler en équipe | ouvrir ses fils de code à un coéquipier (0109, depuis le 01/12) | jamais essayé à deux : toutes les mesures portent sur la mémoire d'une seule personne | non prouvé |
+| Plusieurs outils | la capture et le bloc de départ pour Claude Code, Codex, Cursor et Antigravity ; la mémoire jointe pour Claude Code seulement | un essai réel par outil (annexes 03 à 05) ; toutes les mesures sont sur Claude Code | non prouvé |
+
+**Le plan, dans l'ordre.**
+1. **Aujourd'hui** : finir cet examen. S'il passe, fusionner #328, #330, #331 et #332, sur le oui de David et avec ses mots pour le texte de l'accord.
+2. **Sans rien payer** :
+   - un compteur d'usage par semaine ([`essais/compteur-usage.mjs`](../essais/compteur-usage.mjs)), fait le 11/12 : voir plus bas ;
+   - un essai réel à deux (David et Amos), avec des fils ouverts de l'un à l'autre ;
+   - l'essai d'un outil à l'autre, prévu depuis novembre (T37, annexe 06 du plan mère), commencé le 11/12 par Codex : voir plus bas.
+3. **Ne plus réexpliquer** : dix à quinze tâches à consigne courte (« reprends le travail d'hier sur… »), dans les cas G et F. De l'ordre de 100 à 130 $ (estimation, aux tarifs de cet examen). À annoncer et à faire valider avant de lancer.
+4. **L'équipe** : des tâches dont le fait n'est que dans les sessions d'un coéquipier. De l'ordre de 80 à 100 $ (estimation). Avant, une décision : aujourd'hui rien n'est ouvert sans un geste de l'auteur.
+5. **Les autres outils** : porter la mémoire jointe sur Codex et Cursor, qui reçoivent déjà un texte au premier message (2 à 3 jours, estimation), puis mesurer sur un second modèle.
+
+**Le compteur d'usage, au 11/12** (les 117 sessions de Claude Code gardées sur le poste pour ce dépôt ; des comptes seulement) :
+
+| semaine du | sessions | bloc de départ | au moins un rappel | lue par l'assistant | arrêtée |
+|---|---|---|---|---|---|
+| 19/10 au 02/11 (trois semaines) | 56 | 2 | 0 | 0 | 0 |
+| 09/11 | 8 | 8 | 0 | 0 | 0 |
+| 16/11 | 12 | 11 | 0 | 0 | 0 |
+| 23/11 | 23 | 20 | 18 | 0 | 0 |
+| 30/11 | 12 | 12 | 12 | 0 | 0 |
+| 07/12 | 6 | 5 | 6 | 2 | 3 |
+
+- Depuis le 9 novembre, le bloc de départ arrive dans 56 sessions sur 61.
+- L'assistant ne lit la mémoire que lorsque l'arrêt l'y oblige : 2 sessions, toutes deux arrêtées. Dans cet examen aussi, à mi-parcours : aucune lecture de lui-même, dans aucun des deux cas (0 sur 16 et 0 sur 16).
+- La mémoire jointe n'apparaît nulle part : elle n'est pas en ligne.
+
+**L'essai de Codex, le 11/12** (`codex exec` 0.167.0, en lecture seule, une question sans outil ; des nombres et des oui ou non seulement) :
+- dans le dossier du projet que Codex tient pour sûr : le bloc de Leon arrive, avec ses 8 fils, bien fermé (15 301 tokens d'entrée, contre 14 126 sans lui) ;
+- dans un clone neuf du même dépôt : rien n'arrive, et rien ne le dit. Le crochet de Leon, lancé à la main dans ce clone, rend bien son bloc (3 743 caractères) : c'est Codex qui ne lance pas les crochets dans un dossier qu'on ne lui a pas déclaré sûr.
+- Pour qui travaille par worktrees, comme David, chaque nouveau dossier est dans ce cas. À dire dans l'installation et dans la documentation, et à signaler par Leon quand il peut le voir.
+- Les réglages de Codex gardent une validation pour trois crochets de Leon (démarrage, tour, fin), datée du 06/11. Celui du message, ajouté depuis, n'en a pas : le rappel ne tourne sans doute pas dans Codex. À vérifier.
+- Pas fait : la lecture de la mémoire depuis Codex (son bac à sable coupe le réseau par défaut), Cursor et Antigravity (il faut leurs applications), et la double capture.
+
+**L'équipe : un préalable.** La spec du partage (01/12) note que les sessions de David sont rangées dans une autre organisation que celles d'Amos. Le partage ne joue qu'à l'intérieur d'une organisation : avant l'essai à deux, vérifier que les deux comptes y sont. Non vérifié : la production n'a pas été lue.

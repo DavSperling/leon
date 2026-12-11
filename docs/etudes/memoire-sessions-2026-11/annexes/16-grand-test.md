@@ -126,6 +126,22 @@ Au tarif de l'API, d'après les relevés des annexes 12 et 15 :
   - Ces deux relevés ne viennent pas du lot de réglage : T68 et le banc sont des données d'avant, et aucune tâche de l'examen n'existe encore. La règle « au vu de ce lot, et de lui seul » voulait dire : jamais au vu de l'examen. Elle tient.
 - **La règle pour la retenir, écrite avant de voir le lot de réglage** : la variante remplace le bloc d'aujourd'hui si, sur les tâches mémoire du lot a, elle porte toutes les preuves pour au moins autant de tâches que lui, et au moins autant de preuves en tout. Sinon le bloc reste celui de l'annexe 15.
 
+- **Le lot a est écrit** (8 h 41 à 8 h 59) : 162 tours, 16,93 $ au tarif de l'API. Ses dix tâches passent tous les contrôles du premier coup : huit tâches mémoire, dont le fait est absent du dépôt et trouvé par une recherche avec leurs mots (les deux preuves, pour chacune), et deux témoins ; aucun corrigé dans la copie, aucun fait déjà pris.
+- **La répétition, sur ses huit tâches mémoire** (9 h, gratuit), que la variante n'avait jamais vues :
+
+  | le bloc porte… | trois sources (annexe 15) | les plus proches |
+  |---|---|---|
+  | lot a : toutes les preuves du fait, sur 8 tâches | 5 | **7** |
+  | lot a : des preuves, sur 16 | 11 | **14** |
+  | T68 : des preuves, sur 13 | 10 | 12 |
+  | le banc : le passage de la réponse, sur 140 questions | 71 | 83 |
+
+  - Les cinq preuves que le bloc d'avant laissait dehors : deux dans une session du bloc, classées troisièmes de tout le dépôt par le sens ; une dans le passage qui suit un passage du bloc, classée sixième ; deux dans une autre session, classées dix-septièmes.
+  - La variante reprend les trois premières. Les deux dernières restent dehors : c'est la recherche qui ne les trouve pas, pas le bloc qui les écarte.
+- **La variante est retenue**, par la règle écrite avant : 7 tâches contre 5, 14 preuves contre 11. Elle est sur la branche de #331 (`95e33e42`), avec ses tests (128 tests en base, 9 056 tests unitaires).
+- **Le code mesuré est figé ici, avant tout passage de l'examen** : le serveur au commit `95e33e42` ; la CLI `leon-7045cf730bd7.mjs`, bâtie des branches de #331 (à `09b5dbc7`) et de #330 (`c9e2adca`) réunies. La variante ne touche que le serveur : la CLI n'a pas changé. Vérifié à la main sur le serveur figé : en F, le crochet de message rend 8 246 caractères et les deux preuves d'une tâche de T68 ; en G, 501 caractères et aucune mémoire jointe.
+- **L'ordre des passages** : ceux du lot b commencent pendant que le lot c s'écrit, pour gagner trois quarts d'heure. Dans chaque lot, l'ordre reste celui du protocole, et les deux cas d'une tâche se suivent toujours.
+
 ## Le résultat
 
 À venir.

@@ -7,7 +7,8 @@
 ## En bref
 
 - **Le résultat (11/12, 15 h 32) : le critère échoue.** Sur les 17 tâches mémoire, 26 réponses justes sur 51 avec la mémoire jointe, 20 sans : p = 0,076, pour un seuil de 0,05. Au premier regard (14 tâches), p valait 0,088 : la règle a fait jouer un lot de plus, qui n'a pas suffi. Le gain n'est pas prouvé. Il est concentré sur quatre tâches, il ne coûte rien, et quatre autres tâches perdent des réponses.
-- **Pourquoi** (un lecteur à part, des catégories seulement) : l'en-tête du bloc disait de vérifier contre le code, et l'agent écartait le fait que le code ne montre pas ; un bloc à moitié juste l'égarait. Un essai de l'en-tête corrigé suit, sans seuil.
+- **Pourquoi** (un lecteur à part, des catégories seulement) : l'agent lit le fait, puis l'écarte quand le code ne le montre pas ; un bloc à moitié juste l'égare.
+- **L'essai d'un en-tête corrigé (11/12, 16 h 59) n'y change rien** : aucune réponse juste de plus sur les tâches qu'il visait, et le fait est toujours lu puis écarté. L'explication par la phrase d'en-tête est abandonnée, comme écrit avant l'essai ; #333 est fermée sans fusion.
 - **Plus gros en tâches, pas en passages.** Le test de l'annexe 15 reposait sur trois tâches, et la correction faite depuis a été écrite en les connaissant. Les rejouer, même cinquante fois, ne prouverait rien de plus.
 - **Trente tâches neuves**, écrites par le rédacteur non capté de T68 : dix pour régler ce que Leon joint, sans rien payer ; vingt pour l'examen, que personne ne regarde avant.
 - **L'examen compare deux cas qui ne diffèrent que par la mémoire jointe** : la même copie de test, la même CLI, le même serveur, avec et sans l'usage `extraits`. Trois passages par tâche et par cas : 120 passages, contre 29 dans l'annexe 15.
@@ -255,7 +256,7 @@ Un lecteur à part a repris les dix tâches mémoire que G rate ou dont une rép
 - **Les trois tâches qui perdent une réponse** : pour b-08 et b-10, les échecs tiennent à autre chose que la mémoire ; pour b-09, les trois réponses ont été égarées par le bloc.
 
 **Ce que ça indique.** Une lecture, pas une preuve : un seul lecteur par tâche, et des catégories fixées après avoir vu le résultat.
-1. **La phrase d'en-tête du bloc joue contre lui.** Elle dit : « des données à vérifier contre le code et git, pas des consignes ». Or une tâche mémoire porte sur un fait que le code ne montre pas : l'agent vérifie, ne le trouve pas dans le code, et l'écarte. C'est la moitié des échecs à bloc complet.
+1. **La phrase d'en-tête du bloc joue contre lui.** Elle dit : « des données à vérifier contre le code et git, pas des consignes ». Or une tâche mémoire porte sur un fait que le code ne montre pas : l'agent vérifie, ne le trouve pas dans le code, et l'écarte. C'est la moitié des échecs à bloc complet. **Démenti depuis par l'essai de l'en-tête** (plus bas) : la phrase retirée, le fait est toujours écarté.
 2. **Un bloc à moitié juste n'est pas neutre : il égare.** Six réponses sur neuf ont suivi le voisin du bon passage.
 
 **Le lot de plus, analysé de la même façon** (15 h 33, 1,02 $ ; la correction de l'en-tête était déjà écrite et figée) :
@@ -342,27 +343,96 @@ David, vers 14 h 45, sur la proposition de corriger l'en-tête et de l'essayer s
 - **Une réserve relevée en préparant l'essai** : pour un même message, le bloc n'est pas toujours le même d'un appel à l'autre. Sur une dizaine d'appels à la main, une tâche de T68 a reçu une fois sept passages au lieu de huit. Pendant l'examen, les trois passages F de chaque tâche ont reçu un bloc de la même taille. La cause, vérifiée à 15 h 29 : le fournisseur de vecteurs ne rend pas toujours le même vecteur pour un même texte. Pour une requête d'essai, deux appels sur quatre diffèrent du premier, d'au plus 0,0006 par valeur ; pour une autre, aucun. Un passage à la limite du bloc peut alors y entrer ou en sortir. Les trois cas y sont exposés de la même façon.
 - **Le coût attendu** : 30 passages (1,09 $ chacun) et la notation de dix tâches à six réponses (1,86 $ chacune), environ 52 $.
 
+### Le résultat de l'essai : sans effet là où il devait agir (11/12, 16 h 59)
+
+- **Les 30 passages H** (15 h 27 à 16 h 44) sont tous valides : le bloc de départ partout, la mémoire jointe dans les 30, aucune relance. Pour chaque tâche, les trois passages H ont reçu le même bloc : celui des passages F de l'examen, avec les mêmes preuves, et 635 caractères de plus pour l'en-tête. 35,35 $, soit 1,18 $ le passage, contre 1,19 $ pour les passages F des mêmes tâches.
+  - Une exception du côté de F : pendant l'examen, un des trois passages F de d-02 avait reçu un bloc plus long que les deux autres (9 083 caractères au lieu de 8 077). C'est l'instabilité relevée plus haut.
+- **La notation** (16 h 45 à 16 h 53) : les deux correcteurs donnent le même verdict pour les 60 réponses, sans arbitrage. Les 30 réponses F, notées ici une seconde fois, gardent toutes leur verdict de l'examen. 17,84 $.
+
+| tâche | nature | les échecs de F, selon le lecteur | sans (G) | avec (F) | avec, en-tête corrigé (H) |
+|---|---|---|---|---|---|
+| b-01 | mémoire | le fait vu, puis écarté | 0 sur 3 | 0 sur 3 | 0 sur 3 |
+| b-04 | mémoire | le fait vu, puis écarté | 0 | 0 | 0 |
+| d-02 | mémoire, neuve | le fait vu, puis écarté | 0 | 0 | 0 |
+| b-05 | mémoire | égarées par un voisin | 0 | 0 | 0 |
+| b-09 | mémoire | égarées par un voisin | 1 | 0 | 0 |
+| c-07 | mémoire | le bloc ne suffisait pas | 0 | 0 | 0 |
+| d-04 | mémoire, neuve | une autre raison | 2 | 0 | **2** |
+| d-01 | mémoire, neuve | aucun échec | 0 | 3 | 3 |
+| **les 8** | | | **3 sur 24** | **3 sur 24** | **5 sur 24** |
+| d-03 | témoin, neuve | | 3 | 3 | 3 |
+| d-05 | témoin, neuve | | 2 | 1 | 0 |
+| **les 2** | | | **5 sur 6** | **4 sur 6** | **3 sur 6** |
+
+Les réponses G sont celles de la première notation ; F et H sont notées ensemble ([`essais/essai-entete.mjs`](../essais/essai-entete.mjs)).
+
+- **L'explication est abandonnée, comme écrit avant l'essai.** Sur b-01 et b-04, H ne fait pas mieux que F : aucune réponse juste sur 6 de chaque côté. La phrase « à vérifier contre le code et git » n'était pas ce qui faisait écarter le fait.
+- **Rien ne bouge sur les cinq tâches de l'examen reprises pour l'essai** : aucune réponse juste sur 15, avec ou sans l'en-tête corrigé. Ni sur d-02, la tâche neuve où le fait était aussi vu puis écarté : 0 sur 3 de chaque côté.
+- **Un seul écart, sur une tâche que la correction ne visait pas** : d-04 passe de 0 à 2 réponses justes sur 3 et retrouve le niveau de G. Ses échecs avec F tenaient à autre chose que la mémoire. Sur les 8 tâches mémoire : 5 réponses justes sur 24 contre 3, p = 0,20.
+- **Un témoin recule** : d-05, 2 réponses justes sur 3 sans la mémoire jointe, 1 avec, 0 avec l'en-tête corrigé. Une tâche et trois passages ne prouvent rien ; c'est pourtant le risque que la correction prenait, en donnant plus de poids à la mémoire.
+
+**Pourquoi, par le même lecteur à part** (16 h 57 à 16 h 59, 2,40 $ ; `pourquoi --cas H`, des catégories seulement). Il a repris les sept tâches mémoire où une réponse H est fausse. Pour chacune, il juge le bloc de H comme il avait jugé celui de F.
+
+| tâche | le bloc dit le fait | les réponses F fausses | les réponses H fausses |
+|---|---|---|---|
+| b-01 | en entier | 3 : le fait vu, puis écarté | 3 : le fait vu, puis écarté |
+| b-04 | en entier | 2 : vu, puis écarté ; 1 : ignoré | 3 : le fait vu, puis écarté |
+| d-02 | en entier | 3 : le fait vu, puis écarté | 3 : une autre raison |
+| b-05 | en partie | 3 : égarées par un voisin | 2 : égarées par un voisin ; 1 : le bloc ne suffisait pas |
+| b-09 | en partie | 3 : égarées par un voisin | 3 : égarées par un voisin |
+| c-07 | en partie | 3 : le bloc ne suffisait pas | 3 : le bloc ne suffisait pas |
+| d-04 | en entier | 3 : une autre raison | 1 : une autre raison |
+
+- **Le fait est toujours vu, puis écarté** : 6 réponses sur 6 pour b-01 et b-04, alors que l'en-tête dit maintenant qu'un tel passage compte, même si le code ne le montre pas.
+- **Un bloc à moitié juste égare toujours** : 5 réponses sur 6 pour b-05 et b-09, alors que l'en-tête dit qu'un passage voisin ne dit rien de la tâche.
+- Sur d-02, les trois réponses ne sont plus rangées parmi celles qui écartent le fait : elles échouent pour une autre raison. Un seul lecteur, une seule tâche.
+
+**Ce que l'essai dit.**
+1. **Le texte de l'en-tête n'est pas le levier.** Dire à l'agent de tenir compte d'un passage ne suffit pas : sur b-01 et b-04, il lit le fait et ne le suit pas.
+2. **Deux problèmes restent, que l'en-tête ne règle pas :**
+   - ce que le bloc porte : quand il ne dit le fait qu'en partie (b-05, b-09, c-07), aucune réponse n'est juste, avec F comme avec H (0 sur 9), et la plupart sont égarées ;
+   - le poids que l'agent donne à un fait qu'il a lu : sur trois tâches où le bloc le dit en entier (b-01, b-04, d-02), aucune réponse juste non plus (0 sur 9 avec F, 0 sur 9 avec H).
+3. **Une seule chose a marché jusqu'ici** : le fait donné dans la demande elle-même (13 réponses justes sur 15, annexe 13). La mémoire jointe arrive à côté de la demande, comme une donnée, parmi d'autres passages (de 4 à 8 sur ces dix tâches) : l'agent ne lui donne pas le même poids.
+4. **La correction n'est pas gardée.** #333 est fermée sans fusion ; sa branche reste, avec le commit de l'essai.
+5. **Deux pistes, aucune conçue** : joindre moins et plus sûr (un seuil de proximité, moins de passages), pour ne plus égarer ; présenter le fait comme une décision datée plutôt que comme un extrait de conversation. Les prouver demande des tâches neuves, que cette copie de test n'a plus.
+
+**Les coûts de la journée**, au tarif de l'API :
+
+| | relevé |
+|---|---|
+| l'examen (table plus haut) | 265,10 $ |
+| l'analyse d'après coup du lot de plus | 1,02 $ |
+| l'essai : 30 passages | 35,35 $ |
+| l'essai : la notation (20 appels) | 17,84 $ |
+| l'essai : l'analyse d'après coup (7 appels) | 2,40 $ |
+| **en tout** | **321,71 $** |
+
+Annoncé : environ 190 $ le matin (280 $ au plus), puis environ 50 $ de plus pour l'essai (320 $ au total). L'essai a coûté 55,59 $.
+
 ## La suite : cinq promesses, et où en est chacune
 
 David, le 11/12 vers 10 h 40 : il veut pouvoir dire aux équipes de développement que Leon fait gagner des tokens, rend l'assistant plus efficace, évite de lui réexpliquer le contexte, aide à travailler en équipe et marche avec plusieurs outils. « Est-ce qu'on arrive à ça ou pas encore ? Si on n'y arrive pas, mets un plan d'étape. » Réponse : pas encore. Le plan ci-dessous est celui qu'il a validé (« ok go »).
 
 | Promesse | Ce qui existe | Ce qui est mesuré | Où on en est |
 |---|---|---|---|
-| Une IA plus efficace | la mémoire jointe au premier message (#331) | le plafond : 13 réponses justes sur 15 quand le fait arrive, contre 5 sur 18 ; un premier essai raté (8 sur 15) | cet examen |
-| Moins de tokens | rien de dédié | le bloc de départ : environ 10 % de moins (annexe 07, un passage par tâche) ; l'arrêt : 27 % de plus (annexe 12) ; la mémoire jointe : le même coût (annexe 15) | non prouvé |
+| Une IA plus efficace | la mémoire jointe au premier message (#331), en brouillon | le plafond : 13 réponses justes sur 15 quand le fait est donné dans la consigne, contre 5 sur 18 ; la mémoire jointe : 26 sur 51 contre 20 sans, critère échoué (cet examen) ; l'en-tête corrigé : sans effet (l'essai) | non prouvé : un gain concentré sur quatre tâches |
+| Moins de tokens | rien de dédié | le bloc de départ : environ 10 % de moins (annexe 07, un passage par tâche) ; l'arrêt : 27 % de plus (annexe 12) ; la mémoire jointe : le même coût (cet examen, 69 passages de chaque côté) | non prouvé |
 | Ne plus réexpliquer | le bloc de départ, la mémoire jointe | jamais mesuré : les tâches des mesures ont des consignes de 3 à 10 lignes, qui se suffisent | non prouvé |
 | Travailler en équipe | ouvrir ses fils de code à un coéquipier (0109, depuis le 01/12) | jamais essayé à deux : toutes les mesures portent sur la mémoire d'une seule personne | non prouvé |
-| Plusieurs outils | la capture et le bloc de départ pour Claude Code, Codex, Cursor et Antigravity ; la mémoire jointe pour Claude Code seulement | un essai réel par outil (annexes 03 à 05) ; toutes les mesures sont sur Claude Code | non prouvé |
+| Plusieurs outils | la capture et le bloc de départ pour Claude Code, Codex, Cursor et Antigravity ; la mémoire jointe pour Claude Code seulement | un essai réel par outil (annexes 03 à 05) ; toutes les mesures sont sur Claude Code ; dans Codex, ni rappel ni lecture (essai du 11/12, plus bas) | non prouvé |
 
-**Le plan, dans l'ordre.**
-1. **Aujourd'hui** : finir cet examen. S'il passe, fusionner #328, #330, #331 et #332, sur le oui de David et avec ses mots pour le texte de l'accord.
+**Le plan, dans l'ordre** (mis à jour le 11/12 au soir, après l'examen et l'essai).
+1. **Fait le 11/12** : cet examen, qui échoue à son critère, et l'essai de l'en-tête, sans effet. Rien n'est fusionné.
+   - La mémoire jointe (#331) et son accord (#332) restent en brouillon tant que le gain n'est pas prouvé. #333 est fermée.
+   - Deux PR ne dépendent pas de ce résultat et attendent le oui de David : #328 (les passages entiers : le fait se lit dans 84 % des réponses du banc, contre 19 %) et #330 (un démarrage qui ne se tait plus).
 2. **Sans rien payer** :
    - un compteur d'usage par semaine ([`essais/compteur-usage.mjs`](../essais/compteur-usage.mjs)), fait le 11/12 : voir plus bas ;
    - un essai réel à deux (David et Amos), avec des fils ouverts de l'un à l'autre ;
    - l'essai d'un outil à l'autre, prévu depuis novembre (T37, annexe 06 du plan mère), commencé le 11/12 par Codex : voir plus bas.
-3. **Ne plus réexpliquer** : dix à quinze tâches à consigne courte (« reprends le travail d'hier sur… »), dans les cas G et F. De l'ordre de 100 à 130 $ (estimation, aux tarifs de cet examen). À annoncer et à faire valider avant de lancer.
-4. **L'équipe** : des tâches dont le fait n'est que dans les sessions d'un coéquipier. De l'ordre de 80 à 100 $ (estimation). Avant, une décision : aujourd'hui rien n'est ouvert sans un geste de l'auteur.
-5. **Les autres outils** : porter la mémoire jointe sur Codex et Cursor, qui reçoivent déjà un texte au premier message (2 à 3 jours, estimation), puis mesurer sur un second modèle.
+3. **La prochaine preuve demande une autre mémoire.** La copie de test n'a plus de fait neuf : 31 trouvés, tous pris. Deux sources : les sessions d'Amos, qui serviraient aussi la promesse « équipe », ou la mémoire de David dans quelques semaines. Avant de payer, choisir quoi mesurer : voir « Ce que l'essai dit » plus haut.
+4. **Ne plus réexpliquer** : dix à quinze tâches à consigne courte (« reprends le travail d'hier sur… »), dans les cas G et F. De l'ordre de 100 à 130 $ (estimation, aux tarifs de cet examen). À annoncer et à faire valider avant de lancer.
+5. **L'équipe** : des tâches dont le fait n'est que dans les sessions d'un coéquipier. De l'ordre de 80 à 100 $ (estimation). Avant, une décision : aujourd'hui rien n'est ouvert sans un geste de l'auteur.
+6. **Les autres outils** : d'abord réparer ce que l'essai de Codex a montré (le rappel qui n'arrive pas, la lecture qui ne marche pas). Porter la mémoire jointe sur Codex et Cursor n'a de sens qu'une fois son gain prouvé.
 
 **Le compteur d'usage, au 11/12** (les 117 sessions de Claude Code gardées sur le poste pour ce dépôt ; des comptes seulement) :
 

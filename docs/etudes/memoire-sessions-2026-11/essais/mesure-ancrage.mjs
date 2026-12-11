@@ -35,7 +35,7 @@
 //                                     [--lot a --eviter <fichiers>]  annexe 16 : un lot de dix tâches neuves, sur la copie
 //   node mesure-ancrage.mjs examen    --lots <fichiers> --sortie <fichier>  annexe 16 : les lots réunis, et leur protocole
 //   node mesure-ancrage.mjs grand     [--avec <fichier>]    annexe 16 : le relevé du grand test, en nombres
-//   node mesure-ancrage.mjs pourquoi  [--parallele 3]       annexe 16 : pourquoi des réponses F sont fausses, par un lecteur à part
+//   node mesure-ancrage.mjs pourquoi  [--cas H] [--parallele 3]  annexe 16 : pourquoi des réponses F (ou H) sont fausses, par un lecteur à part
 //   node mesure-ancrage.mjs controler vérifie les tâches de T68 sans en montrer le texte
 //   node mesure-ancrage.mjs chercher  le fait de chaque tâche mémoire remonte-t-il avec les mots de sa consigne ?
 //   node mesure-ancrage.mjs donner    --sortie <fichier> [--taches t68-01,t68-05] [--juger oui]  annexe 13 : les tâches
@@ -2350,13 +2350,13 @@ function validerPourquoi(objet, fausses) {
 
 // Le bloc qu'un passage F de la tâche a reçu, refait : le crochet de message de la CLI mesurée, lancé à la main dans un
 // clone neuf sur la branche du passage, avec sa consigne. Jamais montré.
-async function blocDe(tache, plan, commit) {
+async function blocDe(tache, plan, commit, cas = 'F') {
   const tmp = await realpath(await mkdtemp(join(tmpdir(), 'bloc-')));
   const dir = join(tmp, 'depot');
   try {
     await cloner(dir, commit, brancheDe(tache));
-    const entree = { session_id: randomUUID(), cwd: dir, hook_event_name: 'UserPromptSubmit', prompt: consigneDe(tache, 'F', plan) };
-    const r = await run('/bin/sh', ['-c', `${cliMesuree('F')} reminder`], { cwd: dir, input: JSON.stringify(entree), env: envPassage(), timeout: 60_000 });
+    const entree = { session_id: randomUUID(), cwd: dir, hook_event_name: 'UserPromptSubmit', prompt: consigneDe(tache, cas, plan) };
+    const r = await run('/bin/sh', ['-c', `${cliMesuree(cas)} reminder`], { cwd: dir, input: JSON.stringify(entree), env: envPassage(), timeout: 60_000 });
     return r.stdout;
   } finally {
     await rm(tmp, { recursive: true, force: true });
@@ -2366,6 +2366,9 @@ async function blocDe(tache, plan, commit) {
 async function pourquoi(opt) {
   if (!opt.fichier) throw new Error("--fichier : le fichier de l'examen, déjà noté");
   if (!REPLIQUE) throw new Error(SANS_REPLIQUE);
+  // Le cas dont on reprend les réponses fausses : F (l'examen), ou H (l'essai de l'en-tête, noté avec F).
+  const cas = opt.cas ?? 'F';
+  if (!['F', 'H'].includes(cas)) throw new Error('--cas : F ou H');
   const plan = await chargerTaches(opt);
   const ici = rangement(plan);
   const commit = await commitMesure(plan.commit);
@@ -2373,11 +2376,14 @@ async function pourquoi(opt) {
   const rangees = join(ici, 'pourquoi');
   await mkdir(rangees, { recursive: true, mode: 0o700 });
   const parId = Object.fromEntries(notes.levee.parTache.map((l) => [l.id, l]));
-  // Les tâches mémoire où il y a quelque chose à comprendre : G rate, ou une réponse F est fausse.
-  const choisies = plan.taches.filter((t) => t.memoire === true && (parId[t.id].G.justes <= 1 || parId[t.id].F.justes < parId[t.id].F.notes.length));
+  // Les tâches mémoire où il y a quelque chose à comprendre : G rate (quand il est noté ici), ou une réponse du cas est fausse.
+  const choisies = plan.taches.filter((t) => {
+    const l = parId[t.id];
+    return t.memoire === true && ((l.G && l.G.justes <= 1) || l[cas].justes < l[cas].notes.length);
+  });
   const faussesDe = (t) =>
     Object.entries(notes.correspondance[t.id])
-      .filter(([e, nom]) => nom.startsWith('F-') && notes.retenues[t.id][e]?.verdict !== 'juste')
+      .filter(([e, nom]) => nom.startsWith(`${cas}-`) && notes.retenues[t.id][e]?.verdict !== 'juste')
       .map(([e, nom]) => ({ e, nom }))
       .sort((a, b) => a.nom.localeCompare(b.nom));
   const fichierDe = (t) => join(rangees, `${t.id}.json`);
@@ -2385,9 +2391,9 @@ async function pourquoi(opt) {
   await enParallele(choisies, Number(opt.parallele ?? 3), async (t) => {
     if (existsSync(fichierDe(t))) return console.log(`${t.id} : déjà fait`);
     const fausses = faussesDe(t);
-    const bloc = await blocDe(t, plan, commit);
+    const bloc = await blocDe(t, plan, commit, cas);
     const refait = releverMemoire(bloc, t);
-    const releve = (await lire(t.id, 'F-1'))?.memoire_jointe ?? {};
+    const releve = (await lire(t.id, `${cas}-1`))?.memoire_jointe ?? {};
     const fichiers = {
       'tache.md': `${consigneMd(t, plan)}\n## Les preuves du fait\n\n${t.preuves.map((p) => `- ${p}`).join('\n')}\n`,
       'bloc.txt': bloc,
@@ -2414,7 +2420,7 @@ async function pourquoi(opt) {
   const causes = Object.fromEntries(CAUSES.map((c) => [c, 0]));
   const suffisant = { oui: 0, non: 0 };
   let faites = 0;
-  console.log('\ntâche G F | le bloc dit le fait (place) | consigne et fait suffisent | cause de chaque réponse F fausse');
+  console.log(`\ntâche et réponses justes | le bloc dit le fait (place) | consigne et fait suffisent | cause de chaque réponse ${cas} fausse`);
   for (const t of choisies) {
     if (!existsSync(fichierDe(t))) continue;
     const d = JSON.parse(await readFile(fichierDe(t), 'utf8'));
@@ -2424,12 +2430,12 @@ async function pourquoi(opt) {
     for (const r of Object.values(d.reponses)) causes[r.cause] += 1;
     const l = parId[t.id];
     console.log(
-      `${t.id} ${l.G.justes}/${l.G.notes.length} ${l.F.justes}/${l.F.notes.length} | ${d.bloc}${d.place === null ? '' : ` (${Math.round(d.place)} %)`}${d.bloc_refait.comme_au_passage ? '' : ' [bloc refait différent du passage]'} | ${d.suffisant} | ${Object.entries(d.reponses).map(([nom, r]) => `${nom} ${r.cause}`).join(', ') || '—'}`,
+      `${t.id} ${['G', 'F', 'H'].filter((c) => l[c]).map((c) => `${c} ${l[c].justes}/${l[c].notes.length}`).join(' ')} | ${d.bloc}${d.place === null ? '' : ` (${Math.round(d.place)} %)`}${d.bloc_refait.comme_au_passage ? '' : ' [bloc refait différent du passage]'} | ${d.suffisant} | ${Object.entries(d.reponses).map(([nom, r]) => `${nom} ${r.cause}`).join(', ') || '—'}`,
     );
   }
   const couts = existsSync(join(rangees, 'couts.jsonl')) ? (await readFile(join(rangees, 'couts.jsonl'), 'utf8')).split('\n').filter(Boolean) : [];
   console.log(`\n${faites}/${choisies.length} tâches analysées ; le bloc dit le fait : ${BLOCS_DITS.map((b) => `${b} ${blocs[b]}`).join(', ')} ; consigne et fait suffisent : oui ${suffisant.oui}, non ${suffisant.non}`);
-  console.log(`causes des ${Object.values(causes).reduce((s, n) => s + n, 0)} réponses F fausses : ${CAUSES.map((c) => `${c} ${causes[c]}`).join(', ')}`);
+  console.log(`causes des ${Object.values(causes).reduce((s, n) => s + n, 0)} réponses ${cas} fausses : ${CAUSES.map((c) => `${c} ${causes[c]}`).join(', ')}`);
   console.log(`analyse : ${couts.reduce((s, l) => s + (JSON.parse(l).cout ?? 0), 0).toFixed(2)} $ au tarif API (${couts.length} appels)`);
 }
 

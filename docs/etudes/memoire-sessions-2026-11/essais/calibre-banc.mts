@@ -48,7 +48,7 @@ for (const forme of ['question', 'mots'] as const) {
   }
   const sous = (t: number) => dBon.filter((d) => d < t).length;
   console.log(
-    `${forme} : ${dBon.length} faits ; distance au bon passage : ${quantiles(dBon)} ; sous 0,40 : ${sous(0.4)}, 0,42 : ${sous(0.42)}, 0,45 : ${sous(0.45)}, 0,50 : ${sous(0.5)} ; bon passage au rang 1 : ${rangs.filter((r) => r === 1).length}, dans les 3 : ${rangs.filter((r) => r <= 3).length}, dans les 9 : ${rangs.filter((r) => r <= 9).length} ; distance du plus proche : ${quantiles(dPremier)}`,
+    `${forme} : ${dBon.length} faits ; distance au bon passage : ${quantiles(dBon)} ; sous 0,40 : ${sous(0.4)}, 0,42 : ${sous(0.42)}, 0,45 : ${sous(0.45)}, 0,50 : ${sous(0.5)} ; bon passage au rang 1 : ${rangs.filter((r) => r === 1).length}, ${[3, 4, 5, 6, 7, 9, 12].map((k) => `dans les ${k} : ${rangs.filter((r) => r <= k).length}`).join(', ')} ; distance du plus proche : ${quantiles(dPremier)}`,
   );
 }
 const plan = JSON.parse(readFileSync(join(homedir(), 'leon-mesure', 't68', 'taches.json'), 'utf8'));

@@ -111,10 +111,20 @@ Au tarif de l'API, d'après les relevés des annexes 12 et 15 :
 
 ## Le journal
 
-- **11/12, 9 h 50. David : « Oui pour le gros test. »** Le protocole ci-dessus était poussé depuis 9 h 40 (`0911abb2`).
+- **11/12, vers 8 h 40. David : « Oui pour le gros test. »** Le protocole ci-dessus était poussé depuis 8 h 36 (`0911abb2`).
 - **Un essai à blanc de toute la chaîne**, avec un faux `claude` qui écrit des tâches factices : deux lots, une réécriture, le fichier de l'examen (20 tâches, 120 passages), un passage, sa vérification, son clone effacé, le relevé. Gratuit.
 - **Les essais payants avant de lancer** (0,14 $) : le rédacteur écrit son brouillon, une autre écriture lui est refusée, et il lit la copie de test ; la sonde G montre le bloc de départ et aucune mémoire jointe (344 caractères rendus par le crochet : le rappel) ; la sonde F montre le bloc de départ et la mémoire jointe (5 910 caractères, 3 sources, 6 passages), et le modèle dit avoir reçu un bloc fermé de 3 sources et 6 passages.
 - **Les deux crochets lancés à la main** sur une tâche de T68 : en F, 8 246 caractères rendus, les deux preuves du fait ; en G, 501 caractères, aucune mémoire jointe.
+
+- **Une piste, avant même le lot de réglage** (8 h 50, gratuit). Un nouveau relevé ([`essais/reglage-bloc.mts`](../essais/reglage-bloc.mts)) dit, pour chaque preuve d'un fait, où elle est quand le bloc ne la porte pas. Sur les six tâches mémoire de T68 :
+  - le bloc d'aujourd'hui porte 10 preuves sur 13 ; une treizième n'est dans aucun passage de la copie ;
+  - les deux qui manquent, celles de t68-08, sont dans des passages classés quatrième et cinquième de tout le dépôt par le sens. Ils sont dans la session du meilleur passage, mais une recherche ne rend que trois passages par source : le bloc donnait leur place à deux autres sessions, moins proches.
+  - Une session de code est longue (68 passages en moyenne sur la copie), et un fait s'y dit en plusieurs messages. Trois passages par source conviennent à un mail ou à un ticket, pas à elle.
+- **La variante « les plus proches »**, codée à part (branche locale `david/premier-message-proches`, côté serveur seulement) : les douze passages les plus proches par le sens, d'où qu'ils viennent, entrent dans cet ordre tant qu'ils tiennent ; le meilleur garde la suite de son message.
+  - Sur T68 : 12 preuves sur 13 dans le bloc, et les trois de t68-08.
+  - Sur le banc (140 questions dont le passage de la réponse est connu, par le sens seul, à place égale, [`essais/banc-formes-bloc.mts`](../essais/banc-formes-bloc.mts)) : le passage de la réponse est dans le bloc 83 fois, contre 71 par trois sources.
+  - Ces deux relevés ne viennent pas du lot de réglage : T68 et le banc sont des données d'avant, et aucune tâche de l'examen n'existe encore. La règle « au vu de ce lot, et de lui seul » voulait dire : jamais au vu de l'examen. Elle tient.
+- **La règle pour la retenir, écrite avant de voir le lot de réglage** : la variante remplace le bloc d'aujourd'hui si, sur les tâches mémoire du lot a, elle porte toutes les preuves pour au moins autant de tâches que lui, et au moins autant de preuves en tout. Sinon le bloc reste celui de l'annexe 15.
 
 ## Le résultat
 

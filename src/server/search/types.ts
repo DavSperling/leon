@@ -31,6 +31,8 @@ export type PassageHit = {
   turnId: string;
   // Extrait du passage ; les mots trouvés sont entourés de HIGHLIGHT_START et HIGHLIGHT_END (src/lib/highlight.ts).
   snippet: string;
+  // Le texte entier du passage, sans marqueurs : seulement quand la recherche le demande (`wholePassages`).
+  text?: string;
   ts: Date;
   authorName: string | null;
   // Le rôle de son tour, que le rendu dit pour une coulisse (render.ts) ; null si la base ne le rend pas.

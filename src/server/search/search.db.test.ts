@@ -31,7 +31,12 @@ const daysAgo = (days: number) => new Date(NOW.getTime() - days * DAY);
 function search(
   ctx: TenantContext,
   query: string,
-  extra: { filters?: SearchFilters; page?: number; embedder?: Embedder | null } = {},
+  extra: {
+    filters?: SearchFilters;
+    page?: number;
+    embedder?: Embedder | null;
+    wholePassages?: boolean;
+  } = {},
 ): Promise<SearchPage> {
   return searchPassages(ctx, { query, now: NOW, ...extra });
 }
@@ -905,6 +910,25 @@ describe('vecteurs', () => {
         .filter((part) => part.hit)
         .map((part) => part.text),
     ).toEqual(['budget']);
+  });
+
+  it('ne montrent que le début d’un passage qui ne contient aucun mot de la requête ; wholePassages rend son texte entier', async () => {
+    const { alice } = await team();
+    const text =
+      'Réunion décalée après échéance : équipe prévenue, réponse espérée bientôt, décision déjà arrêtée côté général, délai négocié, clôture repoussée à février, numéro vérifié.';
+    await seedIndexed(alice, { title: 'Compte rendu', turns: [{ text }] });
+    // Sans accents : le plein texte ne rapproche aucun mot, le factice les rapproche tous.
+    const query =
+      'reunion decalee apres echeance equipe prevenue reponse esperee bientot decision deja arretee cote general delai negocie cloture repoussee fevrier numero verifie';
+
+    const excerpt = (await search(alice, query, { embedder: factice })).hits[0]?.passages[0];
+    // L'extrait n'a aucun mot trouvé autour duquel se centrer : il s'arrête aux douze premiers mots du passage.
+    expect(excerpt?.snippet).toContain('Réunion décalée');
+    expect(excerpt?.snippet).not.toContain('février');
+    expect(excerpt?.text).toBeUndefined();
+
+    const whole = await search(alice, query, { embedder: factice, wholePassages: true });
+    expect(whole.hits[0]?.passages[0]?.text).toBe(text);
   });
 
   it('ne rendent pas des passages sans rapport avec la requête', async () => {

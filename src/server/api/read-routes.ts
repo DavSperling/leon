@@ -41,12 +41,22 @@ import { type ApiEnv, requireApiToken } from './require-api-token';
 // - /chercher : la recherche existante, bornée au dépôt du projet par le filtre `depot`, qui ne vient que des
 //   paramètres (search.ts) : la requête ne peut pas l'élargir. Sans paramètre `type` : les appels d'outils ne viennent
 //   que demandés dans la requête, par `type:"tool call"` (décision d'Amos du 18/11). Une page, sans pages. Une session
-//   trouvée cite son fil et ses PR, comme au MCP.
+//   trouvée cite son fil et ses PR, comme au MCP. Les premiers passages se rendent entiers (WHOLE_PASSAGES_CHARS) :
+//   la CLI n'a pas d'outil pour lire la suite d'un extrait.
 // - /versions : l'historique d'un fil ou d'une leçon, sans aucune restauration (D33 : le site seul restaure).
 // - /lecons : les leçons du dépôt et celles sans dépôt, ou une seule par son id ; aucune écriture : les leçons
 //   s'écrivent sur le site seulement (D37).
 
 type ReadBody = { session?: string; outil?: CodeSessionKind; usages: string[] };
+
+// La place des passages entiers dans la réponse de `leon search`, mesurée le 10/12/2026.
+// - Sur 46 recherches faites avec les mots de tâches réelles (mesure T68) : 86 % des extraits rendus ne montraient que
+//   les douze premiers mots de leur passage, et le bon passage, quand il était rendu, était 17 fois sur 21 parmi les 8
+//   premiers. 8 passages de 1 200 caractères (chunk.ts) en font 10 000.
+// - Sur 280 recherches d'un banc d'essai (entreprise fictive, vrais vecteurs, 140 faits) : le fait se lit dans 19 % des
+//   réponses avec les extraits, 80 % à 6 000 caractères, 84 % à 10 000, 85 % à 15 000 et 86 % sans limite. Six passages
+//   par source au lieu de trois n'y changent rien à budget égal.
+const WHOLE_PASSAGES_CHARS = 10_000;
 
 const limit = bodyLimit({
   maxSize: READ_BODY_MAX_BYTES,
@@ -95,10 +105,11 @@ export const readRoutes = new Hono<ApiEnv>()
         filters: { depot: body.projet },
         page: 1,
         embedder: getEmbedder(env),
+        wholePassages: true,
       });
       await logHits(lecteur, page, journal);
       await mentionThreads(lecteur, page);
-      return renderSearch(page, 1, false);
+      return renderSearch(page, 1, false, WHOLE_PASSAGES_CHARS);
     }),
   )
   .post('/versions', requireApiToken, limit, (c) =>

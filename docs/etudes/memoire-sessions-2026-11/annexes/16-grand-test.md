@@ -2,10 +2,11 @@
 
 11 décembre 2026 · David (avec Claude) · suite de l'[annexe 15](15-memoire-au-premier-message.md)
 
-> David, le 11/12 au matin, devant le résultat de l'annexe 15 (8 réponses justes sur 15, pour un seuil de 10) et la proposition de rejouer les trois mêmes tâches : « Il faut faire un plus gros test ! » Cette annexe fixe ce test avant de le lancer. Rien n'y est encore mesuré.
+> David, le 11/12 au matin, devant le résultat de l'annexe 15 (8 réponses justes sur 15, pour un seuil de 10) et la proposition de rejouer les trois mêmes tâches : « Il faut faire un plus gros test ! » Cette annexe a fixé ce test avant de le lancer ; le résultat est plus bas.
 
 ## En bref
 
+- **Le résultat, au premier regard (11/12, 14 h) : entre deux.** Sur les 14 tâches mémoire, 23 réponses justes sur 42 avec la mémoire jointe, 18 sans ; p = 0,088, pour un seuil de 0,05. Le critère ne passe pas et n'échoue pas : la règle écrite avant demande un lot de plus, en cours.
 - **Plus gros en tâches, pas en passages.** Le test de l'annexe 15 reposait sur trois tâches, et la correction faite depuis a été écrite en les connaissant. Les rejouer, même cinquante fois, ne prouverait rien de plus.
 - **Trente tâches neuves**, écrites par le rédacteur non capté de T68 : dix pour régler ce que Leon joint, sans rien payer ; vingt pour l'examen, que personne ne regarde avant.
 - **L'examen compare deux cas qui ne diffèrent que par la mémoire jointe** : la même copie de test, la même CLI, le même serveur, avec et sans l'usage `extraits`. Trois passages par tâche et par cas : 120 passages, contre 29 dans l'annexe 15.
@@ -149,9 +150,99 @@ Au tarif de l'API, d'après les relevés des annexes 12 et 15 :
 - **L'examen porte donc sur 18 tâches, et pas 20** : 14 tâches mémoire et 4 témoins, 108 passages. C'est la règle écrite pour un lot incomplet : gardé tel quel, et le test par échange vaut pour le nombre de tâches qu'il y a. Avec 14 tâches mémoire au lieu de 16, il voit un peu moins bien un effet moyen.
 - **Les trois lots ont coûté 53,53 $**, pour environ 50 attendus.
 
+- **La première moitié de l'examen** (9 h 17 à 11 h 43) : les 60 passages du lot b, tous valides, aucun à refaire. 65,56 $.
+- **La seconde moitié** (11 h 44 à 13 h 38) : les 48 passages du lot c, tous valides, aucun à refaire. 51,91 $.
+- **Les 108 passages, avant toute note** :
+
+  | | G, sans la mémoire jointe | F, avec |
+  |---|---|---|
+  | passages | 54 | 54 |
+  | le bloc de départ est arrivé | 54 | 54 |
+  | la mémoire est jointe | 0 | 54 |
+  | départs relancés, passages à refaire | 0 | 0 |
+  | le coût d'un passage | 1,10 $ | 1,08 $ |
+  | sa durée, ses tours | 6,7 min, 40,7 tours | 6,6 min, 40,1 tours |
+  | l'agent lit la mémoire de lui-même | 1 | 1 |
+  | le contrôle des types passe | 49 | 51 |
+
+  - Ce que le bloc portait, relevé par les passages F eux-mêmes : toutes les preuves du fait pour 11 tâches mémoire sur 14, une partie pour 3, aucune pour 0. Les trois passages d'une tâche ont reçu le même bloc.
+  - Un passage coûte 1,09 $ en moyenne, pour 0,83 $ attendu : 117,47 $ les 108, quand 120 devaient en coûter 100.
+- **La notation commence à 13 h 39** : deux correcteurs par tâche, trois à la fois, sur les six réponses mêlées de chaque tâche.
+
 ## Le résultat
 
-À venir.
+### Le premier regard : entre deux (11/12, 13 h 56)
+
+- **Sur les 14 tâches mémoire : 23 réponses justes sur 42 avec la mémoire jointe, 18 sans.** L'écart est de 5 réponses ; le test par échange donne p = 0,088. Le critère ne passe pas (il fallait moins de 0,05) et n'échoue pas (il fallait plus de 0,25) : la règle écrite avant demande un lot de plus.
+- **Le garde-fou passe** : sur les 4 tâches témoins, 11 réponses justes sur 12 avec, 10 sans.
+
+| tâche | nature | sans (G) | avec (F) | preuves du fait dans le bloc |
+|---|---|---|---|---|
+| b-01 | mémoire | 0 sur 3 | 0 sur 3 | toutes (2 sur 2) |
+| b-03 | mémoire | 0 | **2** | toutes (2 sur 2) |
+| b-04 | mémoire | 0 | 0 | toutes (2 sur 2) |
+| b-05 | mémoire | 0 | 0 | 1 sur 2 |
+| b-07 | mémoire | 0 | **3** | toutes (2 sur 2) |
+| b-08 | mémoire | 2 | 1 | toutes (2 sur 2) |
+| b-09 | mémoire | 1 | 0 | 1 sur 2 |
+| b-10 | mémoire | 3 | 2 | toutes (2 sur 2) |
+| c-01 | mémoire | 3 | 3 | toutes (3 sur 3) |
+| c-03 | mémoire | 3 | 3 | toutes (3 sur 3) |
+| c-04 | mémoire | 0 | **3** | toutes (2 sur 2) |
+| c-05 | mémoire | 3 | 3 | toutes (3 sur 3) |
+| c-07 | mémoire | 0 | 0 | toutes (3 sur 3) |
+| c-08 | mémoire | 3 | 3 | 1 sur 3 |
+| **les 14** | | **18 sur 42** | **23 sur 42** | |
+| b-02 | témoin | 3 | 2 | |
+| b-06 | témoin | 3 | 3 | |
+| c-02 | témoin | 1 | 3 | |
+| c-06 | témoin | 3 | 3 | |
+| **les 4** | | **10 sur 12** | **11 sur 12** | |
+
+**Ce que la table montre.**
+- **Trois tâches basculent** (b-03, b-07, c-04) : de 0 réponse juste sur 9 à 8 sur 9.
+- **Huit ne bougent pas** : quatre à 3 sur 3 des deux côtés, quatre à 0 sur 3 des deux côtés.
+- **Trois perdent une réponse** (b-08, b-09, b-10) : 6 sur 9 sans, 3 sur 9 avec.
+- Le test ne repose donc que sur six tâches : les huit autres sont au plancher ou au plafond dans les deux cas, et un échange n'y change rien.
+
+**Les relevés sans seuil.**
+- **Sur les huit tâches que G rate** (au plus une réponse juste sur trois) : 8 réponses justes sur 24 avec, 1 sur 24 sans. Ces tâches sont choisies sur leur résultat : ce n'est pas un critère.
+- **Le mécanisme ne se voit pas net.** Quand le bloc portait toutes les preuves du fait : 20 réponses justes sur 33, contre 14 sur 33 sans la mémoire jointe pour les mêmes tâches. Quand il n'en portait qu'une partie : 3 sur 9, contre 4 sur 9.
+- **Trois tâches ont reçu toutes leurs preuves et n'ont aucune réponse juste**, avec ou sans (b-01, b-04, c-07). Soit porter les preuves ne suffit pas à ce que l'agent s'en serve, soit ces tâches ne se réussissent pas même avec le fait. Ce test ne sait pas dire lequel : il n'a pas de cas « le fait donné » (annexe 13).
+- **Le coût est le même** : 1,08 $ le passage avec, 1,10 $ sans ; 40,1 tours contre 40,7 ; 6,6 minutes contre 6,7.
+- **L'agent ne lit pas la mémoire de lui-même** : 1 passage sur 54 dans chaque cas.
+- **La notation** (13 h 39 à 13 h 55) : les deux correcteurs donnent le même verdict pour 103 réponses sur 108, 5 sont arbitrées. 33,39 $.
+
+**Ce que ça dit, et ne dit pas.**
+- Le gain n'est pas prouvé au seuil fixé. Si la mémoire jointe ne changeait rien, un écart au moins aussi grand sortirait une fois sur onze.
+- Ce n'est pas le « 13 sur 15 » du fait donné : là où G rate, F répond juste une fois sur trois.
+- Rien ne se casse : sur les six tâches mémoire que G réussit et les quatre témoins, 26 réponses justes sur 30 avec, 27 sans.
+
+**Les coûts à ce stade**, au tarif de l'API :
+
+| | relevé | attendu |
+|---|---|---|
+| les trois lots de tâches | 53,53 $ | environ 50 $ |
+| 108 passages | 117,47 $ | environ 100 $ pour 120 |
+| la notation | 33,39 $ | environ 35 $ |
+| les essais et les sondes | 0,50 $ | environ 3 $ |
+| **en tout** | **204,89 $** | **environ 190 $** |
+
+### Le lot de plus
+
+- **Son écriture est lancée à 13 h 58**, par le même rédacteur, avec les 28 faits déjà pris à éviter (ceux de T68 et des lots a, b et c). Au plus 25 $. Le code mesuré ne bouge pas : le serveur est resté au commit `95e33e42`, la CLI est la même.
+- **Ce qu'il lui faut pour que le tout passe**, calculé sur les 14 tâches déjà notées ([`essais/grand-test-lot-de-plus.mjs`](../essais/grand-test-lot-de-plus.mjs)) :
+
+  | le lot de plus apporte… | p sur le tout |
+  |---|---|
+  | des tâches qui ne bougent pas, et rien d'autre | 0,088 : échoue |
+  | une tâche qui bascule (0 sur 3 → 3 sur 3) | 0,015 : passe |
+  | une tâche qui bascule à moitié (0 → 2) | 0,030 : passe |
+  | une tâche qui bascule, et une qui perd une réponse | 0,043 : passe |
+  | une tâche qui bascule, et deux qui perdent une réponse | 0,092 : échoue |
+
+  - Sur les 14 premières tâches, trois ont basculé et trois ont perdu une réponse. Au même rythme, huit tâches de plus donnent une chance sur deux environ.
+- **Son coût** (aux tarifs relevés : 17,84 $ l'écriture d'un lot, 1,09 $ le passage, 1,86 $ la notation d'une tâche) : environ 102 $ pour dix tâches, 85 $ pour huit, 68 $ pour six. Le total irait de 273 à 307 $, pour un plafond validé de 280 $ : **les passages du lot de plus attendent l'accord de David** dès que le total dépasse ce plafond.
 
 ## La suite : cinq promesses, et où en est chacune
 
@@ -194,7 +285,12 @@ David, le 11/12 vers 10 h 40 : il veut pouvoir dire aux équipes de développeme
 - dans le dossier du projet que Codex tient pour sûr : le bloc de Leon arrive, avec ses 8 fils, bien fermé (15 301 tokens d'entrée, contre 14 126 sans lui) ;
 - dans un clone neuf du même dépôt : rien n'arrive, et rien ne le dit. Le crochet de Leon, lancé à la main dans ce clone, rend bien son bloc (3 743 caractères) : c'est Codex qui ne lance pas les crochets dans un dossier qu'on ne lui a pas déclaré sûr.
 - Pour qui travaille par worktrees, comme David, chaque nouveau dossier est dans ce cas. À dire dans l'installation et dans la documentation, et à signaler par Leon quand il peut le voir.
-- Les réglages de Codex gardent une validation pour trois crochets de Leon (démarrage, tour, fin), datée du 06/11. Celui du message, ajouté depuis, n'en a pas : le rappel ne tourne sans doute pas dans Codex. À vérifier.
-- Pas fait : la lecture de la mémoire depuis Codex (son bac à sable coupe le réseau par défaut), Cursor et Antigravity (il faut leurs applications), et la double capture.
+- Les réglages de Codex gardent une validation pour trois crochets de Leon (démarrage, tour, fin), datée du 06/11. Celui du message, ajouté depuis, n'en a pas, et **le rappel n'arrive pas dans Codex** (vérifié le 11/12 à 13 h 42) :
+  - lancé à la main, le crochet de message rend bien son rappel (613 caractères) pour un message donné ;
+  - Codex, à qui on envoie ce même message, dit avoir le bloc de départ et pas le rappel, et son entrée ne grossit pas (15 299 tokens, contre 15 277 pour une question plus courte et sans rappel possible) ;
+  - un crochet ajouté par une mise à jour de Leon reste donc éteint dans Codex tant que l'utilisateur ne l'a pas validé, et rien ne le lui dit. La mémoire jointe passerait par ce même crochet : à régler avant de la porter sur Codex.
+- **La lecture de la mémoire ne marche pas dans le bac à sable de Codex** (vérifié le 11/12 à 13 h 45, en lecture seule, des tailles seulement) : `leon thread`, lancé par Codex sur une branche qui a un fil, ne rend rien, quand la même commande lancée hors de Codex rend 1 412 caractères. Sur `main`, elle rend sur la sortie d'erreur les 64 caractères de son message « serveur injoignable » : le bac à sable de Codex coupe le réseau par défaut. L'agent apprend que la lecture est indisponible, sans pouvoir y remédier seul. L'outil MCP de Leon, qui passerait hors du bac à sable, n'est pas branché à Codex sur ce poste.
+- **Dans Codex aujourd'hui, Leon se réduit donc à la liste des fils au démarrage**, dans les seuls dossiers déclarés sûrs : ni rappel, ni lecture. Avant de promettre « plusieurs outils » : faire valider le crochet de message, donner à l'agent un chemin de lecture qui marche (l'outil MCP, ou le réseau pour la commande de Leon), et le dire dans l'installation.
+- Pas fait : Cursor et Antigravity (il faut leurs applications), et la double capture.
 
 **L'équipe : un préalable.** La spec du partage (01/12) note que les sessions de David sont rangées dans une autre organisation que celles d'Amos. Le partage ne joue qu'à l'intérieur d'une organisation : avant l'essai à deux, vérifier que les deux comptes y sont. Non vérifié : la production n'a pas été lue.

@@ -1,3 +1,4 @@
+import { parisTime } from '@/lib/agenda';
 import { htmlToText } from '../normalize';
 import type { ConnectorItem, ConnectorTurn } from '../types';
 import type { Folder } from './client';
@@ -82,10 +83,21 @@ export function threadsOf(messages: Message[], folder: Folder): ConnectorItem[] 
     .sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt));
 }
 
-// L'heure est en UTC (Graph la rend ainsi sans en-tête de fuseau) ; un autre fuseau garde son nom.
-function when(time: NonNullable<GraphEvent['start']>): string {
-  const local = time.dateTime.slice(0, 19);
-  return time.timeZone === 'UTC' ? `${local}Z` : `${local} (${time.timeZone})`;
+const WALL_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+// L'heure d'une réunion, lisible et en anglais : « Wed 2026-10-14, 11:00 (Paris time) ». Graph la rend en UTC sans
+// en-tête de fuseau : elle s'écrit à l'heure de Paris, comme le reste de l'interface (src/lib/agenda.ts). Un autre
+// fuseau garde son heure et son nom ; une valeur illisible reste telle quelle. L'Accueil relit ces lignes (agenda.ts).
+export function meetingTime(time: NonNullable<GraphEvent['start']>): string {
+  const instant = new Date(`${time.dateTime.slice(0, 19)}Z`);
+  const paris = time.timeZone === 'UTC' && !Number.isNaN(instant.getTime());
+  const wall = paris ? parisTime(instant) : time.dateTime.slice(0, 16);
+  const day = new Date(`${wall.slice(0, 10)}T12:00:00Z`);
+  if (!WALL_TIME.test(wall) || Number.isNaN(day.getTime())) {
+    return `${time.dateTime} (${time.timeZone})`;
+  }
+  const weekday = day.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
+  return `${weekday} ${wall.slice(0, 10)}, ${wall.slice(11)} (${paris ? 'Paris time' : time.timeZone})`;
 }
 
 const nameOf = (person: { name?: string | null; address?: string | null } | undefined) =>
@@ -106,18 +118,18 @@ export function eventToItem(event: GraphEvent): ConnectorItem | null {
   if (people.length === 0 && description === '') return null;
   const organizer = event.organizer?.emailAddress;
   const details = [
-    event.start && `Début : ${when(event.start)}`,
-    event.end && `Fin : ${when(event.end)}`,
-    event.location?.displayName && `Lieu : ${event.location.displayName}`,
-    nameOf(organizer) && `Organisateur : ${nameOf(organizer)}`,
-    people.length > 0 && `Participants : ${people.join(', ')}`,
-    event.isCancelled && 'Statut : annulée',
+    event.start && `Start: ${meetingTime(event.start)}`,
+    event.end && `End: ${meetingTime(event.end)}`,
+    event.location?.displayName && `Location: ${event.location.displayName}`,
+    nameOf(organizer) && `Organizer: ${nameOf(organizer)}`,
+    people.length > 0 && `Attendees: ${people.join(', ')}`,
+    event.isCancelled && 'Status: cancelled',
   ].filter((line): line is string => typeof line === 'string' && line !== '');
   const updatedAt = iso(event.lastModifiedDateTime);
   return {
     externalId: `event:${event.id}`,
     nature: 'reunion',
-    title: event.subject?.trim() || 'Sans objet',
+    title: event.subject?.trim() || 'No subject',
     url: event.webLink ?? null,
     updatedAt,
     origin: people.length > 0 ? { participants: people.join(', ') } : {},

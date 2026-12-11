@@ -81,11 +81,24 @@ async function recentMails(
   };
 }
 
-// « Début : 2026-11-17T09:00:00Z » : l'heure qu'écrit le connecteur Outlook quand Graph la rend en UTC.
-// shortcut: une heure dans un autre fuseau (« 2026-11-17T09:00:00 (Romance Standard Time) ») n'est pas lue ; il
+// « Start: Tue 2026-11-17, 10:00 (Paris time) » : l'heure qu'écrit le connecteur Outlook (meetingTime, map.ts) quand
+// Graph la rend en UTC. Les réunions relevées avant le 11/12/2026 gardent l'ancienne ligne, en UTC :
+// « Début : 2026-11-17T09:00:00Z ».
+// shortcut: une heure dans un autre fuseau (« Tue 2026-11-17, 09:00 (Romance Standard Time) ») n'est pas lue ; il
 // faudrait la table des fuseaux Windows, à ajouter si Graph en rend en pratique.
+const PARIS_LINE = (label: string) =>
+  new RegExp(`^${label}: \\w{3} (\\d{4}-\\d{2}-\\d{2}), (\\d{2}:\\d{2}) \\(Paris time\\)$`, 'm');
 const UTC_LINE = (label: string) =>
   new RegExp(`^${label} : (\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z)$`, 'm');
+const CANCELLED = /^(?:Status: cancelled|Statut : annulée)$/m;
+
+// L'heure de Paris d'une ligne (« 2026-11-17T10:00 »), au nouveau format ou à l'ancien ; null si elle manque.
+function parisLine(text: string, label: string, oldLabel: string): string | null {
+  const line = PARIS_LINE(label).exec(text);
+  if (line) return `${line[1]}T${line[2]}`;
+  const old = UTC_LINE(oldLabel).exec(text)?.[1];
+  return old ? parisTime(new Date(old)) : null;
+}
 
 export type OutlookEventRow = {
   id: string;
@@ -97,13 +110,12 @@ export type OutlookEventRow = {
 
 // Une réunion de l'agenda Outlook, à l'heure de Paris ; null quand son heure n'est pas lisible ou qu'elle est annulée.
 export function outlookRendezVous(row: OutlookEventRow): RendezVous | null {
-  const start = UTC_LINE('Début').exec(row.text)?.[1];
-  if (!start || /^Statut : annulée$/m.test(row.text)) return null;
-  const end = UTC_LINE('Fin').exec(row.text)?.[1];
+  const debut = parisLine(row.text, 'Start', 'Début');
+  if (!debut || CANCELLED.test(row.text)) return null;
   return {
-    titre: row.title?.trim() || 'Sans objet',
-    debut: parisTime(new Date(start)),
-    fin: end ? parisTime(new Date(end)) : null,
+    titre: row.title?.trim() || 'No subject',
+    debut,
+    fin: parisLine(row.text, 'End', 'Fin'),
     avec: row.participants,
     sourceId: row.id,
     outil: OUTLOOK,
@@ -112,10 +124,13 @@ export function outlookRendezVous(row: OutlookEventRow): RendezVous | null {
 }
 
 // Ses réunions Outlook des jours `days` : la dernière version de chacune (une réunion déplacée garde l'ancienne aussi,
-// normalize.ts empreinte chaque texte), filtrées sur leur heure de début, à un jour près, puis au jour près en JS.
+// normalize.ts empreinte chaque texte), filtrées sur le jour de leur début, à un jour près (l'ancienne ligne donne le
+// jour en UTC), puis au jour de Paris près en JS.
 async function outlookEvents(tx: Tx, ctx: TenantContext, days: string[]): Promise<RendezVous[]> {
-  const from = new Date(Date.parse(`${days[0]}T00:00:00Z`) - DAY_MS);
-  const to = new Date(Date.parse(`${days.at(-1)}T00:00:00Z`) + 2 * DAY_MS);
+  const day = (offset: number, base: string | undefined) =>
+    new Date(Date.parse(`${base}T00:00:00Z`) + offset * DAY_MS).toISOString().slice(0, 10);
+  const from = day(-1, days[0]);
+  const to = day(1, days.at(-1));
   const { rows } = await tx.execute<OutlookEventRow>(sql`
     select * from (
       select distinct on (s.id) s.id, s.title, s.metadata->>'url' as url,
@@ -124,11 +139,12 @@ async function outlookEvents(tx: Tx, ctx: TenantContext, days: string[]): Promis
       join turns t on t.source_id = s.id and t.tenant_id = s.tenant_id
       where s.tenant_id = ${ctx.tenantId} and s.owner_user_id = ${ctx.userId}
         and s.kind = ${OUTLOOK} and s.metadata->>'nature' = 'reunion'
-        and t.text like 'Début : %'
+        and (t.text like 'Start: %' or t.text like 'Début : %')
       order by s.id, t.ts desc, t.created_at desc
     ) e
-    where substring(e.text from '^Début : (\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z)')::timestamptz
-          between ${from.toISOString()} and ${to.toISOString()}`);
+    where coalesce(substring(e.text from '^Start: \\w{3} (\\d{4}-\\d{2}-\\d{2}),'),
+                   substring(e.text from '^Début : (\\d{4}-\\d{2}-\\d{2})T\\d{2}:\\d{2}:\\d{2}Z'))
+          between ${from} and ${to}`);
   return rows.flatMap((row) => {
     const event = outlookRendezVous(row);
     return event && days.includes(event.debut.slice(0, 10)) ? [event] : [];

@@ -75,7 +75,7 @@ const LEON = join(HOME, '.leon', 'bin', 'leon');
 const ORIGIN = 'https://github.com/DavSperling/leon.git';
 const TACHES = join(ICI, 'mesure-ancrage-taches.json');
 const DELAI_MS = 40 * 60 * 1000;
-const CAS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+const CAS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 // Les cas lancés quand ni l'option ni le fichier des tâches n'en disent : ceux du 19/11.
 const CAS_19_11 = ['A', 'B', 'C'];
 const ECRITURES = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
@@ -202,15 +202,20 @@ const bacASable = () => ({
 // G (annexe 16) : le témoin de F. La même CLI mesurée et la même copie de test, sous un autre dossier personnel
 // (MESURE_LEON_HOME_SANS) dont l'accord ne porte pas l'usage `extraits` : rien n'est joint au premier message, et c'est
 // la seule différence avec F.
-const depuisC = (cas) => ['C', 'D', 'E', 'F', 'G'].includes(cas);
-const surCopie = (cas) => cas === 'F' || cas === 'G';
-const SANS_REPLIQUE = 'cas F et G : ils tournent sur la copie de test (MESURE_LEON_URL et MESURE_LEON_JETON), jamais sur le serveur du poste';
+// H (annexe 16, l'essai de l'en-tête) : F, à un détail près. Ses crochets joignent un autre serveur de la même copie de
+// test (MESURE_LEON_URL_H), qui porte la correction de l'en-tête du bloc ; la CLI, l'accord et les lectures de l'agent sont
+// ceux de F.
+const depuisC = (cas) => ['C', 'D', 'E', 'F', 'G', 'H'].includes(cas);
+const surCopie = (cas) => ['F', 'G', 'H'].includes(cas);
+const SANS_REPLIQUE = 'cas F, G et H : ils tournent sur la copie de test (MESURE_LEON_URL et MESURE_LEON_JETON), jamais sur le serveur du poste';
 function cliMesuree(cas = 'F') {
   const cli = process.env.MESURE_LEON_CLI;
   const nom = cas === 'G' ? 'MESURE_LEON_HOME_SANS' : 'MESURE_LEON_HOME';
   const home = process.env[nom];
   if (!cli || !home) throw new Error(`cas ${cas} : MESURE_LEON_CLI (la CLI mesurée) et ${nom} (son dossier personnel sur la copie)`);
-  return `HOME='${home}' '${join(HOME, '.leon', 'runtime', 'actuel', 'node')}' '${cli}'`;
+  const serveur = cas === 'H' ? process.env.MESURE_LEON_URL_H : null;
+  if (cas === 'H' && !/^http:\/\/localhost:\d+$/.test(serveur ?? '')) throw new Error('cas H : MESURE_LEON_URL_H (le serveur de la correction, sur la même copie : http://localhost:<port>)');
+  return `HOME='${home}' ${serveur ? `LEON_URL='${serveur}' ` : ''}'${join(HOME, '.leon', 'runtime', 'actuel', 'node')}' '${cli}'`;
 }
 // `trace` (cas F) : le fichier où le crochet de message recopie ce qu'il rend. Claude Code ne le montre pas dans son
 // flux (seuls les crochets de démarrage y ont leur réponse, essai du 10/12) : sans elle, rien ne dirait si la mémoire a
@@ -624,8 +629,8 @@ async function passage(tache, cas, n, commit, plan) {
   let r;
   for (let depart = 1; ; depart++) {
     if (trace) await rm(trace, { force: true });
-    // Seul F attend une mémoire jointe : en G, son absence est le cas lui-même, et la trace ne sert qu'à le vérifier.
-    const guet = guetteDepart(depart < DEPARTS_MAX && cas === 'F' ? trace : undefined);
+    // F et H attendent une mémoire jointe : en G, son absence est le cas lui-même, et la trace ne sert qu'à le vérifier.
+    const guet = guetteDepart(depart < DEPARTS_MAX && cas !== 'G' ? trace : undefined);
     // La consigne passe par l'entrée standard : --disallowedTools prend tous les mots qui le suivent.
     r = await run('claude', argsClaude(cas, plan.reglage, { trace }), {
       cwd: dir,
@@ -1280,13 +1285,19 @@ function apparier(parTache, { temoin = 'G', cas = 'F' } = {}) {
   const M = paires(parTache.filter((l) => l.memoire));
   return { M: { ...somme(M), taches: M.length, p: pEchange(M) }, N: somme(paires(parTache.filter((l) => !l.memoire))) };
 }
-// `dernier` : après le lot de plus, il n'y a plus d'entre-deux.
-function lignesApparie({ M, N }, dernier = false) {
+// `dernier` : après le lot de plus, il n'y a plus d'entre-deux. `essai` : un relevé sans seuil (l'essai de l'en-tête),
+// qui ne dit ni « passe » ni « échoue ».
+function lignesApparie({ M, N }, dernier = false, { temoin = 'G', cas = 'F', essai = false } = {}) {
   const signe = (n) => (n > 0 ? `+${n}` : String(n));
   const verdict = M.p < SEUIL_APPARIE ? 'passe' : !dernier && M.p < SEUIL_SUITE ? 'entre deux : un lot de plus' : 'échoue';
+  if (essai)
+    return [
+      `tâches mémoire (${M.taches}) : ${cas} ${M.f}/${M.nf} réponses justes, ${temoin} ${M.g}/${M.ng} ; écart ${signe(M.f - M.g)} ; test par échange, p = ${M.p.toFixed(4)} (un essai, sans seuil)`,
+      `tâches témoins : ${cas} ${N.f}/${N.nf} réponses justes, ${temoin} ${N.g}/${N.ng}`,
+    ];
   return [
-    `tâches mémoire (${M.taches}) : F ${M.f}/${M.nf} réponses justes, G ${M.g}/${M.ng} ; écart ${signe(M.f - M.g)} ; test par échange, p = ${M.p.toFixed(4)} (passe sous ${SEUIL_APPARIE}${dernier ? '' : `, un lot de plus sous ${SEUIL_SUITE}`}) : ${verdict}`,
-    `tâches témoins : F ${N.f}/${N.nf} réponses justes, G ${N.g}/${N.ng} (au plus ${ECART_TEMOINS} de moins) : ${N.f >= N.g - ECART_TEMOINS ? 'passe' : 'échoue'}`,
+    `tâches mémoire (${M.taches}) : ${cas} ${M.f}/${M.nf} réponses justes, ${temoin} ${M.g}/${M.ng} ; écart ${signe(M.f - M.g)} ; test par échange, p = ${M.p.toFixed(4)} (passe sous ${SEUIL_APPARIE}${dernier ? '' : `, un lot de plus sous ${SEUIL_SUITE}`}) : ${verdict}`,
+    `tâches témoins : ${cas} ${N.f}/${N.nf} réponses justes, ${temoin} ${N.g}/${N.ng} (au plus ${ECART_TEMOINS} de moins) : ${N.f >= N.g - ECART_TEMOINS ? 'passe' : 'échoue'}`,
   ];
 }
 
@@ -1512,7 +1523,7 @@ async function noter(opt) {
         .join(' '),
     );
   if (!levee.complet) return console.log('notation incomplète : le critère attend les notes qui manquent (relancer noter)');
-  if (levee.apparie) return console.log(lignesApparie(levee.apparie).join('\n'));
+  if (levee.apparie) return console.log(lignesApparie(levee.apparie, false, plan.critere).join('\n'));
   if (levee.faitDonne !== undefined) {
     const fixe = plan.critere ?? CRITERE_E;
     console.log(
@@ -2441,6 +2452,7 @@ async function autotest() {
     MESURE_LEON_CLI: '/nulle-part/leon.mjs',
     MESURE_LEON_HOME: '/nulle-part/home',
     MESURE_LEON_HOME_SANS: '/nulle-part/home-sans',
+    MESURE_LEON_URL_H: 'http://localhost:3999',
   });
   {
     // F : les crochets de C, par la CLI mesurée sous le dossier de la copie ; les mêmes permis et le même bac à sable.
@@ -2805,6 +2817,19 @@ async function autotest() {
   // Le cas G (annexe 16) : la CLI mesurée sous le dossier personnel sans `extraits`, les réglages et les permis de F,
   // et un passage à refaire si une mémoire y est jointe.
   {
+    {
+      // H : les crochets de F, qui joignent le serveur de la correction ; sans son adresse, rien n'est lancé.
+      delete process.env.MESURE_LEON_URL_H;
+      assert.throws(() => reglages('H'), /MESURE_LEON_URL_H/);
+      process.env.MESURE_LEON_URL_H = 'http://localhost:3999';
+      const [f, h] = ['F', 'H'].map((cas) => reglages(cas, '/t/x.memoire.txt'));
+      const commande = (r, evenement) => r.hooks[evenement][0].hooks[0].command;
+      for (const evenement of ['SessionStart', 'UserPromptSubmit'])
+        assert.equal(commande(h, evenement), commande(f, evenement).replace("' '", "' LEON_URL='http://localhost:3999' '"));
+      assert.deepEqual(permis('H'), permis('F'));
+      assert.equal(aRefaire({ resultat: { subtype: 'success' }, commit: 'c1', cas: 'H', memoire_jointe: { jointe: false } }, 'c1'), true);
+      assert.match(lignesApparie({ M: { g: 1, f: 3, ng: 3, nf: 3, taches: 1, p: 0.2 }, N: { g: 3, f: 3, ng: 3, nf: 3 } }, false, { temoin: 'F', cas: 'H', essai: true })[0], /: H 3\/3 réponses justes, F 1\/3 ; écart \+2 ; .*sans seuil\)$/);
+    }
     const [g, f] = ['G', 'F'].map((cas) => reglages(cas, '/t/x.memoire.txt'));
     assert.match(g.hooks.SessionStart[0].hooks[0].command, /^HOME='\/nulle-part\/home-sans' .* briefing$/);
     assert.match(g.hooks.UserPromptSubmit[0].hooks[0].command, /^HOME='\/nulle-part\/home-sans' .* reminder \| tee -a '\/t\/x\.memoire\.txt'$/);

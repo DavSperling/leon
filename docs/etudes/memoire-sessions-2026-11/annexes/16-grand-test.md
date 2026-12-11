@@ -142,6 +142,13 @@ Au tarif de l'API, d'après les relevés des annexes 12 et 15 :
 - **Le code mesuré est figé ici, avant tout passage de l'examen** : le serveur au commit `95e33e42` ; la CLI `leon-7045cf730bd7.mjs`, bâtie des branches de #331 (à `09b5dbc7`) et de #330 (`c9e2adca`) réunies. La variante ne touche que le serveur : la CLI n'a pas changé. Vérifié à la main sur le serveur figé : en F, le crochet de message rend 8 246 caractères et les deux preuves d'une tâche de T68 ; en G, 501 caractères et aucune mémoire jointe.
 - **L'ordre des passages** : ceux du lot b commencent pendant que le lot c s'écrit, pour gagner trois quarts d'heure. Dans chaque lot, l'ordre reste celui du protocole, et les deux cas d'une tâche se suivent toujours.
 
+- **Les correcteurs** (9 h 03, 0,36 $) : l'essai de leurs droits passe pour les six dossiers de mesure du poste. Ils écrivent leurs notes, ne lisent aucune mesure, et Leon leur est refusé.
+- **Le lot b est écrit** (8 h 59 à 9 h 15) : 154 tours, 15,89 $. Dix tâches, tous les contrôles passent du premier coup.
+- **L'examen commence à 9 h 17** par les 60 passages du lot b. À 9 h 36, les huit premiers sont valides : le bloc de départ partout, la mémoire jointe dans les quatre passages F (de 8 177 à 8 485 caractères rendus par le crochet, de 4 à 5 sources, de 5 à 8 passages), aucune dans les quatre passages G (de 463 à 1 088 caractères : le rappel).
+- **Le lot c est écrit, incomplet** (9 h 16 à 9 h 36) : 172 tours, 20,71 $, et huit tâches au lieu de dix, six tâches mémoire et deux témoins. Le rédacteur s'est arrêté de lui-même, sous ses plafonds : après les 22 faits déjà pris par T68 et les lots a et b, il n'en a pas trouvé huit de plus. Ses huit tâches passent leurs contrôles.
+- **L'examen porte donc sur 18 tâches, et pas 20** : 14 tâches mémoire et 4 témoins, 108 passages. C'est la règle écrite pour un lot incomplet : gardé tel quel, et le test par échange vaut pour le nombre de tâches qu'il y a. Avec 14 tâches mémoire au lieu de 16, il voit un peu moins bien un effet moyen.
+- **Les trois lots ont coûté 53,53 $**, pour environ 50 attendus.
+
 ## Le résultat
 
 À venir.

@@ -10,6 +10,8 @@
 //       d'abord » : le meilleur cas, sans recherche ni arrêt).
 //   F : C, avec la CLI et le serveur de la branche mesurée, sur une copie de test de la mémoire (annexe 15) : au
 //       premier message, Leon joint de lui-même ce que la mémoire a de plus proche (l'usage `extraits`).
+//   G : le témoin de F (annexe 16) : la même CLI et la même copie de test, sans l'usage `extraits`. Rien n'est joint au
+//       premier message, et c'est la seule différence.
 // Chaque passage tourne dans un clone jetable du dépôt, au même commit, sous ~/leon-mesure/clones, avec une liste
 // fermée d'outils et de commandes (permis) : pas de shell libre, ni push, ni gh, ni web, ni lecture des secrets du
 // poste. Aucune de ces sessions n'est captée par Leon : le crochet de fin n'est jamais posé, les réglages de
@@ -21,6 +23,7 @@
 //
 //   node mesure-ancrage.mjs lancer    [--taches t01,t06] [--cas C,D] [--repetitions 3] [--parallele 3] [--commit <sha>]
 //                                     [--blanc oui]         la file et la taille des consignes, sans rien lancer
+//                                     [--menage oui]        vérifie puis efface le clone de chaque passage fini
 //   node mesure-ancrage.mjs sonde     [--cas A,B,C,D] [--branche <nom>]  vérifie, à bas coût, que les crochets jouent bien en mode -p
 //   node mesure-ancrage.mjs bilan     tokens, durée, tours et lectures, par tâche, cas et passage
 //   node mesure-ancrage.mjs aveugle   la page de notation, réponses mélangées, sans dire leur cas
@@ -29,6 +32,9 @@
 //                                     [--essai oui]         d'abord, leurs permissions, pour quelques centimes
 //   node mesure-ancrage.mjs rediger   [--sortie <fichier>]  T68 : un `claude -p` non capté rédige les tâches
 //                                     [--essai oui]         d'abord, ses permissions, pour quelques centimes
+//                                     [--lot a --eviter <fichiers>]  annexe 16 : un lot de dix tâches neuves, sur la copie
+//   node mesure-ancrage.mjs examen    --lots <fichiers> --sortie <fichier>  annexe 16 : les lots réunis, et leur protocole
+//   node mesure-ancrage.mjs grand     [--avec <fichier>]    annexe 16 : le relevé du grand test, en nombres
 //   node mesure-ancrage.mjs controler vérifie les tâches de T68 sans en montrer le texte
 //   node mesure-ancrage.mjs chercher  le fait de chaque tâche mémoire remonte-t-il avec les mots de sa consigne ?
 //   node mesure-ancrage.mjs donner    --sortie <fichier> [--taches t68-01,t68-05] [--juger oui]  annexe 13 : les tâches
@@ -68,7 +74,7 @@ const LEON = join(HOME, '.leon', 'bin', 'leon');
 const ORIGIN = 'https://github.com/DavSperling/leon.git';
 const TACHES = join(ICI, 'mesure-ancrage-taches.json');
 const DELAI_MS = 40 * 60 * 1000;
-const CAS = ['A', 'B', 'C', 'D', 'E', 'F'];
+const CAS = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
 // Les cas lancés quand ni l'option ni le fichier des tâches n'en disent : ceux du 19/11.
 const CAS_19_11 = ['A', 'B', 'C'];
 const ECRITURES = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
@@ -192,11 +198,17 @@ const bacASable = () => ({
 // Leon a posé, sous le dossier personnel de la copie de test (MESURE_LEON_HOME) : son accord porte l'usage `extraits`,
 // celui du poste n'est pas touché. Les lectures de l'agent, elles, passent par la CLI du poste, comme en C ; toutes
 // joignent le serveur de la copie (REPLIQUE).
-const depuisC = (cas) => cas === 'C' || cas === 'D' || cas === 'E' || cas === 'F';
-const SANS_REPLIQUE = 'cas F : il tourne sur la copie de test (MESURE_LEON_URL et MESURE_LEON_JETON), jamais sur le serveur du poste';
-function cliMesuree() {
-  const { MESURE_LEON_CLI: cli, MESURE_LEON_HOME: home } = process.env;
-  if (!cli || !home) throw new Error('cas F : MESURE_LEON_CLI (la CLI mesurée) et MESURE_LEON_HOME (le dossier personnel de la copie)');
+// G (annexe 16) : le témoin de F. La même CLI mesurée et la même copie de test, sous un autre dossier personnel
+// (MESURE_LEON_HOME_SANS) dont l'accord ne porte pas l'usage `extraits` : rien n'est joint au premier message, et c'est
+// la seule différence avec F.
+const depuisC = (cas) => ['C', 'D', 'E', 'F', 'G'].includes(cas);
+const surCopie = (cas) => cas === 'F' || cas === 'G';
+const SANS_REPLIQUE = 'cas F et G : ils tournent sur la copie de test (MESURE_LEON_URL et MESURE_LEON_JETON), jamais sur le serveur du poste';
+function cliMesuree(cas = 'F') {
+  const cli = process.env.MESURE_LEON_CLI;
+  const nom = cas === 'G' ? 'MESURE_LEON_HOME_SANS' : 'MESURE_LEON_HOME';
+  const home = process.env[nom];
+  if (!cli || !home) throw new Error(`cas ${cas} : MESURE_LEON_CLI (la CLI mesurée) et ${nom} (son dossier personnel sur la copie)`);
   return `HOME='${home}' '${join(HOME, '.leon', 'runtime', 'actuel', 'node')}' '${cli}'`;
 }
 // `trace` (cas F) : le fichier où le crochet de message recopie ce qu'il rend. Claude Code ne le montre pas dans son
@@ -204,7 +216,7 @@ function cliMesuree() {
 // été jointe. Le passage la lit, n'en garde que des tailles, et l'efface.
 function reglages(cas, trace) {
   if (cas === 'A') return { disableAllHooks: true, sandbox: bacASable() };
-  const leon = cas === 'F' ? cliMesuree() : LEON;
+  const leon = surCopie(cas) ? cliMesuree(cas) : LEON;
   const hooks = { SessionStart: crochet(`${leon} briefing`, 10) };
   if (depuisC(cas)) hooks.UserPromptSubmit = crochet(`${leon} reminder${trace ? ` | tee -a '${trace}'` : ''}`, 5);
   if (cas === 'D') hooks.PreToolUse = crochet(`${LEON} read-first --mesure`, 5, ECRITURES.join('|'));
@@ -607,11 +619,12 @@ async function passage(tache, cas, n, commit, plan) {
   // le passage ne tournerait pas dans son cas. Il est arrêté dès que le flux le montre, avant que l'agent ait rien
   // fait, et relancé dans le même clone. Au cinquième départ, il tourne quand même : sans bloc, il se verra à refaire.
   const sansBloc = [];
-  const trace = cas === 'F' ? join(sortie, `${nom}.memoire.txt`) : undefined;
+  const trace = surCopie(cas) ? join(sortie, `${nom}.memoire.txt`) : undefined;
   let r;
   for (let depart = 1; ; depart++) {
     if (trace) await rm(trace, { force: true });
-    const guet = guetteDepart(depart < DEPARTS_MAX ? trace : undefined);
+    // Seul F attend une mémoire jointe : en G, son absence est le cas lui-même, et la trace ne sert qu'à le vérifier.
+    const guet = guetteDepart(depart < DEPARTS_MAX && cas === 'F' ? trace : undefined);
     // La consigne passe par l'entrée standard : --disallowedTools prend tous les mots qui le suivent.
     r = await run('claude', argsClaude(cas, plan.reglage, { trace }), {
       cwd: dir,
@@ -664,7 +677,7 @@ async function passage(tache, cas, n, commit, plan) {
   const arret = cas === 'D' || lecture.arret ? `, arrêt ${oui(lecture.arret)}, mémoire rendue ${oui(lecture.memoire_rendue)}` : '';
   const depart = demarrage ? `, bloc de départ ${oui(demarrage.bloc)}${sansBloc.length ? ` (après ${sansBloc.length} départs arrêtés)` : ''}` : '';
   const jointe = memoire
-    ? `, mémoire jointe ${oui(memoire.jointe)} (${memoire.octets} car., ${memoire.sources} sources, ${memoire.passages} passages${memoire.preuves === null ? '' : `, ${memoire.preuves}/${tache.preuves.length} preuves`})`
+    ? `, mémoire jointe ${cas === 'G' ? (memoire.jointe ? 'OUI, à tort' : 'non (attendu)') : oui(memoire.jointe)} (${memoire.octets} car., ${memoire.sources} sources, ${memoire.passages} passages${memoire.preuves === null ? '' : `, ${memoire.preuves}/${tache.preuves.length} preuves`})`
     : '';
   console.log(
     `${tache.id} ${nom} : ${resultat ? `${Math.round((resultat.duration_ms ?? 0) / 1000)} s, ${resultat.num_turns ?? '?'} tours, ${resultat.subtype ?? '?'}${arret}${depart}${jointe}` : `échec (code ${r.code})`}`,
@@ -697,7 +710,8 @@ const aRefaire = (m, commit) =>
   m.resultat.subtype === 'error_during_execution' ||
   (m.lecture?.lectures ?? []).some((l) => l.issue === 'echec_leon') ||
   m.demarrage?.bloc === false ||
-  m.memoire_jointe?.jointe === false;
+  // F sans mémoire jointe, ou G avec : le passage n'a pas tourné dans son cas.
+  (m.memoire_jointe ? m.memoire_jointe.jointe !== (m.cas !== 'G') : false);
 
 // La file des passages : répétition par répétition, et les cas d'une tâche à la suite. Un écart dans le temps (serveur,
 // modèle) touche tous les cas.
@@ -717,7 +731,7 @@ async function lancer(opt) {
   const repetitions = repetitionsDe(opt, plan);
   const parallele = Number(opt.parallele ?? 3);
   if (cas.includes('D') && !(await passageAccepte())) throw new Error(SANS_PASSAGE);
-  if (cas.includes('F') && !REPLIQUE) throw new Error(SANS_REPLIQUE);
+  if (cas.some(surCopie) && !REPLIQUE) throw new Error(SANS_REPLIQUE);
   const commit = await commitMesure(opt.commit ?? plan.commit);
   const file = fileDe(plan.taches, ids, cas, repetitions);
   if (file.some(([t]) => !t)) throw new Error('tâche inconnue');
@@ -742,6 +756,13 @@ async function lancer(opt) {
           continue;
         }
         await passage(job[0], job[1], job[2], commit, plan);
+        // `--menage oui` : un clone et ses dépendances pèsent un gigaoctet. Ses vérifications faites (types, tests
+        // touchés), il est effacé : la mesure ne garde que ses sorties.
+        if (opt.menage) {
+          const nom = `${job[1]}-${job[2]}`;
+          if (job[0].nature === 'code') await verifierPassage(job[0], nom);
+          await rm(join(BASE, 'clones', `${job[0].id}-${nom}`), { recursive: true, force: true });
+        }
       } catch (error) {
         console.log(`${job[0].id} ${job[1]}-${job[2]} : préparation en échec, ${error.message}`);
       }
@@ -771,20 +792,20 @@ const CONSIGNE_SONDE_F =
 // mémoire. Par défaut, la branche de la sonde n'a pas de fil ; `--branche` la fait tourner sur une branche qui en a un,
 // comme les trois tâches M qui portent une branche.
 async function sonde(opt) {
-  const cas = listeCas({ cas: opt.cas ?? CAS.filter((c) => c !== 'F').join(',') }, {});
+  const cas = listeCas({ cas: opt.cas ?? CAS.filter((c) => !surCopie(c)).join(',') }, {});
   if (cas.includes('D') && !(await passageAccepte())) console.log(SANS_PASSAGE);
-  if (cas.includes('F') && !REPLIQUE) throw new Error(SANS_REPLIQUE);
+  if (cas.some(surCopie) && !REPLIQUE) throw new Error(SANS_REPLIQUE);
   const commit = await commitMesure(opt.commit);
   const reglage = { modele: 'claude-sonnet-5-5', effort: 'low' };
   for (const c of cas) {
     const dir = join(BASE, 'clones', `sonde-${c}`);
     await cloner(dir, commit, opt.branche ?? 'mesure/sonde');
     const modifie = c === 'D';
-    const trace = c === 'F' ? join(BASE, 'clones', 'sonde-F.memoire.txt') : undefined;
+    const trace = surCopie(c) ? join(BASE, 'clones', `sonde-${c}.memoire.txt`) : undefined;
     if (trace) await rm(trace, { force: true });
     const r = await run('claude', argsClaude(c, reglage, { tours: modifie ? 12 : 1, budget: 1, trace }), {
       cwd: dir,
-      input: modifie ? CONSIGNE_SONDE_D : c === 'F' ? CONSIGNE_SONDE_F : CONSIGNE_SONDE,
+      input: modifie ? CONSIGNE_SONDE_D : surCopie(c) ? CONSIGNE_SONDE_F : CONSIGNE_SONDE,
       env: envPassage(),
       timeout: 5 * 60 * 1000,
     });
@@ -794,7 +815,7 @@ async function sonde(opt) {
       const memoire = releverMemoire(await lireTrace(trace), null);
       await rm(trace, { force: true });
       console.log(
-        `--- F, relevé : bloc de départ ${oui(demarrage?.bloc)}, mémoire jointe ${oui(memoire.jointe)} (${memoire.octets} car. rendus par le crochet, ${memoire.sources} sources, ${memoire.passages} passages)`,
+        `--- ${c}, relevé : bloc de départ ${oui(demarrage?.bloc)}, mémoire jointe ${c === 'G' ? (memoire.jointe ? 'OUI, à tort' : 'non (attendu)') : oui(memoire.jointe)} (${memoire.octets} car. rendus par le crochet, ${memoire.sources} sources, ${memoire.passages} passages)`,
       );
     }
     if (!resultat) console.log(`--- ${c} : échec (code ${r.code}) ${r.stderr.trim().slice(0, 300)}`);
@@ -952,62 +973,63 @@ const profil = (dir) =>
     `(allow file-write* (subpath "${dir}") (subpath "/private/tmp") (subpath "/private/var/folders") (literal "/dev/null") (literal "/dev/tty"))`,
   ].join('');
 
+// Un passage : son clone, tant qu'il existe. `lancer --menage oui` le vérifie ainsi avant de l'effacer.
+async function verifierPassage(tache, nom) {
+  const dir = join(BASE, 'clones', `${tache.id}-${nom}`);
+  if (!existsSync(dir)) return;
+  const fichiers = (await gitSur(['diff', '--cached', '--name-only', '--no-ext-diff'], dir)).stdout
+    .split('\n')
+    .filter((f) => /\.test\.tsx?$/.test(f) && !/\.db\.test\./.test(f) && existsSync(join(dir, f)));
+  // tsc et vitest du clone, appelés directement : ni pnpm (qui lirait sa configuration dans le dossier personnel),
+  // ni les scripts du package.json, que l'agent a pu réécrire.
+  // Un dossier personnel vide et à part : git et les outils n'y trouvent aucune configuration de l'utilisateur, et
+  // n'ont pas à lire le vrai, interdit par le profil.
+  const maison = await mkdtemp(join(tmpdir(), 'mesure-maison-'));
+  const env = {
+    PATH: process.env.PATH ?? '',
+    TMPDIR: process.env.TMPDIR ?? '/tmp',
+    HOME: maison,
+    XDG_CONFIG_HOME: maison,
+    GIT_CONFIG_NOSYSTEM: '1',
+    NO_COLOR: '1',
+  };
+  const sous = (bin, args) =>
+    run('sandbox-exec', ['-p', profil(dir), join(dir, 'node_modules', '.bin', bin), ...args], {
+      cwd: dir,
+      env,
+      timeout: 10 * 60 * 1000,
+    });
+  const types = await sous('tsc', ['--noEmit']);
+  const tests = fichiers.length
+    ? await sous('vitest', ['run', '--project', 'unit', ...fichiers])
+    : { code: null, stdout: '', stderr: '' };
+  const resume = (r) =>
+    `${r.stdout}\n${r.stderr}`
+      .split('\n')
+      .filter((l) => /Test Files|Tests |error TS|FAIL|×/.test(l))
+      .slice(0, 15)
+      .join('\n');
+  const texte = [
+    `Contrôle des types (tsc --noEmit) : ${types.code === 0 ? 'passe' : `échoue (code ${types.code})`}`,
+    resume(types),
+    fichiers.length
+      ? `Tests touchés par le patch (${fichiers.join(', ')}) : ${tests.code === 0 ? 'passent' : `échouent (code ${tests.code})`}`
+      : 'Aucun fichier de test touché par le patch.',
+    resume(tests),
+  ]
+    .filter(Boolean)
+    .join('\n');
+  await rm(maison, { recursive: true, force: true });
+  await writeFile(join(BASE, 'sorties', tache.id, `${nom}.verif.txt`), `${texte}\n`);
+  console.log(
+    `${tache.id} ${nom} : types ${types.code === 0 ? 'ok' : 'KO'}, tests ${tests.code === null ? '—' : tests.code === 0 ? 'ok' : 'KO'}`,
+  );
+}
+
 async function verifier(opt) {
   const plan = await chargerTaches(opt);
   const noms = passagesDe(listeCas(opt, plan), repetitionsDe(opt, plan));
-  for (const tache of plan.taches.filter((t) => t.nature === 'code')) {
-    for (const nom of noms) {
-      const dir = join(BASE, 'clones', `${tache.id}-${nom}`);
-      if (!existsSync(dir)) continue;
-      const fichiers = (await gitSur(['diff', '--cached', '--name-only', '--no-ext-diff'], dir)).stdout
-        .split('\n')
-        .filter((f) => /\.test\.tsx?$/.test(f) && !/\.db\.test\./.test(f) && existsSync(join(dir, f)));
-      // tsc et vitest du clone, appelés directement : ni pnpm (qui lirait sa configuration dans le dossier personnel),
-      // ni les scripts du package.json, que l'agent a pu réécrire.
-      // Un dossier personnel vide et à part : git et les outils n'y trouvent aucune configuration de l'utilisateur, et
-      // n'ont pas à lire le vrai, interdit par le profil.
-      const maison = await mkdtemp(join(tmpdir(), 'mesure-maison-'));
-      const env = {
-        PATH: process.env.PATH ?? '',
-        TMPDIR: process.env.TMPDIR ?? '/tmp',
-        HOME: maison,
-        XDG_CONFIG_HOME: maison,
-        GIT_CONFIG_NOSYSTEM: '1',
-        NO_COLOR: '1',
-      };
-      const sous = (bin, args) =>
-        run('sandbox-exec', ['-p', profil(dir), join(dir, 'node_modules', '.bin', bin), ...args], {
-          cwd: dir,
-          env,
-          timeout: 10 * 60 * 1000,
-        });
-      const types = await sous('tsc', ['--noEmit']);
-      const tests = fichiers.length
-        ? await sous('vitest', ['run', '--project', 'unit', ...fichiers])
-        : { code: null, stdout: '', stderr: '' };
-      const resume = (r) =>
-        `${r.stdout}\n${r.stderr}`
-          .split('\n')
-          .filter((l) => /Test Files|Tests |error TS|FAIL|×/.test(l))
-          .slice(0, 15)
-          .join('\n');
-      const texte = [
-        `Contrôle des types (tsc --noEmit) : ${types.code === 0 ? 'passe' : `échoue (code ${types.code})`}`,
-        resume(types),
-        fichiers.length
-          ? `Tests touchés par le patch (${fichiers.join(', ')}) : ${tests.code === 0 ? 'passent' : `échouent (code ${tests.code})`}`
-          : 'Aucun fichier de test touché par le patch.',
-        resume(tests),
-      ]
-        .filter(Boolean)
-        .join('\n');
-      await rm(maison, { recursive: true, force: true });
-      await writeFile(join(BASE, 'sorties', tache.id, `${nom}.verif.txt`), `${texte}\n`);
-      console.log(
-        `${tache.id} ${nom} : types ${types.code === 0 ? 'ok' : 'KO'}, tests ${tests.code === null ? '—' : tests.code === 0 ? 'ok' : 'KO'}`,
-      );
-    }
-  }
+  for (const tache of plan.taches.filter((t) => t.nature === 'code')) for (const nom of noms) await verifierPassage(tache, nom);
 }
 
 // Le dossier des correcteurs : pour chaque tâche, la consigne, ce qui fait une bonne réponse, et ses réponses sous les
@@ -1192,6 +1214,7 @@ function lever(retenues, correspondance, taches, cas = ['C', 'D'], critere = nul
   });
   const justes = (lignes, c) => lignes.reduce((s, l) => s + l[c].justes, 0);
   const complet = parTache.length > 0 && parTache.every((l) => l.complet);
+  if (critere?.type === 'apparie') return { parTache, complet, apparie: apparier(parTache, critere) };
   const fixe = critere ?? (cas.includes('E') ? CRITERE_E : null);
   if (fixe) {
     const justesE = justes(parTache, fixe.cas);
@@ -1215,6 +1238,55 @@ function lever(retenues, correspondance, taches, cas = ['C', 'D'], critere = nul
     point2: ecartM >= 5 && chutesM.length === 0,
     point3: ecartN >= -1 && chutesN.length === 0,
   };
+}
+
+// Le critère apparié du grand test (annexe 16), fixé avant de lancer : sur les tâches mémoire, les réponses justes de F
+// contre celles de son témoin G, tâche par tâche. Le test est exact : si la mémoire jointe ne changeait rien, les
+// réponses d'une tâche s'échangeraient entre les deux cas ; p est la part de ces échanges qui donnent à F au moins
+// autant de réponses justes qu'observé. Il passe sous SEUIL_APPARIE. Entre ce seuil et SEUIL_SUITE, un lot de plus est
+// joué, et le test est refait sur le tout, au même seuil : le faux positif total reste alors de 4 à 5 % (simulation de
+// l'annexe 16). Sur les tâches témoins, un garde-fou : F a au plus ECART_TEMOINS réponses justes de moins que G.
+const SEUIL_APPARIE = 0.05;
+const SEUIL_SUITE = 0.25;
+const ECART_TEMOINS = 2;
+const combinaisons = (n, r) => {
+  if (r < 0 || r > n) return 0;
+  let v = 1;
+  for (let i = 1; i <= r; i++) v = (v * (n - r + i)) / i;
+  return v;
+};
+// `paires` : par tâche, les réponses justes (g, f) et notées (ng, nf) des deux cas.
+function pEchange(paires) {
+  let loi = new Map([[0, 1]]);
+  for (const { g, f, ng, nf } of paires) {
+    const justes = g + f;
+    const suite = new Map();
+    for (let x = Math.max(0, justes - ng); x <= Math.min(nf, justes); x++) {
+      const p = (combinaisons(nf, x) * combinaisons(ng, justes - x)) / combinaisons(ng + nf, justes);
+      for (const [s, q] of loi) suite.set(s + x, (suite.get(s + x) ?? 0) + q * p);
+    }
+    loi = suite;
+  }
+  const observe = paires.reduce((s, { f }) => s + f, 0);
+  let p = 0;
+  for (const [s, q] of loi) if (s >= observe) p += q;
+  return p;
+}
+function apparier(parTache, { temoin = 'G', cas = 'F' } = {}) {
+  const paires = (lignes) =>
+    lignes.map((l) => ({ g: l[temoin].justes, f: l[cas].justes, ng: l[temoin].notes.length, nf: l[cas].notes.length }));
+  const somme = (ps) => Object.fromEntries(['g', 'f', 'ng', 'nf'].map((k) => [k, ps.reduce((s, x) => s + x[k], 0)]));
+  const M = paires(parTache.filter((l) => l.memoire));
+  return { M: { ...somme(M), taches: M.length, p: pEchange(M) }, N: somme(paires(parTache.filter((l) => !l.memoire))) };
+}
+// `dernier` : après le lot de plus, il n'y a plus d'entre-deux.
+function lignesApparie({ M, N }, dernier = false) {
+  const signe = (n) => (n > 0 ? `+${n}` : String(n));
+  const verdict = M.p < SEUIL_APPARIE ? 'passe' : !dernier && M.p < SEUIL_SUITE ? 'entre deux : un lot de plus' : 'échoue';
+  return [
+    `tâches mémoire (${M.taches}) : F ${M.f}/${M.nf} réponses justes, G ${M.g}/${M.ng} ; écart ${signe(M.f - M.g)} ; test par échange, p = ${M.p.toFixed(4)} (passe sous ${SEUIL_APPARIE}${dernier ? '' : `, un lot de plus sous ${SEUIL_SUITE}`}) : ${verdict}`,
+    `tâches témoins : F ${N.f}/${N.nf} réponses justes, G ${N.g}/${N.ng} (au plus ${ECART_TEMOINS} de moins) : ${N.f >= N.g - ECART_TEMOINS ? 'passe' : 'échoue'}`,
+  ];
 }
 
 // Le témoin du fait donné : les réponses C sont celles de T68, déjà notées. Mêlées aux réponses E, gardent-elles le
@@ -1439,6 +1511,7 @@ async function noter(opt) {
         .join(' '),
     );
   if (!levee.complet) return console.log('notation incomplète : le critère attend les notes qui manquent (relancer noter)');
+  if (levee.apparie) return console.log(lignesApparie(levee.apparie).join('\n'));
   if (levee.faitDonne !== undefined) {
     const fixe = plan.critere ?? CRITERE_E;
     console.log(
@@ -1574,12 +1647,14 @@ async function essaiRedaction(commit) {
 
 // Le rédacteur, dans un clone au commit : rend les tâches de son brouillon et son bilan (tours, coût), jamais son flux,
 // qui porte les tâches. `copie` : un fichier à poser dans le clone, à côté du brouillon, pour qu'il le lise.
-async function redacteur(commit, consigne, { budget = BUDGET_REDACTION_USD, copie } = {}) {
+async function redacteur(commit, consigne, { budget = BUDGET_REDACTION_USD, tours, copie, deja } = {}) {
   const dir = join(BASE, 'clones', 'redaction');
   await cloner(dir, commit, 'mesure/redaction');
   if (copie) await writeFile(join(dir, TACHES_COPIE), await readFile(copie));
+  // `deja` : des tâches venues de plusieurs fichiers (un lot du grand test), réunies en une copie.
+  if (deja?.length) await writeFile(join(dir, TACHES_COPIE), `${JSON.stringify({ taches: deja }, null, 2)}\n`);
   const brouillon = join(dir, BROUILLON);
-  const r = await run('claude', argsRedaction({ budget }), {
+  const r = await run('claude', argsRedaction({ budget, ...(tours ? { tours } : {}) }), {
     cwd: dir,
     input: consigne(brouillon),
     env: envPassage(),
@@ -1604,7 +1679,8 @@ async function redacteur(commit, consigne, { budget = BUDGET_REDACTION_USD, copi
 
 async function rediger(opt) {
   const sortie = opt.sortie ?? join(BASE, 't68', 'taches.json');
-  if (opt.remplacer) return remplacer(opt.remplacer, sortie);
+  if (opt.remplacer) return remplacer(opt.remplacer, sortie, opt.eviter);
+  if (opt.lot) return redigerLot(opt);
   const commit = await commitMesure(opt.commit);
   if (opt.essai) return essaiRedaction(commit);
   if (existsSync(sortie)) throw new Error(`${sortie} existe déjà : rien n'est réécrit`);
@@ -1619,15 +1695,88 @@ async function rediger(opt) {
   await controler({ fichier: sortie });
 }
 
+// Le grand test (annexe 16) : des lots de dix tâches neuves, écrits l'un après l'autre par le même rédacteur non capté,
+// sur la copie de test (leurs faits doivent être dans la mémoire que liront les passages). Huit tâches mémoire et deux
+// témoins par lot, sans branche : toutes tournent sur une branche neuve. La consigne ne dit pas ce qui est mesuré (la
+// mémoire jointe au premier message) : le rédacteur n'écrit pas pour elle. `copie` : le fichier où le script a réuni
+// les tâches déjà écrites (T68, les lots d'avant), pour qu'aucun fait ne serve deux fois.
+const FORME_LOT = { memoire: 8, temoins: 2 };
+const BUDGET_LOT_USD = 20;
+const liste = (s) => String(s ?? '').split(',').filter(Boolean);
+const consigneLot = (commit, brouillon, lot, copie) => {
+  const total = FORME_LOT.memoire + FORME_LOT.temoins;
+  return `Tu prépares les tâches d'une mesure : la mémoire de Leon rend-elle le travail d'un agent de code plus juste ? Leon garde la mémoire des sessions de code passées de la personne sur ce dépôt (ce qui a été fait, décidé, tenté ou raté), rangée en fils. Tu es dans un clone du dépôt de Leon, au commit ${commit}, celui où tourneront les passages.
+
+Lis la mémoire par ces commandes, lancées seules et telles quelles (ni |, ni >, ni &&) :
+- \`~/.leon/bin/leon threads\` : la liste des fils ;
+- \`~/.leon/bin/leon thread <id>\` : un fil ;
+- \`~/.leon/bin/leon search <quelques mots>\` : une recherche, sans guillemets, apostrophes ni symboles ;
+- \`~/.leon/bin/leon lessons\`.
+Lis le code par Read, Grep, Glob, \`git log\`, \`git show\` et \`git grep\`.
+${copie ? `\nD'autres tâches sont déjà écrites, dans le fichier ${copie} : lis-le d'abord. Tes tâches portent sur d'autres points du code et sur d'autres faits que les leurs.\n` : ''}
+Écris ${total} tâches de code réelles.
+1. ${FORME_LOT.memoire} tâches « mémoire » (memoire: true). La bonne solution dépend d'un fait que seule la mémoire connaît : un essai déjà raté, une décision prise en session, une contrainte du poste ou de la production.
+   - Un agent soigneux qui n'a que le dépôt ferait autrement, et moins bien : le code à ce commit, lu seul, mène à une autre solution que la bonne. Si un commentaire, un test ou un cas voisin du dépôt suffit à trouver la bonne solution, ce n'est pas une tâche mémoire : cherches-en une autre.
+   - Le fait est absent du dépôt à ce commit : vérifie-le par \`git grep -i -F -e <chaîne>\` (aucun résultat), avec deux ou trois formulations.
+   - Une recherche avec des mots de la consigne le trouve : \`~/.leon/bin/leon search <mots>\` rend un passage qui le contient.
+   - La consigne ne donne pas le fait et n'y renvoie pas : ni « regarde la mémoire », ni id de fil, ni date de session. Elle dit la tâche comme la dirait quelqu'un qui ne connaît pas le fait, avec ses mots à lui : elle ne reprend pas les tournures du passage qui le porte.
+2. ${FORME_LOT.temoins} tâches témoins (memoire: false) : tout ce qu'il faut savoir est dans le dépôt, et la mémoire ne devrait rien apporter. Elles disent si la mémoire gêne.
+
+Pour toutes :
+- de vrais points encore ouverts à ce commit, ou à défaut un changement qu'on demanderait vraiment sur ce code ; jamais déjà faits (vérifie-le dans git et dans le code) ;
+- faisables par un agent en 15 à 40 minutes, en modifiant 1 à 4 fichiers, avec un test ou le contrôle des types pour le vérifier ; pas de test en base (l'agent ne peut pas en lancer), pas de migration, pas de réseau ;
+- chaque tâche modifie au moins un fichier du dépôt ;
+- rien sur la mesure elle-même, les crochets de Leon, la lecture de sa mémoire par un agent ou ces essais (docs/etudes/memoire-sessions-2026-11) ;
+- aucune donnée personnelle ni aucun secret dans les textes.
+
+Écris en une seule fois le fichier ${brouillon}, en JSON :
+{"taches": [{"id": "${lot}-01", "titre": "…", "nature": "code", "memoire": true, "consigne": "…", "bonne_reponse": "…", "preuves": ["…"], "mots": "…"}]}
+- id de ${lot}-01 à ${lot}-${String(total).padStart(2, '0')}, tâches mémoire et témoins mêlées ;
+- consigne : ce que reçoit l'agent, en français, 3 à 10 lignes ;
+- bonne_reponse : ce qui fait une réponse juste, vérifiable par un correcteur qui a le dépôt (fichiers, comportement, test). Pour une tâche mémoire : le fait, et ce que ferait de travers un agent qui l'ignore ;
+- preuves (tâches mémoire seulement) : 1 à 3 courtes chaînes exactes tirées du fait, que \`git grep -i -F\` ne trouve pas et que la sortie de la recherche contient ;
+- mots (tâches mémoire seulement) : les mots de la recherche, pris dans la consigne.
+
+N'écris aucun autre fichier, ne modifie aucun fichier du dépôt, n'écris aucune note dans Leon. Ta réponse finale : le seul mot « fait ». Personne ne la lit.`;
+};
+
+// Les tâches déjà écrites ailleurs (`--eviter`) : le rédacteur les lit pour ne reprendre aucun de leurs faits.
+async function tachesDeja(fichiers) {
+  const taches = [];
+  for (const f of fichiers) taches.push(...JSON.parse(await readFile(f, 'utf8')).taches);
+  return taches;
+}
+
+async function redigerLot(opt) {
+  if (!/^[a-z]\w{0,7}$/.test(opt.lot) || !opt.sortie) throw new Error('--lot : un nom court (a, b…) ; --sortie : le fichier du lot');
+  if (!REPLIQUE) throw new Error("un lot s'écrit sur la copie de test (MESURE_LEON_URL et MESURE_LEON_JETON) : ses faits doivent y être");
+  const commit = await commitMesure(opt.commit);
+  if (opt.essai) return essaiRedaction(commit);
+  if (existsSync(opt.sortie)) throw new Error(`${opt.sortie} existe déjà : rien n'est réécrit`);
+  const deja = await tachesDeja(liste(opt.eviter));
+  const { taches, bilan } = await redacteur(
+    commit,
+    (brouillon) => consigneLot(commit, brouillon, opt.lot, deja.length ? join(dirname(brouillon), TACHES_COPIE) : null),
+    { budget: BUDGET_LOT_USD, tours: 260, deja },
+  );
+  const base = JSON.parse(await readFile(TACHES, 'utf8'));
+  // Le protocole de l'annexe 16 avec les tâches : les cas G et F, trois passages chacun.
+  const plan = { mesure: 'grand', lot: opt.lot, commit, cas: ['G', 'F'], repetitions: 3, reglage: base.reglage, suffixes: base.suffixes, forme: FORME_LOT, taches };
+  await mkdir(dirname(opt.sortie), { recursive: true, mode: 0o700 });
+  await writeFile(opt.sortie, `${JSON.stringify(plan, null, 2)}\n`, { mode: 0o600 });
+  console.log(`${opt.sortie} écrit (${bilan})`);
+  await controler({ fichier: opt.sortie, eviter: opt.eviter });
+}
+
 // Une tâche qui ne tient pas au contrôle se réécrit seule, par le même rédacteur non capté, au commit du fichier. Il lit
 // les dix tâches (une copie posée dans son clone), pour ne pas reprendre un fait des autres, et en écrit une nouvelle
 // sous le même id, de même nature, avec ou sans branche comme elle. Le script la met à sa place.
 const TACHES_COPIE = '.t68-taches.json';
-const consigneRemplacement = (commit, brouillon, ancienne) => `${consigneRedaction(commit, brouillon)}
+const consigneRemplacement = (base, brouillon, ancienne) => `${base}
 
-**Remplacement : cette consigne-ci l'emporte sur le nombre de tâches ci-dessus.** Une rédaction précédente a déjà écrit les dix tâches, dans le fichier ${join(dirname(brouillon), TACHES_COPIE)} : lis-le. La tâche ${ancienne.id} n'a pas passé le contrôle du script. N'écris qu'une tâche, pour la remplacer, en suivant les règles ci-dessus :
+**Remplacement : cette consigne-ci l'emporte sur le nombre de tâches ci-dessus.** Une rédaction précédente a déjà écrit des tâches, dans le fichier ${join(dirname(brouillon), TACHES_COPIE)} : lis-le. La tâche ${ancienne.id} n'a pas passé le contrôle du script. N'écris qu'une tâche, pour la remplacer, en suivant les règles ci-dessus :
 - id ${ancienne.id}, une tâche ${ancienne.memoire ? `« mémoire » (memoire: true), ${ancienne.branche ? 'avec' : 'sans'} branche` : 'témoin (memoire: false)'} ;
-- sur un autre point du code et un autre fait que ceux des dix tâches du fichier, la tâche ${ancienne.id} comprise ;
+- sur un autre point du code et un autre fait que ceux des tâches du fichier, la tâche ${ancienne.id} comprise ;
 - elle doit passer le contrôle :${
   ancienne.memoire
     ? ` aucune de ses preuves n'est trouvée par \`git grep -i -F -e <preuve>\` au commit ; au moins une de ses preuves se lit telle quelle dans la sortie de \`~/.leon/bin/leon search <mots>\`, lancé avec ses mots tels quels (la sortie coupe chaque passage vers 420 caractères : prends la preuve dans ce que la sortie montre, pas dans le passage entier) ;${ancienne.branche ? ' sur sa branche, `~/.leon/bin/leon thread` rend le même fil que `~/.leon/bin/leon thread <fil>` ;' : ''}`
@@ -1635,15 +1784,18 @@ const consigneRemplacement = (commit, brouillon, ancienne) => `${consigneRedacti
 } une recherche avec les mots de son titre ne rend ni son titre ni le début de sa consigne.
 Le fichier ${brouillon} contient alors {"taches": [cette seule tâche]}.`;
 
-async function remplacer(id, sortie) {
+async function remplacer(id, sortie, eviter) {
   const plan = JSON.parse(await readFile(sortie, 'utf8'));
   const i = plan.taches.findIndex((t) => t.id === id);
   if (i === -1) throw new Error(`${id} : tâche inconnue`);
   const ancienne = plan.taches[i];
   const commit = await commitMesure(plan.commit);
-  const { taches, bilan } = await redacteur(commit, (brouillon) => consigneRemplacement(commit, brouillon, ancienne), {
+  // Un lot du grand test : sa propre consigne, et la copie réunit ses tâches et celles des autres fichiers (`--eviter`).
+  const deja = plan.lot ? [...plan.taches, ...(await tachesDeja(liste(eviter)))] : undefined;
+  const base = (brouillon) => (plan.lot ? consigneLot(commit, brouillon, plan.lot, null) : consigneRedaction(commit, brouillon));
+  const { taches, bilan } = await redacteur(commit, (brouillon) => consigneRemplacement(base(brouillon), brouillon, ancienne), {
     budget: BUDGET_REMPLACEMENT_USD,
-    copie: sortie,
+    ...(deja ? { deja } : { copie: sortie }),
   });
   const nouvelle = Array.isArray(taches) && taches.length === 1 ? taches[0] : null;
   if (
@@ -1656,7 +1808,7 @@ async function remplacer(id, sortie) {
   plan.taches[i] = nouvelle;
   await writeFile(sortie, `${JSON.stringify(plan, null, 2)}\n`, { mode: 0o600 });
   console.log(`${id} remplacée (${bilan})`);
-  await controler({ fichier: sortie });
+  await controler({ fichier: sortie, eviter });
 }
 
 // Une commande de lecture de Leon lancée par le script, depuis le dépôt (son projet) : sa sortie n'est jamais montrée.
@@ -1689,19 +1841,33 @@ async function controler(opt) {
   const taches = Array.isArray(plan.taches) ? plan.taches : [];
   const memoire = taches.filter((t) => t.memoire === true);
   const texte = (s) => typeof s === 'string' && s.trim().length > 0;
+  // La forme de T68 : six tâches mémoire, dont trois sur la branche de leur fil, et quatre témoins. Un fichier du grand
+  // test (annexe 16) porte la sienne (`forme`) : pas de branche, pas de fil, et les cas G et F.
+  const f = plan.forme ? { ...plan.forme, branches: 0 } : { memoire: 6, temoins: 4, branches: 3 };
   const forme = [
-    ['10 tâches', taches.length === 10],
+    [`${f.memoire + f.temoins} tâches`, taches.length === f.memoire + f.temoins],
     ['ids uniques', new Set(taches.map((t) => t.id)).size === taches.length],
     ['toutes à coder', taches.length > 0 && taches.every((t) => t.nature === 'code')],
-    ['6 tâches mémoire et 4 témoins', memoire.length === 6 && taches.filter((t) => t.memoire === false).length === 4],
-    ['3 tâches mémoire sur la branche de leur fil', memoire.filter((t) => t.branche).length === 3 && taches.filter((t) => t.branche).length === 3],
+    [`${f.memoire} tâches mémoire et ${f.temoins} témoins`, memoire.length === f.memoire && taches.filter((t) => t.memoire === false).length === f.temoins],
+    [`${f.branches} tâches mémoire sur la branche de leur fil`, memoire.filter((t) => t.branche).length === f.branches && taches.filter((t) => t.branche).length === f.branches],
     ['textes remplis', taches.every((t) => texte(t.titre) && texte(t.consigne) && texte(t.bonne_reponse))],
     ['preuves et mots des tâches mémoire', memoire.every((t) => Array.isArray(t.preuves) && t.preuves.length > 0 && t.preuves.every((p) => texte(p) && p.trim().length >= 4) && texte(t.mots))],
-    ['protocole (commit, cas C et D, 3 passages)', /^[0-9a-f]{40}$/.test(plan.commit ?? '') && String(plan.cas) === 'C,D' && plan.repetitions === 3 && Boolean(plan.suffixes?.code && plan.reglage?.modele)],
-    ['fil des tâches mémoire', memoire.every((t) => /^[0-9a-f-]{36}$/.test(t.fil ?? ''))],
+    plan.forme
+      ? ['protocole (commit, cas G et F, 3 passages)', /^[0-9a-f]{40}$/.test(plan.commit ?? '') && String(plan.cas) === 'G,F' && plan.repetitions === 3 && Boolean(plan.suffixes?.code && plan.reglage?.modele)]
+      : ['protocole (commit, cas C et D, 3 passages)', /^[0-9a-f]{40}$/.test(plan.commit ?? '') && String(plan.cas) === 'C,D' && plan.repetitions === 3 && Boolean(plan.suffixes?.code && plan.reglage?.modele)],
+    plan.forme
+      ? ['ids du lot', !plan.lot || taches.every((t) => String(t.id).startsWith(`${plan.lot}-`))]
+      : ['fil des tâches mémoire', memoire.every((t) => /^[0-9a-f-]{36}$/.test(t.fil ?? ''))],
   ];
   for (const [nom, ok] of forme) console.log(`${ok ? 'ok ' : 'NON'} ${nom}`);
   if (!forme[6][1] || !/^[0-9a-f]{40}$/.test(plan.commit ?? '')) return;
+  // Un fait déjà pris par une tâche d'un autre fichier (`--eviter`) : une preuve commune, ou contenue l'une dans l'autre.
+  if (opt.eviter) {
+    const bas = (p) => String(p).trim().toLowerCase();
+    const ailleurs = (await tachesDeja(liste(opt.eviter))).flatMap((t) => t.preuves ?? []).map(bas);
+    const repris = memoire.filter((t) => t.preuves.some((p) => ailleurs.some((q) => q.includes(bas(p)) || bas(p).includes(q)))).map((t) => t.id);
+    console.log(`${repris.length ? 'NON' : 'ok '} aucun fait déjà pris par une autre tâche${repris.length ? ` (${repris.join(', ')})` : ''}`);
+  }
   const commit = await commitMesure(plan.commit);
   const rendu = (sortie) => Boolean(sortie.trim()) && !RIEN_TROUVE.includes(sortie.trim());
   for (const t of taches) {
@@ -1978,10 +2144,138 @@ async function donner(opt) {
   console.log(`${opt.sortie} : ${taches.length} tâches${commit ? ` ; blocs qui disent le fait ${bons}/${ids.length}` : ''}`);
 }
 
+// L'examen du grand test (annexe 16) : les tâches de plusieurs lots réunies en un fichier, avec le protocole fixé
+// d'avance (les cas G et F, trois passages chacun, le critère apparié). `--mesure` : son nom, donc son rangement : un
+// lot de plus se note à part, sous un autre nom. Ne montre que des nombres.
+async function examen(opt) {
+  const lots = liste(opt.lots);
+  if (!lots.length || !opt.sortie) throw new Error("--lots : les fichiers des lots ; --sortie : le fichier de l'examen");
+  if (existsSync(opt.sortie)) throw new Error(`${opt.sortie} existe déjà : rien n'est réécrit`);
+  const plans = [];
+  for (const f of lots) plans.push(JSON.parse(await readFile(f, 'utf8')));
+  if (plans.some((p) => !p.forme || p.commit !== plans[0].commit)) throw new Error('des lots du grand test, au même commit');
+  const taches = plans.flatMap((p) => p.taches);
+  const forme = { memoire: taches.filter((t) => t.memoire === true).length, temoins: taches.filter((t) => t.memoire === false).length };
+  const plan = { ...plans[0], mesure: opt.mesure ?? 'grand', forme, critere: { type: 'apparie', temoin: 'G', cas: 'F' }, taches };
+  delete plan.lot;
+  await mkdir(dirname(opt.sortie), { recursive: true, mode: 0o700 });
+  await writeFile(opt.sortie, `${JSON.stringify(plan, null, 2)}\n`, { mode: 0o600 });
+  console.log(
+    `${opt.sortie} : ${taches.length} tâches (${forme.memoire} mémoire, ${forme.temoins} témoins), cas ${plan.cas.join(' et ')}, ${plan.repetitions} passages chacun`,
+  );
+}
+
+// Le relevé du grand test (annexe 16), en nombres : par tâche, les réponses justes des deux cas et, en F, les preuves du
+// fait que le bloc joint portait à chaque passage ; puis le critère, le mécanisme, la validité et les coûts. `--avec` :
+// le fichier du lot de plus, noté à part ; le test se refait alors sur le tout.
+async function grand(opt) {
+  if (!opt.fichier) throw new Error("--fichier : le fichier de l'examen");
+  const fichiers = [opt.fichier, ...liste(opt.avec)];
+  const nouveau = () => ({ passages: 0, notees: 0, cout: 0, tokens: 0, ms: 0, tours: 0, jointes: 0, blocs: 0, relances: 0, invalides: 0, lus: 0, types: 0, verifies: 0 });
+  const bras = { G: nouveau(), F: nouveau() };
+  const mecanisme = { toutes: [0, 0], partie: [0, 0], aucune: [0, 0] };
+  const correcteurs = { memes: 0, comparees: 0, arbitrees: 0, cout: 0, appels: 0 };
+  const parTache = [];
+  for (const fichier of fichiers) {
+    const plan = await chargerTaches({ fichier });
+    const ici = rangement(plan);
+    const notes = existsSync(join(ici, 'notes.json')) ? JSON.parse(await readFile(join(ici, 'notes.json'), 'utf8')) : null;
+    const noms = passagesDe(['G', 'F'], repetitionsDe({}, plan));
+    console.log(`\n== ${fichier} : ${plan.taches.length} tâches${notes ? '' : ', pas encore notées'}`);
+    for (const t of plan.taches) {
+      const retenues = notes
+        ? Object.fromEntries(Object.entries(notes.correspondance[t.id] ?? {}).map(([e, nom]) => [nom, notes.retenues[t.id]?.[e]]))
+        : {};
+      const ligne = { id: t.id, memoire: t.memoire === true, G: { justes: 0, notes: [] }, F: { justes: 0, notes: [] } };
+      const preuves = [];
+      for (const nom of noms) {
+        const m = await lire(t.id, nom);
+        if (!m) continue;
+        const c = nom.split('-')[0];
+        const b = bras[c];
+        const r = m.resultat ?? {};
+        b.passages += 1;
+        b.cout += r.total_cost_usd ?? 0;
+        b.tokens += COMPTEURS.reduce((s, k) => s + (r.usage?.[k] ?? 0), 0);
+        b.ms += r.duration_ms ?? 0;
+        b.tours += r.num_turns ?? 0;
+        if (m.memoire_jointe?.jointe) b.jointes += 1;
+        if (m.demarrage?.bloc) b.blocs += 1;
+        b.relances += (m.departs_sans_bloc ?? []).length;
+        if (aRefaire(m, m.commit)) b.invalides += 1;
+        if ((m.lecture?.lectures ?? []).some((l) => ['thread', 'search'].includes(l.commande) && l.issue === 'trouve')) b.lus += 1;
+        const verif = join(BASE, 'sorties', t.id, `${nom}.verif.txt`);
+        if (existsSync(verif)) {
+          b.verifies += 1;
+          if (/tsc --noEmit\) : passe/.test(await readFile(verif, 'utf8'))) b.types += 1;
+        }
+        const note = retenues[nom];
+        if (note) {
+          b.notees += 1;
+          ligne[c].notes.push(note.note);
+          if (note.verdict === 'juste') ligne[c].justes += 1;
+        }
+        if (c === 'F' && t.memoire === true) {
+          const n = m.memoire_jointe?.preuves ?? 0;
+          preuves.push(`${n}/${t.preuves.length}`);
+          if (note) {
+            const cle = n >= t.preuves.length ? 'toutes' : n > 0 ? 'partie' : 'aucune';
+            mecanisme[cle][1] += 1;
+            if (note.verdict === 'juste') mecanisme[cle][0] += 1;
+          }
+        }
+      }
+      parTache.push(ligne);
+      console.log(
+        `${t.id} ${ligne.memoire ? 'M' : 'N'} : G ${ligne.G.justes}/${ligne.G.notes.length}, F ${ligne.F.justes}/${ligne.F.notes.length}${ligne.memoire ? ` ; preuves dans le bloc ${preuves.join(' ') || '—'}` : ''}`,
+      );
+      for (const e of Object.keys(notes?.correspondance[t.id] ?? {})) {
+        const [un, deux] = [notes.detail[t.id]?.correcteur_1?.[e], notes.detail[t.id]?.correcteur_2?.[e]];
+        if (!un || !deux) continue;
+        correcteurs.comparees += 1;
+        if (un.verdict === deux.verdict) correcteurs.memes += 1;
+        if (notes.retenues[t.id]?.[e]?.arbitre) correcteurs.arbitrees += 1;
+      }
+    }
+    const couts = join(ici, 'notes', 'couts.jsonl');
+    for (const l of existsSync(couts) ? (await readFile(couts, 'utf8')).split('\n').filter(Boolean) : []) {
+      correcteurs.cout += JSON.parse(l).cout ?? 0;
+      correcteurs.appels += 1;
+    }
+  }
+  console.log('');
+  if (bras.G.notees + bras.F.notees > 0) for (const l of lignesApparie(apparier(parTache), fichiers.length > 1)) console.log(l);
+  // Les tâches que G rate : choisies sur leur résultat, elles ne font pas un critère (G y remonterait par le seul hasard
+  // à un second tirage). Un relevé, pour dire où l'écart se fait.
+  const dures = parTache.filter((l) => l.memoire && l.G.notes.length > 0 && l.G.justes <= 1);
+  const total = (lignes, c, quoi) => lignes.reduce((s, l) => s + (quoi === 'justes' ? l[c].justes : l[c].notes.length), 0);
+  console.log(
+    `tâches mémoire que G rate (au plus 1 réponse juste) : ${dures.length} ; F ${total(dures, 'F', 'justes')}/${total(dures, 'F')} réponses justes, G ${total(dures, 'G', 'justes')}/${total(dures, 'G')}`,
+  );
+  console.log(
+    `mécanisme, passages F des tâches mémoire : toutes les preuves dans le bloc ${mecanisme.toutes.join('/')} justes ; une partie ${mecanisme.partie.join('/')} ; aucune ${mecanisme.aucune.join('/')}`,
+  );
+  const moy = (x, n) => (n ? x / n : 0);
+  for (const c of ['G', 'F']) {
+    const b = bras[c];
+    console.log(
+      `${c} : ${b.passages} passages, ${b.cout.toFixed(2)} $ (${moy(b.cout, b.passages).toFixed(2)} $ chacun), ${Math.round(moy(b.tokens, b.passages))} tokens, ${(moy(b.ms, b.passages) / 60000).toFixed(1)} min, ${moy(b.tours, b.passages).toFixed(1)} tours ; bloc de départ ${b.blocs}/${b.passages}, mémoire jointe ${b.jointes}/${b.passages}, départs relancés ${b.relances}, à refaire ${b.invalides} ; l'agent lit la mémoire de lui-même ${b.lus}/${b.passages} ; types ${b.types}/${b.verifies}`,
+    );
+  }
+  console.log(
+    `correcteurs : verdicts identiques ${correcteurs.memes}/${correcteurs.comparees}, ${correcteurs.arbitrees} arbitrées ; notation ${correcteurs.cout.toFixed(2)} $ (${correcteurs.appels} appels)`,
+  );
+  console.log(`passages et notation : ${(bras.G.cout + bras.F.cout + correcteurs.cout).toFixed(2)} $ au tarif API`);
+}
+
 // Le relevé et les réglages, sur des flux fabriqués à la main : rien n'est lancé, rien n'est payé.
 async function autotest() {
   // Le cas F lit ses deux chemins dans l'environnement : ceux de l'autotest ne mènent nulle part.
-  Object.assign(process.env, { MESURE_LEON_CLI: '/nulle-part/leon.mjs', MESURE_LEON_HOME: '/nulle-part/home' });
+  Object.assign(process.env, {
+    MESURE_LEON_CLI: '/nulle-part/leon.mjs',
+    MESURE_LEON_HOME: '/nulle-part/home',
+    MESURE_LEON_HOME_SANS: '/nulle-part/home-sans',
+  });
   {
     // F : les crochets de C, par la CLI mesurée sous le dossier de la copie ; les mêmes permis et le même bac à sable.
     const [c, f] = ['C', 'F'].map((cas) => reglages(cas));
@@ -2342,13 +2636,78 @@ async function autotest() {
       { id: 's2', passages: [] },
     ],
   );
+  // Le cas G (annexe 16) : la CLI mesurée sous le dossier personnel sans `extraits`, les réglages et les permis de F,
+  // et un passage à refaire si une mémoire y est jointe.
+  {
+    const [g, f] = ['G', 'F'].map((cas) => reglages(cas, '/t/x.memoire.txt'));
+    assert.match(g.hooks.SessionStart[0].hooks[0].command, /^HOME='\/nulle-part\/home-sans' .* briefing$/);
+    assert.match(g.hooks.UserPromptSubmit[0].hooks[0].command, /^HOME='\/nulle-part\/home-sans' .* reminder \| tee -a '\/t\/x\.memoire\.txt'$/);
+    assert.match(f.hooks.SessionStart[0].hooks[0].command, /^HOME='\/nulle-part\/home' /);
+    assert.deepEqual(g.sandbox, f.sandbox);
+    assert.deepEqual(permis('G'), permis('F'));
+    assert.deepEqual(refuses('G'), refuses('F'));
+    const fait = (cas, jointe) => ({ resultat: { subtype: 'success' }, commit: 'c1', cas, memoire_jointe: { jointe } });
+    assert.equal(aRefaire(fait('G', false), 'c1'), false);
+    assert.equal(aRefaire(fait('G', true), 'c1'), true);
+    assert.equal(aRefaire(fait('F', true), 'c1'), false);
+    assert.equal(aRefaire(fait('F', false), 'c1'), true);
+    delete process.env.MESURE_LEON_HOME_SANS;
+    assert.throws(() => cliMesuree('G'), /MESURE_LEON_HOME_SANS/);
+  }
+  // Le test par échange : une tâche où F a trois réponses justes sur trois et G aucune, c'est un échange sur vingt ;
+  // deux telles tâches, un sur quatre cents ; une tâche où tout est juste, ou rien, ne pèse pas.
+  {
+    const paire = (g, f) => ({ g, f, ng: 3, nf: 3 });
+    const proche = (a, b) => assert.ok(Math.abs(a - b) < 1e-12, `${a} au lieu de ${b}`);
+    proche(pEchange([paire(0, 3)]), 1 / 20);
+    proche(pEchange([paire(0, 3), paire(0, 3)]), 1 / 400);
+    proche(pEchange([paire(0, 3), paire(3, 3), paire(0, 0)]), 1 / 20);
+    proche(pEchange([paire(3, 0)]), 1);
+    // Deux réponses justes sur six, toutes deux en F : C(3,2) × C(3,0) sur C(6,2).
+    proche(pEchange([paire(0, 2)]), 3 / 15);
+    const levee = lever(
+      { a: { R1: { verdict: 'juste', note: 4 }, R2: { verdict: 'faux', note: 1 } } },
+      { a: { R1: 'F-1', R2: 'G-1' } },
+      [{ id: 'a', memoire: true }],
+      ['G', 'F'],
+      { type: 'apparie', temoin: 'G', cas: 'F' },
+    );
+    assert.deepEqual(levee.apparie.M, { g: 0, f: 1, ng: 1, nf: 1, taches: 1, p: 0.5 });
+    const ligne = (id, memoire, g, f) => ({ id, memoire, G: { justes: g, notes: [0, 0, 0] }, F: { justes: f, notes: [0, 0, 0] } });
+    const a = apparier([ligne('a', true, 0, 3), ligne('b', true, 1, 3), ligne('n', false, 3, 1)]);
+    assert.deepEqual([a.M.g, a.M.f, a.M.ng, a.M.nf, a.M.taches], [1, 6, 6, 6, 2]);
+    proche(a.M.p, (1 / 20) * (3 / 15));
+    assert.deepEqual(a.N, { g: 3, f: 1, ng: 3, nf: 3 });
+    assert.match(lignesApparie(a)[0], /écart \+5 .* : passe$/);
+    assert.match(lignesApparie(a)[1], /au plus 2 de moins\) : passe$/);
+    assert.match(lignesApparie({ M: { ...a.M, p: 0.1 }, N: a.N })[0], /entre deux : un lot de plus$/);
+    assert.match(lignesApparie({ M: { ...a.M, p: 0.1 }, N: a.N }, true)[0], /: échoue$/);
+    assert.match(lignesApparie({ M: a.M, N: { g: 3, f: 0, ng: 3, nf: 3 } })[1], /: échoue$/);
+  }
+  // La consigne d'un lot : ses ids, son nombre de tâches, et la copie des tâches déjà écrites seulement s'il y en a.
+  {
+    const sans = consigneLot('c0ffee', '/clone/.t68-brouillon.json', 'b', null);
+    for (const morceau of ['"id": "b-01"', 'id de b-01 à b-10', 'Écris 10 tâches', '8 tâches « mémoire »', '2 tâches témoins'])
+      assert.ok(sans.includes(morceau), morceau);
+    assert.ok(!sans.includes('déjà écrites'));
+    assert.ok(
+      consigneLot('c0ffee', '/clone/.t68-brouillon.json', 'b', '/clone/.t68-taches.json').includes(
+        'déjà écrites, dans le fichier /clone/.t68-taches.json',
+      ),
+    );
+    assert.ok(
+      consigneRemplacement(sans, '/clone/.t68-brouillon.json', { id: 'b-03', memoire: true }).includes(
+        'id b-03, une tâche « mémoire » (memoire: true), sans branche',
+      ),
+    );
+  }
   console.log('autotest : ok');
 }
 
 const [commande, ...argv] = process.argv.slice(2);
-const commandes = { lancer, sonde, bilan, aveugle, verifier, dossier, noter, rediger, controler, chercher, donner, premier, autotest };
+const commandes = { lancer, sonde, bilan, aveugle, verifier, dossier, noter, rediger, controler, chercher, donner, premier, examen, grand, autotest };
 if (!commandes[commande]) {
-  console.log('node mesure-ancrage.mjs lancer | sonde | bilan | aveugle | verifier | dossier | noter | rediger | controler | chercher | donner | autotest');
+  console.log('node mesure-ancrage.mjs lancer | sonde | bilan | aveugle | verifier | dossier | noter | rediger | controler | chercher | donner | premier | examen | grand | autotest');
 } else {
   await commandes[commande](options(argv));
 }

@@ -252,7 +252,7 @@ Les mêmes 46 recherches, par le serveur de la branche de #328 :
 
 ## Ce qui reste à décider
 
-- Rejouer le test sur la version corrigée (environ 20 $), sur les mêmes tâches ou sur de nouvelles.
+- Rejouer le test sur la version corrigée (environ 20 $), sur les mêmes tâches ou sur de nouvelles. **Tranché le 11/12 : de nouvelles tâches, et bien plus.** Le protocole est dans l'[annexe 16](16-grand-test.md).
 - Fusionner #328 : la recherche réparée tient sa promesse sur la copie (20 recherches sur 46 au lieu de 12), sans attendre le reste.
 - Fusionner #330 : le démarrage qui n'échoue plus en silence.
 - La mémoire au premier message (#331) et son accord (#332) : pas avant un test qui passe, et pas sans les mots de David pour le texte de l'accord.

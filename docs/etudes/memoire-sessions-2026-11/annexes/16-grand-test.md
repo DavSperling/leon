@@ -394,7 +394,7 @@ Les réponses G sont celles de la première notation ; F et H sont notées ensem
    - le poids que l'agent donne à un fait qu'il a lu : sur trois tâches où le bloc le dit en entier (b-01, b-04, d-02), aucune réponse juste non plus (0 sur 9 avec F, 0 sur 9 avec H).
 3. **Une seule chose a marché jusqu'ici** : le fait donné dans la demande elle-même (13 réponses justes sur 15, annexe 13). La mémoire jointe arrive à côté de la demande, comme une donnée, parmi d'autres passages (de 4 à 8 sur ces dix tâches) : l'agent ne lui donne pas le même poids.
 4. **La correction n'est pas gardée.** #333 est fermée sans fusion ; sa branche reste, avec le commit de l'essai.
-5. **Deux pistes, aucune conçue** : joindre moins et plus sûr (un seuil de proximité, moins de passages), pour ne plus égarer ; présenter le fait comme une décision datée plutôt que comme un extrait de conversation. Les prouver demande des tâches neuves, que cette copie de test n'a plus.
+5. **Deux pistes, aucune conçue** : joindre moins de passages, mieux triés, pour ne plus égarer (un simple seuil sur la distance ne se règle pas : annexe 15) ; présenter le fait comme une décision datée plutôt que comme un extrait de conversation. Les prouver demande des tâches neuves, que cette copie de test n'a plus.
 
 **Les coûts de la journée**, au tarif de l'API :
 

@@ -18,6 +18,9 @@ export default defineContentScript({
   world: 'MAIN',
   runAt: 'document_start',
   main() {
+    // Zod range sa configuration (jitless compris) sur globalThis, ici la fenêtre du site : on la retire avant ses
+    // scripts, pour que le Zod du site ne la reprenne pas. Notre Zod garde sa référence, lue à l'import.
+    delete (globalThis as { __zod_globalConfig?: unknown }).__zod_globalConfig;
     // Prises au démarrage : la page ne peut pas les avoir remplacées avant.
     const dispatch = window.dispatchEvent.bind(window);
     const PageEvent = Event;

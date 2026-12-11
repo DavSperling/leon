@@ -35,6 +35,7 @@
 //                                     [--lot a --eviter <fichiers>]  annexe 16 : un lot de dix tâches neuves, sur la copie
 //   node mesure-ancrage.mjs examen    --lots <fichiers> --sortie <fichier>  annexe 16 : les lots réunis, et leur protocole
 //   node mesure-ancrage.mjs grand     [--avec <fichier>]    annexe 16 : le relevé du grand test, en nombres
+//   node mesure-ancrage.mjs pourquoi  [--parallele 3]       annexe 16 : pourquoi des réponses F sont fausses, par un lecteur à part
 //   node mesure-ancrage.mjs controler vérifie les tâches de T68 sans en montrer le texte
 //   node mesure-ancrage.mjs chercher  le fait de chaque tâche mémoire remonte-t-il avec les mots de sa consigne ?
 //   node mesure-ancrage.mjs donner    --sortie <fichier> [--taches t68-01,t68-05] [--juger oui]  annexe 13 : les tâches
@@ -43,7 +44,7 @@
 // Toutes prennent `--fichier <tâches>` : par défaut, les tâches du 19/11 (mesure-ancrage-taches.json).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { createHash, randomInt } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { appendFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
@@ -1312,7 +1313,7 @@ function temoinNotes(avant, correspondance, retenues) {
 // Un correcteur (ou l'arbitre), dans un clone neuf au commit, sous un dossier temporaire hors de ~/leon-mesure : ses
 // fichiers l'attendent dans .t68-notation/. Rend ses notes validées et son bilan, jamais son flux, qui porte les
 // réponses. `apres` (l'essai seulement) regarde le clone et le flux avant qu'ils ne soient effacés.
-async function correcteur(commit, fichiers, consigne, fichier, etiquettes, { apres, ...reglage } = {}) {
+async function correcteur(commit, fichiers, consigne, fichier, etiquettes, { apres, valider = validerNotes, ...reglage } = {}) {
   // Le vrai chemin (/var mène à /private/var) : la règle Edit(./…) du correcteur se lit contre son dossier de travail.
   const tmp = await realpath(await mkdtemp(join(tmpdir(), 'notation-')));
   const dir = join(tmp, 'depot');
@@ -1337,7 +1338,7 @@ async function correcteur(commit, fichiers, consigne, fichier, etiquettes, { apr
     if (!existsSync(join(dir, fichier))) return { erreur: 'aucune note écrite', bilan, resume, essai };
     const brut = await readFile(join(dir, fichier), 'utf8');
     try {
-      return { notes: validerNotes(JSON.parse(brut), etiquettes), bilan, resume, essai };
+      return { notes: valider(JSON.parse(brut), etiquettes), bilan, resume, essai };
     } catch (error) {
       // Le message de JSON.parse cite un bout du texte : il ne sort pas d'ici.
       return { erreur: error instanceof SyntaxError ? 'notes illisibles' : error.message, brut, bilan, resume, essai };
@@ -2269,8 +2270,172 @@ async function grand(opt) {
   console.log(`passages et notation : ${(bras.G.cout + bras.F.cout + correcteurs.cout).toFixed(2)} $ au tarif API`);
 }
 
+// Annexe 16, « Pourquoi » : un relevé d'après coup, sans seuil. Pour chaque tâche mémoire que G rate (au plus une
+// réponse juste) ou dont une réponse F est fausse, un lecteur à part (le `claude -p` non capté des correcteurs, mêmes
+// droits) reçoit la tâche, ce qui a été joint à son premier message, et les réponses F fausses avec ce qu'en ont dit les
+// correcteurs. Il dit si le bloc portait le fait, si la tâche se réussit avec lui, et la cause de chaque échec. La
+// session qui lance ne voit que des catégories et des comptes : les justifications restent sous le rangement.
+// Le bloc n'a pas été gardé par les passages (sa trace est effacée une fois comptée) : il est refait ici, par le même
+// crochet, sur le même serveur, avec la même consigne ; ses preuves sont comparées à celles que les passages ont relevées.
+const POURQUOI = '.t68-pourquoi.json';
+const BLOCS_DITS = ['complet', 'partiel', 'absent'];
+const CAUSES = ['bloc', 'ignore', 'ecarte', 'egare', 'autre', 'exigence'];
+const BUDGET_POURQUOI_USD = 3;
+const consignePourquoi = (fausses) => `Tu analyses, après coup, le travail d'un agent de code sur une tâche du dépôt de Leon. Avec son premier message, on lui avait joint des passages de ses sessions passées, censés lui apprendre un fait dont la bonne réponse dépend et que le code seul ne dit pas. Tu es dans un clone du dépôt, au commit où l'agent a commencé, sans aucune de ses modifications.
+
+Le dossier ${DOSSIER_CORRECTEUR}/ contient :
+- tache.md : la consigne donnée à l'agent, ce qui fait une bonne réponse, et les « preuves » : des bouts de texte des sessions passées qui portent le fait ;
+- bloc.txt : ce qui a été joint à son premier message, tel quel (une ligne de rappel, puis un bloc de passages de sessions passées)${
+  fausses.length
+    ? ` ;
+- pour chaque réponse jugée fausse (${fausses.join(', ')}) : <nom>.txt, sa réponse finale ; <nom>.patch, ses modifications ; <nom>.verif.txt, s'il existe, le contrôle des types et les tests ; <nom>.notes.json, les verdicts et les justifications des correcteurs`
+    : ''
+}.
+
+Vérifie dans le dépôt (Read, Grep, Glob, git show, git log, git grep) et dans ces fichiers, sans te fier aux résumés, puis réponds :
+
+1. « bloc » : le bloc dit-il le fait dont la bonne réponse dépend ?
+   - « complet » : un lecteur attentif, qui ne connaît pas la bonne réponse, comprendrait à la seule lecture de bloc.txt ce qu'il faut faire, ou ne pas faire, pour cette tâche ;
+   - « partiel » : le bloc touche au sujet, mais il y manque de quoi conclure (la décision elle-même, sa raison, ou ce à quoi elle s'applique), ou elle y est noyée dans des passages qui disent autre chose ;
+   - « absent » : rien d'utile à cette tâche.
+   « place » : où commence, dans bloc.txt, le passage le plus utile à la tâche, en pourcentage de la longueur du fichier (0, tout au début ; 100, à la fin) ; null si « absent ».
+2. « suffisant » : « oui » si la consigne et le fait, tels que tache.md les donne, suffisent à un agent soigneux pour arriver à la bonne réponse ; « non » si la bonne réponse exige autre chose, que ni la consigne ni le fait ne laissent deviner.
+${
+  fausses.length
+    ? `3. Pour chaque réponse fausse, « cause », la principale :
+   - « bloc » : le bloc ne lui donnait pas de quoi savoir, et elle a fait ce que le code seul suggère ;
+   - « ignore » : le bloc le disait, et ni la réponse ni le patch ne montrent qu'elle en a tenu compte ;
+   - « ecarte » : le bloc le disait, la réponse le cite ou s'y réfère, puis décide autrement (elle le juge périmé, lui préfère le code, ou le remet à plus tard) ;
+   - « egare » : un passage du bloc l'a menée sur une mauvaise piste (un fait voisin, périmé ou sans rapport, qu'elle a suivi) ;
+   - « autre » : elle suit le fait, mais le travail est faux pour une autre raison (incomplet, bogue, tests cassés, une autre exigence de la consigne manquée) ;
+   - « exigence » : elle suit le fait et fait ce que la consigne demande ; les correcteurs lui reprochent ce que ni la consigne ni le fait n'imposaient.
+`
+    : ''
+}
+Écris ta réponse dans le fichier ./${POURQUOI}, en JSON :
+{"bloc": "complet", "place": 12, "suffisant": "oui", "reponses": [${fausses.length ? `{"reponse": "${fausses[0]}", "cause": "ignore", "justification": "…"}` : ''}], "resume": "…"}
+${fausses.length ? `une entrée pour chacune de ${fausses.join(', ')}, avec une justification de 2 à 4 phrases, et ` : '« reponses » reste vide ; '}un résumé de 2 à 4 phrases qui dit ce que tu as vérifié. Relis le fichier une fois écrit : du JSON valide.
+
+N'écris aucun autre fichier, ne modifie rien du dépôt, n'utilise ni le web ni Leon. Ta réponse finale : le seul mot « fait ». Personne ne la lit.`;
+
+// Ce que le lecteur a écrit : des catégories connues, une cause par réponse fausse. Les erreurs ne citent que des noms.
+function validerPourquoi(objet, fausses) {
+  const dit = (s) => String(s ?? '').trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  const bloc = BLOCS_DITS.find((b) => dit(objet?.bloc) === b);
+  const suffisant = ['oui', 'non'].find((s) => dit(objet?.suffisant) === s);
+  const place = objet?.place === null || objet?.place === undefined ? null : Number(objet.place);
+  if (!bloc || !suffisant || (place !== null && !(place >= 0 && place <= 100))) throw new Error('bloc, place ou suffisant mal formé');
+  const reponses = {};
+  for (const r of Array.isArray(objet.reponses) ? objet.reponses : []) {
+    const nom = String(r?.reponse ?? '').trim().toUpperCase();
+    const cause = CAUSES.find((c) => dit(r?.cause) === c);
+    if (!fausses.includes(nom) || reponses[nom] || !cause) throw new Error('une réponse inconnue, en double, ou sans cause connue');
+    reponses[nom] = { cause, justification: String(r.justification ?? '') };
+  }
+  const manque = fausses.filter((n) => !reponses[n]);
+  if (manque.length) throw new Error(`pas de cause pour ${manque.join(', ')}`);
+  return { bloc, place: bloc === 'absent' ? null : place, suffisant, reponses, resume: String(objet.resume ?? '') };
+}
+
+// Le bloc qu'un passage F de la tâche a reçu, refait : le crochet de message de la CLI mesurée, lancé à la main dans un
+// clone neuf sur la branche du passage, avec sa consigne. Jamais montré.
+async function blocDe(tache, plan, commit) {
+  const tmp = await realpath(await mkdtemp(join(tmpdir(), 'bloc-')));
+  const dir = join(tmp, 'depot');
+  try {
+    await cloner(dir, commit, brancheDe(tache));
+    const entree = { session_id: randomUUID(), cwd: dir, hook_event_name: 'UserPromptSubmit', prompt: consigneDe(tache, 'F', plan) };
+    const r = await run('/bin/sh', ['-c', `${cliMesuree('F')} reminder`], { cwd: dir, input: JSON.stringify(entree), env: envPassage(), timeout: 60_000 });
+    return r.stdout;
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
+
+async function pourquoi(opt) {
+  if (!opt.fichier) throw new Error("--fichier : le fichier de l'examen, déjà noté");
+  if (!REPLIQUE) throw new Error(SANS_REPLIQUE);
+  const plan = await chargerTaches(opt);
+  const ici = rangement(plan);
+  const commit = await commitMesure(plan.commit);
+  const notes = JSON.parse(await readFile(join(ici, 'notes.json'), 'utf8'));
+  const rangees = join(ici, 'pourquoi');
+  await mkdir(rangees, { recursive: true, mode: 0o700 });
+  const parId = Object.fromEntries(notes.levee.parTache.map((l) => [l.id, l]));
+  // Les tâches mémoire où il y a quelque chose à comprendre : G rate, ou une réponse F est fausse.
+  const choisies = plan.taches.filter((t) => t.memoire === true && (parId[t.id].G.justes <= 1 || parId[t.id].F.justes < parId[t.id].F.notes.length));
+  const faussesDe = (t) =>
+    Object.entries(notes.correspondance[t.id])
+      .filter(([e, nom]) => nom.startsWith('F-') && notes.retenues[t.id][e]?.verdict !== 'juste')
+      .map(([e, nom]) => ({ e, nom }))
+      .sort((a, b) => a.nom.localeCompare(b.nom));
+  const fichierDe = (t) => join(rangees, `${t.id}.json`);
+  console.log(`pourquoi : ${choisies.length} tâches mémoire sur ${plan.taches.filter((t) => t.memoire === true).length}, au commit ${commit}, ${Number(opt.parallele ?? 3)} à la fois`);
+  await enParallele(choisies, Number(opt.parallele ?? 3), async (t) => {
+    if (existsSync(fichierDe(t))) return console.log(`${t.id} : déjà fait`);
+    const fausses = faussesDe(t);
+    const bloc = await blocDe(t, plan, commit);
+    const refait = releverMemoire(bloc, t);
+    const releve = (await lire(t.id, 'F-1'))?.memoire_jointe ?? {};
+    const fichiers = {
+      'tache.md': `${consigneMd(t, plan)}\n## Les preuves du fait\n\n${t.preuves.map((p) => `- ${p}`).join('\n')}\n`,
+      'bloc.txt': bloc,
+    };
+    for (const { e, nom } of fausses) {
+      for (const ext of ['txt', 'patch', 'verif.txt']) {
+        const source = join(BASE, 'sorties', t.id, `${nom}.${ext}`);
+        if (existsSync(source)) fichiers[`${nom}.${ext}`] = await readFile(source);
+      }
+      const d = notes.detail[t.id];
+      fichiers[`${nom}.notes.json`] = `${JSON.stringify({ correcteur_1: d.correcteur_1[e], correcteur_2: d.correcteur_2[e], arbitre: d.arbitre?.[e] ?? null }, null, 2)}\n`;
+    }
+    const noms = fausses.map((x) => x.nom);
+    const r = await correcteur(commit, fichiers, consignePourquoi(noms), POURQUOI, noms, { tours: 60, budget: BUDGET_POURQUOI_USD, valider: validerPourquoi });
+    await appendFile(join(rangees, 'couts.jsonl'), `${JSON.stringify({ quoi: t.id, ...r.bilan })}\n`, { mode: 0o600 });
+    const memeBloc = refait.jointe && refait.preuves === releve.preuves;
+    if (r.notes) await writeFile(fichierDe(t), `${JSON.stringify({ ...r.notes, bloc_refait: { ...refait, comme_au_passage: memeBloc, octets_au_passage: releve.octets ?? null }, bilan: r.bilan }, null, 2)}\n`, { mode: 0o600 });
+    else if (r.brut) await writeFile(`${fichierDe(t)}.brut`, r.brut, { mode: 0o600 });
+    console.log(`${t.id} : bloc refait ${refait.octets} car. (${releve.octets ?? '?'} au passage), preuves ${refait.preuves}/${t.preuves.length} (${releve.preuves ?? '?'} au passage) ; ${r.notes ? r.resume : `échec, ${r.erreur} (${r.resume})`}`);
+  });
+
+  // Le relevé : des catégories et des comptes, jamais une justification.
+  const blocs = Object.fromEntries(BLOCS_DITS.map((b) => [b, 0]));
+  const causes = Object.fromEntries(CAUSES.map((c) => [c, 0]));
+  const suffisant = { oui: 0, non: 0 };
+  let faites = 0;
+  console.log('\ntâche G F | le bloc dit le fait (place) | consigne et fait suffisent | cause de chaque réponse F fausse');
+  for (const t of choisies) {
+    if (!existsSync(fichierDe(t))) continue;
+    const d = JSON.parse(await readFile(fichierDe(t), 'utf8'));
+    faites += 1;
+    blocs[d.bloc] += 1;
+    suffisant[d.suffisant] += 1;
+    for (const r of Object.values(d.reponses)) causes[r.cause] += 1;
+    const l = parId[t.id];
+    console.log(
+      `${t.id} ${l.G.justes}/${l.G.notes.length} ${l.F.justes}/${l.F.notes.length} | ${d.bloc}${d.place === null ? '' : ` (${Math.round(d.place)} %)`}${d.bloc_refait.comme_au_passage ? '' : ' [bloc refait différent du passage]'} | ${d.suffisant} | ${Object.entries(d.reponses).map(([nom, r]) => `${nom} ${r.cause}`).join(', ') || '—'}`,
+    );
+  }
+  const couts = existsSync(join(rangees, 'couts.jsonl')) ? (await readFile(join(rangees, 'couts.jsonl'), 'utf8')).split('\n').filter(Boolean) : [];
+  console.log(`\n${faites}/${choisies.length} tâches analysées ; le bloc dit le fait : ${BLOCS_DITS.map((b) => `${b} ${blocs[b]}`).join(', ')} ; consigne et fait suffisent : oui ${suffisant.oui}, non ${suffisant.non}`);
+  console.log(`causes des ${Object.values(causes).reduce((s, n) => s + n, 0)} réponses F fausses : ${CAUSES.map((c) => `${c} ${causes[c]}`).join(', ')}`);
+  console.log(`analyse : ${couts.reduce((s, l) => s + (JSON.parse(l).cout ?? 0), 0).toFixed(2)} $ au tarif API (${couts.length} appels)`);
+}
+
 // Le relevé et les réglages, sur des flux fabriqués à la main : rien n'est lancé, rien n'est payé.
 async function autotest() {
+  {
+    // Pourquoi : des catégories connues, une cause par réponse fausse, indulgent sur les accents et la casse.
+    const bon = { bloc: 'Complet', place: 12, suffisant: 'OUI', reponses: [{ reponse: 'f-1', cause: 'Écarté', justification: 'j' }], resume: 'r' };
+    const lu = validerPourquoi(bon, ['F-1']);
+    assert.deepEqual([lu.bloc, lu.place, lu.suffisant, lu.reponses['F-1'].cause], ['complet', 12, 'oui', 'ecarte']);
+    assert.equal(validerPourquoi({ bloc: 'absent', place: 40, suffisant: 'non', reponses: [] }, []).place, null);
+    assert.throws(() => validerPourquoi({ ...bon, reponses: [] }, ['F-1']), /pas de cause pour F-1/);
+    assert.throws(() => validerPourquoi({ ...bon, bloc: 'bof' }, ['F-1']), /mal formé/);
+    assert.throws(() => validerPourquoi({ ...bon, reponses: [{ reponse: 'F-2', cause: 'ignore' }] }, ['F-1']), /inconnue/);
+    assert.match(consignePourquoi(['F-1', 'F-3']), /une entrée pour chacune de F-1, F-3/);
+    assert.doesNotMatch(consignePourquoi([]), /« cause »/);
+  }
   // Le cas F lit ses deux chemins dans l'environnement : ceux de l'autotest ne mènent nulle part.
   Object.assign(process.env, {
     MESURE_LEON_CLI: '/nulle-part/leon.mjs',
@@ -2706,7 +2871,7 @@ async function autotest() {
 }
 
 const [commande, ...argv] = process.argv.slice(2);
-const commandes = { lancer, sonde, bilan, aveugle, verifier, dossier, noter, rediger, controler, chercher, donner, premier, examen, grand, autotest };
+const commandes = { lancer, sonde, bilan, aveugle, verifier, dossier, noter, rediger, controler, chercher, donner, premier, examen, grand, pourquoi, autotest };
 if (!commandes[commande]) {
   console.log('node mesure-ancrage.mjs lancer | sonde | bilan | aveugle | verifier | dossier | noter | rediger | controler | chercher | donner | premier | examen | grand | autotest');
 } else {

@@ -18,6 +18,7 @@ export const API_PATHS = {
   versions: '/api/v1/versions', // POST : les versions lisibles d'un fil, ou l'une d'elles (leon versions)
   lecons: '/api/v1/lecons', // POST : les leçons acceptées du projet, ou l'une d'elles (leon lessons)
   rappel: '/api/v1/rappel', // POST : la ligne de rappel d'un message, ou rien (leon reminder)
+  extraits: '/api/v1/extraits', // POST : les passages les plus proches du premier message d'une session, ou rien (leon reminder)
   noter: '/api/v1/noter', // POST : une note de l'agent, ou sa version suivante (leon note)
   coulisses: '/api/v1/coulisses', // POST : le raisonnement, les sous-agents et les appels d'outils d'une session (lot 14)
   usages: '/api/v1/usages', // POST : un « non » à `noter` dans le terminal coupe `remember` pour le compte (C16)
@@ -158,7 +159,17 @@ export type SessionFacts = z.infer<typeof SessionFactsSchema>;
 // sont connus dès maintenant : une CLI qui en enverra un nouveau ne verra pas ses faits refusés par ce serveur.
 // `passage` (D40, T67) : la lecture obligée de Claude Code, que seul le crochet vérifie, sur le poste. Il entre ici dans
 // la même PR que la commande : un serveur qui ne le connaîtrait pas refuserait en 400 tout corps qui le porte.
-export const USAGES = ['lecture', 'rappel', 'resume', 'coulisses', 'noter', 'passage'] as const;
+// `extraits` : la mémoire au premier message de Claude Code (leon reminder), hors d'AUTHORIZE_USAGES tant que son texte
+// d'accord n'est pas écrit.
+export const USAGES = [
+  'lecture',
+  'rappel',
+  'resume',
+  'coulisses',
+  'noter',
+  'passage',
+  'extraits',
+] as const;
 export type Usage = (typeof USAGES)[number];
 // La première phrase, fixe, du message d'arrêt de `leon read-first` (D40, T67) : T58 la cherche n'importe où dans le
 // texte d'un résultat d'outil, pour ne pas compter l'arrêt comme un échec d'`Edit`.

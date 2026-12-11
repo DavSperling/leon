@@ -161,6 +161,14 @@ describe('stripLeonBlocks', () => {
     );
   });
 
+  it('retire la mémoire au premier message, que le crochet imprime après le rappel', () => {
+    expect(
+      stripLeonBlocks(
+        '<rappel-leon>a</rappel-leon>\n<memoire-leon>\nLeon : ce que la mémoire…\n<source n="1">\n<passage>vieux</passage>\n</source>\n</memoire-leon>\nOn reprend ?',
+      ),
+    ).toBe('\n\nOn reprend ?');
+  });
+
   it('retire chaque bloc quand il y en a plusieurs du même nom', () => {
     expect(stripLeonBlocks('<rappel-leon>a</rappel-leon>x<rappel-leon>b</rappel-leon>y')).toBe(
       'xy',

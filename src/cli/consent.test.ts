@@ -55,6 +55,13 @@ describe('factsConsent : les faits ne partent que si l’accord le permet', () =
     });
   });
 
+  it('relit `extraits`, écrit à la main faute de question à l’installation', async () => {
+    await writeRaw(
+      '{"outils":{"claude_code":{"version":2,"installe_le":"2026-11-02T14:00:00Z","usages":{"lecture":"2026-11-02T14:00:00Z","extraits":"2026-12-10T09:00:00Z"}}}}',
+    );
+    expect((await factsConsent(home, 'claude_code'))?.usages).toEqual(['lecture', 'extraits']);
+  });
+
   it('une version plus haute est transmise telle quelle, une version sous 2 ne suffit pas', async () => {
     await writeConsent(home, 'claude_code', 3);
     expect((await factsConsent(home, 'claude_code'))?.version).toBe(3);

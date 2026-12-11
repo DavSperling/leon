@@ -294,6 +294,7 @@ type SearchRow = {
   role: TurnRole | null;
   snippet: string | null;
   texte: string | null;
+  prank: number | null;
   ouvert_par: string | null;
 };
 
@@ -310,6 +311,9 @@ async function rankedSources(
     now: Date;
     offset: number;
     whole: boolean;
+    // Les passages rendus par source : PASSAGES_PER_SOURCE pour une recherche ; davantage pour la mémoire au premier
+    // message, qui choisit ensuite parmi eux. Une constante du code, écrite dans la requête.
+    perSource: number;
   },
 ): Promise<{ hits: SourceHit[]; total: number; usedVectors: boolean }> {
   const { text, filters, me } = query;
@@ -471,6 +475,7 @@ async function rankedSources(
     select tt.total, pg.source_id, pg.kind, pg.title, pg.metadata,
            extract(epoch from pg.last_ts) as last_epoch, pg.score,
            pp.passage_id, pp.turn_id, extract(epoch from pp.ts) as epoch, pp.author_name, pp.snippet, pp.texte,
+           pp.prank,
            (select pt.role from turns pt where pt.tenant_id = ${tenant} and pt.id = pp.turn_id) as role,
            -- Le nom de l'auteur d'une ligne qu'on a ouverte au lecteur (0109) : il ne la prend pas pour la sienne.
            (select case when lu_par_partage(x.acl, x.cle_partage) then u.name end
@@ -487,7 +492,7 @@ async function rankedSources(
        from cand c join passages p on p.id = c.passage_id
        where c.source_id = pg.source_id
        order by c.rrf desc, p.ts desc, p.ord
-       limit ${num(PASSAGES_PER_SOURCE)})
+       limit ${num(query.perSource)})
       union all
       -- Une source trouvée par son titre seul : le début de son premier passage.
       (select p.id, p.turn_id, p.ts, p.ord, p.author_name, ${snippet(sql`false`)}, 0::float8, ${texte}
@@ -527,6 +532,7 @@ async function rankedSources(
         turnId: row.turn_id,
         snippet: row.snippet ?? '',
         ...(row.texte === null ? {} : { text: row.texte }),
+        ...(row.prank === null ? {} : { score: Number(row.prank) }),
         ts: epochToDate(row.epoch),
         authorName: row.author_name,
         role: row.role,
@@ -612,6 +618,7 @@ export async function searchPassages(
       now,
       offset,
       whole: input.wholePassages === true,
+      perSource: PASSAGES_PER_SOURCE,
     }),
   );
   return {
@@ -620,4 +627,46 @@ export async function searchPassages(
     mode: found.usedVectors ? 'hybride' : 'plein-texte',
     unknownPeople,
   };
+}
+
+// La recherche par le sens seul, pour la mémoire au premier message (sessions/extraits.ts) : le texte donne son vecteur,
+// et c'est tout. Aucun mot du message n'entre dans une requête à la base (D26 : le message d'une personne ne va pas
+// dans les journaux de la base), seul son vecteur y va : le classement reçoit un texte vide. Le message n'est pas non
+// plus lu comme une requête (pas de parseQuery) : un « -mot » ou un « type: » y est un mot, pas un signe de recherche.
+// Sans fournisseur, sans mot, ou sans vecteur rendu : une page vide.
+export const MEANING_PASSAGES_MAX = 12;
+export async function searchByMeaning(
+  ctx: TenantContext,
+  input: {
+    text: string;
+    filters?: SearchFilters;
+    embedder?: Embedder | null;
+    now?: Date;
+    wholePassages?: boolean;
+    // Plus de passages par source qu'une recherche n'en rend (PASSAGES_PER_SOURCE), de 1 à MEANING_PASSAGES_MAX.
+    passagesPerSource?: number;
+  },
+): Promise<SearchPage> {
+  const empty: SearchPage = { hits: [], totalSources: 0, mode: 'hybride', unknownPeople: [] };
+  const perSource = input.passagesPerSource ?? PASSAGES_PER_SOURCE;
+  if (!Number.isInteger(perSource) || perSource < 1 || perSource > MEANING_PASSAGES_MAX)
+    throw new Error('passagesPerSource : un entier de 1 à MEANING_PASSAGES_MAX');
+  const { embedder } = input;
+  if (!embedder || !hasWords(input.text)) return empty;
+  const [vector, me] = await Promise.all([embedQuery(embedder, input.text), myAddresses(ctx)]);
+  if (vector === null) return empty;
+  const found = await withTenant(ctx, (tx) =>
+    rankedSources(tx, ctx, {
+      text: '',
+      filters: input.filters ?? {},
+      vector,
+      model: embedder.model,
+      me,
+      now: input.now ?? new Date(),
+      offset: 0,
+      whole: input.wholePassages === true,
+      perSource,
+    }),
+  );
+  return { hits: found.hits, totalSources: found.total, mode: 'hybride', unknownPeople: [] };
 }

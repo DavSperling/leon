@@ -12,7 +12,7 @@ import { dropTeams, emailOf, newTeam, seedIndexed } from '@/test/seed-indexed';
 import { seedPassages } from '@/test/seed-search';
 import { listActivity } from './activity';
 import { sourceConditions, textArray } from './filters-sql';
-import { EMBED_QUERY_TIMEOUT_MS, searchPassages } from './search';
+import { EMBED_QUERY_TIMEOUT_MS, searchByMeaning, searchPassages } from './search';
 import type { SearchFilters, SearchPage } from './types';
 
 // La recherche sous les droits du lecteur : sécurité par ligne, plein texte, titres, vecteurs, fusion, filtres.
@@ -1468,5 +1468,111 @@ describe('entrées bizarres', () => {
     const page = await search(alice, `x de:${randomUUID()} de:"a' or '1'='1"`);
     expect(page.hits).toEqual([]);
     expect(page.unknownPeople).toHaveLength(2);
+  });
+});
+
+describe('searchByMeaning : par le sens seul (la mémoire au premier message)', () => {
+  const LEON = 'github.com/acme/leon';
+  const byMeaning = (
+    ctx: TenantContext,
+    text: string,
+    extra: { embedder?: Embedder | null; wholePassages?: boolean; passagesPerSource?: number } = {},
+  ) =>
+    searchByMeaning(ctx, {
+      text,
+      filters: { depot: LEON },
+      embedder: factice,
+      now: NOW,
+      ...extra,
+    });
+
+  it('trouve par le vecteur seul, sans lire de signe de recherche dans le message', async () => {
+    const { alice } = await team();
+    const text = 'Réunion budget hier.';
+    await seedIndexed(alice, {
+      title: 'Compte rendu',
+      metadata: { project: LEON },
+      turns: [{ text }],
+    });
+    // Lu comme une requête, « -hier » exclurait le passage et « type:ticket » le filtrerait.
+    const message = 'reunion budget -hier type:ticket';
+    expect(
+      titles(await search(alice, message, { embedder: factice, filters: { depot: LEON } })),
+    ).toEqual([]);
+
+    const page = await byMeaning(alice, message, { wholePassages: true });
+    expect(page.mode).toBe('hybride');
+    expect(titles(page)).toEqual(['Compte rendu']);
+    const [passage] = page.hits[0]?.passages ?? [];
+    // Aucun plein texte : l'extrait est le début du passage, sans surlignage ; le texte entier est là.
+    expect(passage?.snippet).toBe(text);
+    expect(passage?.snippet).not.toContain(HIGHLIGHT_START);
+    expect(passage?.text).toBe(text);
+    expect((await byMeaning(alice, message)).hits[0]?.passages[0]?.text).toBeUndefined();
+  });
+
+  it('les sources de ce dépôt seules, trois passages au plus par source, et jamais la session privée d’un autre', async () => {
+    const { alice, bob } = await team();
+    await seedIndexed(alice, {
+      title: 'Session leon',
+      metadata: { project: LEON },
+      turns: [1, 2, 3, 4, 5].map((n) => ({ text: `reunion budget hier point ${n}` })),
+    });
+    await seedIndexed(alice, {
+      title: 'Session autre',
+      metadata: { project: 'github.com/acme/autre' },
+      turns: [{ text: 'reunion budget hier' }],
+    });
+    await seedIndexed(bob, {
+      title: 'Session privée de Bob',
+      metadata: { project: LEON },
+      turns: [{ text: 'reunion budget hier' }],
+    });
+    const page = await byMeaning(alice, 'reunion budget hier');
+    expect(titles(page)).toEqual(['Session leon']);
+    expect(page.hits[0]?.passages).toHaveLength(3);
+    expect(titles(await byMeaning(bob, 'reunion budget hier'))).toEqual(['Session privée de Bob']);
+  });
+
+  it('rend jusqu’à `passagesPerSource` passages par source, chacun avec sa place parmi les candidats', async () => {
+    const { alice } = await team();
+    await seedIndexed(alice, {
+      title: 'Longue session',
+      metadata: { project: LEON },
+      turns: [1, 2, 3, 4, 5].map((n) => ({ text: `reunion budget hier point ${n}` })),
+    });
+    const cinq = await byMeaning(alice, 'reunion budget hier', { passagesPerSource: 5 });
+    const scores = cinq.hits[0]?.passages.map((passage) => passage.score ?? 0) ?? [];
+    expect(scores).toHaveLength(5);
+    expect(scores.every((score) => score > 0)).toBe(true);
+    expect([...scores].sort((a, b) => b - a)).toEqual(scores);
+    for (const passagesPerSource of [0, 1.5, 99])
+      await expect(byMeaning(alice, 'reunion budget hier', { passagesPerSource })).rejects.toThrow(
+        /passagesPerSource/,
+      );
+  });
+
+  it('une page vide sans fournisseur, sans mot, ou sans vecteur, sans appeler le fournisseur pour rien', async () => {
+    const { alice } = await team();
+    await seedIndexed(alice, {
+      title: 'Compte rendu',
+      metadata: { project: LEON },
+      turns: [{ text: 'Réunion budget hier.' }],
+    });
+    const embed = vi.fn(async (texts: string[]) => factice.embed(texts, 'requete'));
+    const empty = { hits: [], totalSources: 0 };
+    expect(await byMeaning(alice, 'reunion budget hier', { embedder: null })).toMatchObject(empty);
+    for (const text of ['', '   ', '?!']) {
+      expect(
+        await byMeaning(alice, text, { embedder: { model: factice.model, embed } }),
+      ).toMatchObject(empty);
+    }
+    expect(embed).not.toHaveBeenCalled();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const broken: Embedder = { model: factice.model, embed: async () => [[1, 2, 3]] };
+    expect(await byMeaning(alice, 'reunion budget hier', { embedder: broken })).toMatchObject(
+      empty,
+    );
+    expect(JSON.stringify(logged.mock.calls)).not.toContain('reunion');
   });
 });

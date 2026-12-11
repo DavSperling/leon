@@ -9,10 +9,19 @@ import {
   type RappelRequest,
   RappelRequestSchema,
 } from '../capture/api-contract';
-import { SECRET_MASK } from '../capture/mask-secrets';
+import { maskSecrets, SECRET_MASK } from '../capture/mask-secrets';
+import { QUERY_MAX_CHARS } from '../lib/search-limits';
 import { addUsage, writeConsent } from './consent';
 import type { GitRunner } from './project-key';
-import { askReminder, REMINDER_TIMEOUT_MS, runReminder } from './reminder';
+import {
+  askExcerpts,
+  askReminder,
+  EXTRAITS_TIMEOUT_MS,
+  HOOK_OUTPUT_MAX_CHARS,
+  REMINDER_TIMEOUT_MS,
+  runReminder,
+} from './reminder';
+import { hasTemoin } from './temoins';
 
 const env = { url: 'http://localhost:3000', token: `leon_${'a'.repeat(43)}` };
 const serverEnv = { LEON_URL: env.url, LEON_TOKEN: env.token };
@@ -351,5 +360,246 @@ describe('runReminder', () => {
     expect(await run()).toBe(0);
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(out).toEqual([]);
+  });
+});
+
+// La mémoire au premier message (usage `extraits`) : une demande à part, en parallèle du rappel, une fois par session.
+const BLOCK = '<memoire-leon>\nLeon : ce que la mémoire…\n</memoire-leon>';
+const LONG = 'peux-tu reprendre la purge des rappels cités hier ?';
+
+describe('askExcerpts', () => {
+  const consent = (usages: ('lecture' | 'rappel' | 'extraits')[]) => ({
+    version: 2,
+    installe_le: new Date('2026-11-11T10:00:00Z'),
+    usages,
+    usages_le: {},
+    refus: [],
+  });
+  const ask = (fetchImpl: unknown, over: Partial<Parameters<typeof askExcerpts>[0]> = {}) =>
+    askExcerpts({
+      fetch: asFetch(fetchImpl),
+      server: env,
+      consent: consent(['lecture', 'extraits']),
+      outil: 'claude_code',
+      projet: 'github.com/acme/leon',
+      branche: 'amos/etude',
+      session: SESSION,
+      message: `${LONG} ${FAKE_SECRET}`,
+      ...over,
+    });
+
+  it('ne laisse partir que le début du message, masqué d’abord : le plafond de toute recherche', async () => {
+    const fetchImpl = answering(() => Response.json({ texte: BLOCK }));
+    const long = `${'reprends la purge des rappels '.repeat(20)}${FAKE_SECRET}`;
+
+    await ask(fetchImpl, { message: long });
+
+    const sent = (bodyOf(fetchImpl) as { message: string }).message;
+    expect(sent).toBe(maskSecrets(long).slice(0, QUERY_MAX_CHARS));
+    expect(sent).toHaveLength(QUERY_MAX_CHARS);
+  });
+
+  it('envoie le corps du rappel à la route des extraits, masqué, et rend le bloc', async () => {
+    const fetchImpl = answering(() => Response.json({ texte: BLOCK }));
+
+    expect(await ask(fetchImpl)).toEqual({ answered: true, texte: BLOCK });
+
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(url.href).toBe(new URL(API_PATHS.extraits, env.url).href);
+    expect(init.headers).toEqual({
+      Authorization: `Bearer ${env.token}`,
+      'Content-Type': 'application/json',
+    });
+    expect(bodyOf(fetchImpl)).toEqual({
+      projet: 'github.com/acme/leon',
+      branche: 'amos/etude',
+      session: SESSION,
+      message: `${LONG} ${SECRET_MASK}`,
+      outil: 'claude_code',
+      usages: ['lecture', 'extraits'],
+    });
+  });
+
+  it('un texte vide reste une réponse', async () => {
+    expect(await ask(answering(() => Response.json({ texte: '' })))).toEqual({
+      answered: true,
+      texte: '',
+    });
+  });
+
+  it.each([
+    ['un 404 (serveur ancien)', () => new Response('{}', { status: 404 })],
+    ['un 400 (serveur ancien)', () => new Response('{}', { status: 400 })],
+    ['un 500', () => new Response('{}', { status: 500 })],
+    ['un corps non conforme', () => Response.json({ texte: 3 })],
+    ['un corps non JSON', () => new Response('<html>', { status: 200 })],
+  ])('pas de réponse sur %s', async (_name, response) => {
+    expect(await ask(answering(response))).toEqual({ answered: false, texte: '' });
+  });
+
+  it('pas de réponse quand la connexion est refusée, jamais une erreur', async () => {
+    const refused = vi.fn(async () => {
+      throw new TypeError('fetch failed');
+    });
+    expect(await ask(refused)).toEqual({ answered: false, texte: '' });
+  });
+
+  it.each([
+    ['sans extraits', ['lecture', 'rappel']],
+    ['sans lecture', ['extraits']],
+  ] as const)('%s : aucune requête', async (_name, usages) => {
+    const fetchImpl = answering(() => Response.json({ texte: BLOCK }));
+    expect(await ask(fetchImpl, { consent: consent([...usages]) })).toEqual({
+      answered: false,
+      texte: '',
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('un seul signal de 3,5 s', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+
+    await ask(answering(() => Response.json({ texte: BLOCK })));
+
+    expect(EXTRAITS_TIMEOUT_MS).toBe(3500);
+    expect(timeout).toHaveBeenCalledTimes(1);
+    expect(timeout).toHaveBeenCalledWith(3500);
+  });
+});
+
+describe('runReminder avec la mémoire au premier message', () => {
+  let withExtraits: string;
+  let withBoth: string;
+  beforeAll(async () => {
+    withExtraits = join(homes, 'extraits');
+    withBoth = join(homes, 'les-deux');
+    await writeConsent(withExtraits, 'claude_code', 2);
+    await addUsage(withExtraits, 'claude_code', 'lecture');
+    await addUsage(withExtraits, 'claude_code', 'extraits');
+    await writeConsent(withBoth, 'claude_code', 2);
+    for (const usage of ['lecture', 'rappel', 'extraits'] as const) {
+      await addUsage(withBoth, 'claude_code', usage);
+    }
+  });
+
+  // Chaque cas a sa session : les témoins restent dans le HOME temporaire d'un cas à l'autre.
+  const hook = (session: string, prompt = LONG) =>
+    JSON.stringify({
+      session_id: session,
+      hook_event_name: 'UserPromptSubmit',
+      cwd: '/leon',
+      prompt,
+    });
+  const byPath = (extraits: () => Response) =>
+    vi.fn(async (url: URL) =>
+      url.pathname === API_PATHS.extraits ? extraits() : Response.json({ texte: LINE }),
+    );
+  const paths = (fetchImpl: ReturnType<typeof vi.fn>) =>
+    fetchImpl.mock.calls.map(([url]) => (url as URL).pathname);
+
+  function run(home: string, stdin: string, fetchImpl: ReturnType<typeof vi.fn>) {
+    const out: string[] = [];
+    const err: string[] = [];
+    const git: GitRunner = vi.fn(async (args: string[]) =>
+      args[0] === 'branch' ? 'amos/etude' : 'git@github.com:Acme/Leon.git',
+    );
+    return runReminder({
+      stdin: Readable.from([stdin]),
+      env: serverEnv,
+      cwd: '/leon',
+      home,
+      git,
+      fetch: asFetch(fetchImpl),
+      out: (text) => out.push(text),
+      err: (text) => err.push(text),
+    }).then((code) => ({ code, out, err, git }));
+  }
+
+  it('sans rappel : le bloc seul, une fois par session, sous un témoin à part de celui de read-first', async () => {
+    const session = crypto.randomUUID();
+    const fetchImpl = byPath(() => Response.json({ texte: BLOCK }));
+
+    const first = await run(withExtraits, hook(session), fetchImpl);
+    expect(first).toMatchObject({ code: 0, out: [BLOCK], err: [] });
+    expect(paths(fetchImpl)).toEqual([API_PATHS.extraits]);
+    expect(await hasTemoin(withExtraits, 'claude_code', `${session}:extraits`)).toBe(true);
+    expect(await hasTemoin(withExtraits, 'claude_code', session)).toBe(false);
+
+    const second = await run(withExtraits, hook(session), fetchImpl);
+    expect(second.out).toEqual([]);
+    expect(second.git).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('avec rappel : les deux demandes en parallèle, la ligne puis le bloc ; ensuite le rappel seul', async () => {
+    const session = crypto.randomUUID();
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetchImpl = vi.fn(async (url: URL) => {
+      await gate;
+      return Response.json({ texte: url.pathname === API_PATHS.extraits ? BLOCK : LINE });
+    });
+
+    const pending = run(withBoth, hook(session), fetchImpl);
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(2));
+    release();
+    expect((await pending).out).toEqual([`${LINE}\n${BLOCK}`]);
+    expect(paths(fetchImpl).toSorted()).toEqual([API_PATHS.extraits, API_PATHS.rappel].toSorted());
+
+    const next = await run(withBoth, hook(session), fetchImpl);
+    expect(next.out).toEqual([LINE]);
+    expect(paths(fetchImpl).slice(2)).toEqual([API_PATHS.rappel]);
+  });
+
+  it('la ligne et le bloc ne dépassent jamais ensemble le plafond d’un crochet : le bloc passe seul', async () => {
+    // Claude Code remplace par un aperçu une sortie de plus de 10 000 caractères : la ligne cède, le bloc reste entier.
+    const bloc = `<memoire-leon>\n${'p'.repeat(7960)}\n</memoire-leon>`;
+    const longue = `<rappel-leon>${'f'.repeat(2100)}</rappel-leon>`;
+    const answering = (line: string) =>
+      vi.fn(async (url: URL) =>
+        Response.json({ texte: url.pathname === API_PATHS.extraits ? bloc : line }),
+      );
+
+    const serre = await run(withBoth, hook(crypto.randomUUID()), answering(longue));
+    expect(serre.out).toEqual([bloc]);
+
+    const large = await run(withBoth, hook(crypto.randomUUID()), answering(LINE));
+    expect(large.out).toEqual([`${LINE}\n${bloc}`]);
+    expect(large.out[0]?.length).toBeLessThanOrEqual(HOOK_OUTPUT_MAX_CHARS);
+  });
+
+  it('un message de moins de six mots : pas de bloc demandé, et le prochain message le demandera', async () => {
+    const session = crypto.randomUUID();
+    const fetchImpl = byPath(() => Response.json({ texte: BLOCK }));
+
+    const short = await run(withBoth, hook(session, 'on  reprend la purge ?'), fetchImpl);
+    expect(short.out).toEqual([LINE]);
+    expect(paths(fetchImpl)).toEqual([API_PATHS.rappel]);
+    expect(await hasTemoin(withBoth, 'claude_code', `${session}:extraits`)).toBe(false);
+
+    const alone = byPath(() => Response.json({ texte: BLOCK }));
+    expect((await run(withExtraits, hook(session, 'on reprend'), alone)).out).toEqual([]);
+    expect(alone).not.toHaveBeenCalled();
+  });
+
+  it('pas de réponse (serveur ancien) : pas de témoin, le message suivant redemande', async () => {
+    const session = crypto.randomUUID();
+    const old = byPath(() => new Response('{}', { status: 404 }));
+
+    expect((await run(withExtraits, hook(session), old)).out).toEqual([]);
+    expect(await hasTemoin(withExtraits, 'claude_code', `${session}:extraits`)).toBe(false);
+
+    const fetchImpl = byPath(() => Response.json({ texte: BLOCK }));
+    expect((await run(withExtraits, hook(session), fetchImpl)).out).toEqual([BLOCK]);
+  });
+
+  it('un texte vide du serveur : rien sur la sortie standard, mais la session n’est plus redemandée', async () => {
+    const session = crypto.randomUUID();
+    const fetchImpl = byPath(() => Response.json({ texte: '' }));
+
+    expect((await run(withExtraits, hook(session), fetchImpl)).out).toEqual([]);
+    expect(await hasTemoin(withExtraits, 'claude_code', `${session}:extraits`)).toBe(true);
   });
 });

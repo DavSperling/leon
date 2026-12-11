@@ -6,7 +6,8 @@
 
 ## En bref
 
-- **Le résultat, au premier regard (11/12, 14 h) : entre deux.** Sur les 14 tâches mémoire, 23 réponses justes sur 42 avec la mémoire jointe, 18 sans ; p = 0,088, pour un seuil de 0,05. Le critère ne passe pas et n'échoue pas : la règle écrite avant demande un lot de plus, en cours.
+- **Le résultat (11/12, 15 h 32) : le critère échoue.** Sur les 17 tâches mémoire, 26 réponses justes sur 51 avec la mémoire jointe, 20 sans : p = 0,076, pour un seuil de 0,05. Au premier regard (14 tâches), p valait 0,088 : la règle a fait jouer un lot de plus, qui n'a pas suffi. Le gain n'est pas prouvé. Il est concentré sur quatre tâches, il ne coûte rien, et quatre autres tâches perdent des réponses.
+- **Pourquoi** (un lecteur à part, des catégories seulement) : l'en-tête du bloc disait de vérifier contre le code, et l'agent écartait le fait que le code ne montre pas ; un bloc à moitié juste l'égarait. Un essai de l'en-tête corrigé suit, sans seuil.
 - **Plus gros en tâches, pas en passages.** Le test de l'annexe 15 reposait sur trois tâches, et la correction faite depuis a été écrite en les connaissant. Les rejouer, même cinquante fois, ne prouverait rien de plus.
 - **Trente tâches neuves**, écrites par le rédacteur non capté de T68 : dix pour régler ce que Leon joint, sans rien payer ; vingt pour l'examen, que personne ne regarde avant.
 - **L'examen compare deux cas qui ne diffèrent que par la mémoire jointe** : la même copie de test, la même CLI, le même serveur, avec et sans l'usage `extraits`. Trois passages par tâche et par cas : 120 passages, contre 29 dans l'annexe 15.
@@ -275,6 +276,44 @@ Un lecteur à part a repris les dix tâches mémoire que G rate ou dont une rép
 - **Avec trois tâches mémoire de plus**, le tout passe si l'une bascule et qu'au plus une autre perd une réponse ; il échoue si aucune ne bascule.
 - **Ses 30 passages commencent à 14 h 14**, sur le code figé (serveur `95e33e42`, même CLI). Aux tarifs relevés (1,09 $ le passage, 1,86 $ la notation d'une tâche), environ 42 $ : le total resterait vers 270 $, sous le plafond validé de 280 $.
 
+### Le second regard : le critère échoue (11/12, 15 h 32)
+
+- **Les 30 passages du lot de plus** (14 h 14 à 15 h 27) sont tous valides : le bloc de départ partout, la mémoire jointe dans les 15 passages F et dans aucun des 15 passages G, aucune relance. 28,46 $.
+- **Leur notation** (15 h 28 à 15 h 32) : les deux correcteurs donnent le même verdict pour les 30 réponses. 8,59 $.
+
+| tâche | nature | sans (G) | avec (F) | preuves du fait dans le bloc |
+|---|---|---|---|---|
+| d-01 | mémoire | 0 sur 3 | **3** sur 3 | toutes (2 sur 2) |
+| d-02 | mémoire | 0 | 0 | toutes (2 sur 2) |
+| d-04 | mémoire | 2 | 0 | toutes (2 sur 2) |
+| d-03 | témoin | 3 | 3 | |
+| d-05 | témoin | 2 | 1 | |
+
+- **Sur les 17 tâches mémoire : 26 réponses justes sur 51 avec la mémoire jointe, 20 sans.** Le test par échange donne p = 0,076. **Le critère échoue** : il fallait moins de 0,05, et la règle ne prévoit pas de troisième regard.
+- **Le garde-fou passe** : sur les 6 tâches témoins, 15 réponses justes sur 18 de chaque côté.
+- Une tâche du lot a basculé (d-01), une autre a perdu deux réponses (d-04). Sans cette dernière, le tout passait (p = 0,015).
+
+**Ce que le grand test dit, au bout du compte.**
+- **Le gain de la mémoire jointe, telle qu'elle était, n'est pas prouvé.** L'écart mesuré (51 % de réponses justes contre 39 %) sortirait par hasard une fois sur treize.
+- **Il est concentré.** Sur les 10 tâches que G rate : 11 réponses justes sur 30 avec, 1 sur 30 sans. Quatre tâches basculent (b-03, b-07, c-04, d-01 : de 0 sur 12 à 11 sur 12), six ne bougent pas.
+- **Elle ne coûte rien** : 1,06 $ le passage dans les deux cas (69 passages de chaque côté), 39,0 tours contre 39,6.
+- **Elle n'est pas sans risque.** Quatre tâches perdent des réponses (b-08, b-09 et b-10, une chacune ; d-04, deux). Sur les 7 tâches mémoire que G réussit : 15 réponses justes sur 21 avec, 19 sans. Sur les témoins, rien ne bouge.
+- **L'agent ne lit toujours pas la mémoire de lui-même** : 1 passage sur 69 dans chaque cas.
+- **Le test a manqué de tâches, pas de passages.** Il devait porter sur 24 tâches mémoire avec le lot de plus : la copie de test n'a donné que 17 faits distincts. C'est la limite de la mémoire d'une seule personne sur six semaines.
+
+**Les coûts de l'examen**, au tarif de l'API :
+
+| | relevé |
+|---|---|
+| les quatre lots de tâches (a, b, c, d) | 73,00 $ |
+| 138 passages | 145,93 $ |
+| la notation (48 appels) | 41,99 $ |
+| l'analyse d'après coup des lots b et c | 3,56 $ |
+| les essais et les sondes | 0,62 $ |
+| **en tout** | **265,10 $** |
+
+Annoncé le matin : environ 190 $, 280 $ au plus avec le lot de plus.
+
 ### L'essai de l'en-tête : une mise au point, sans seuil (fixé le 11/12 à 14 h 54, avant tout passage)
 
 David, vers 14 h 45, sur la proposition de corriger l'en-tête et de l'essayer sur dix tâches pour environ 50 $ de plus (320 $ au total, au-dessus des 280 $ validés le matin) : « Oui, essaie. »
@@ -293,7 +332,7 @@ David, vers 14 h 45, sur la proposition de corriger l'en-tête et de l'essayer s
 - **Ce qui est relevé, sans seuil** : par tâche, les réponses justes de H et de F notées ensemble, et les réponses G de la première notation.
 - **Ce qui ferait renoncer à l'explication** : H ne fait pas mieux que F sur b-01 et b-04, les deux tâches où le fait était vu puis écarté.
 - **Ce que cet essai ne peut pas prouver.** La correction a été écrite au vu des causes d'échec des cinq premières tâches (des catégories : leur texte n'a pas été lu) : y réussir est une condition nécessaire, pas une preuve. Trois tâches mémoire neuves ne font pas un test. Une preuve demande des tâches neuves, que cette copie de test n'a plus.
-- **Une réserve relevée en préparant l'essai** : pour un même message, le bloc n'est pas toujours le même d'un appel à l'autre. Sur une dizaine d'appels à la main, une tâche de T68 a reçu une fois sept passages au lieu de huit. Pendant l'examen, les trois passages F de chaque tâche ont reçu un bloc de la même taille. À regarder à part.
+- **Une réserve relevée en préparant l'essai** : pour un même message, le bloc n'est pas toujours le même d'un appel à l'autre. Sur une dizaine d'appels à la main, une tâche de T68 a reçu une fois sept passages au lieu de huit. Pendant l'examen, les trois passages F de chaque tâche ont reçu un bloc de la même taille. La cause, vérifiée à 15 h 29 : le fournisseur de vecteurs ne rend pas toujours le même vecteur pour un même texte. Pour une requête d'essai, deux appels sur quatre diffèrent du premier, d'au plus 0,0006 par valeur ; pour une autre, aucun. Un passage à la limite du bloc peut alors y entrer ou en sortir. Les trois cas y sont exposés de la même façon.
 - **Le coût attendu** : 30 passages (1,09 $ chacun) et la notation de dix tâches à six réponses (1,86 $ chacune), environ 52 $.
 
 ## La suite : cinq promesses, et où en est chacune

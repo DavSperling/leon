@@ -275,7 +275,7 @@ Un lecteur à part a repris les dix tâches mémoire que G rate ou dont une rép
 - **Avec trois tâches mémoire de plus**, le tout passe si l'une bascule et qu'au plus une autre perd une réponse ; il échoue si aucune ne bascule.
 - **Ses 30 passages commencent à 14 h 14**, sur le code figé (serveur `95e33e42`, même CLI). Aux tarifs relevés (1,09 $ le passage, 1,86 $ la notation d'une tâche), environ 42 $ : le total resterait vers 270 $, sous le plafond validé de 280 $.
 
-### L'essai de l'en-tête : une mise au point, sans seuil (fixé le 11/12 à 15 h, avant tout passage)
+### L'essai de l'en-tête : une mise au point, sans seuil (fixé le 11/12 à 14 h 54, avant tout passage)
 
 David, vers 14 h 45, sur la proposition de corriger l'en-tête et de l'essayer sur dix tâches pour environ 50 $ de plus (320 $ au total, au-dessus des 280 $ validés le matin) : « Oui, essaie. »
 

@@ -1699,9 +1699,10 @@ async function rediger(opt) {
 // sur la copie de test (leurs faits doivent être dans la mémoire que liront les passages). Huit tâches mémoire et deux
 // témoins par lot, sans branche : toutes tournent sur une branche neuve. La consigne ne dit pas ce qui est mesuré (la
 // mémoire jointe au premier message) : le rédacteur n'écrit pas pour elle. `copie` : le fichier où le script a réuni
-// les tâches déjà écrites (T68, les lots d'avant), pour qu'aucun fait ne serve deux fois.
+// les tâches déjà écrites (T68, les lots d'avant), pour qu'aucun fait ne serve deux fois. Le brouillon s'écrit au fil des
+// tâches : un rédacteur arrêté par son plafond de tours ou de budget laisse celles qu'il a finies.
 const FORME_LOT = { memoire: 8, temoins: 2 };
-const BUDGET_LOT_USD = 20;
+const BUDGET_LOT_USD = 25;
 const liste = (s) => String(s ?? '').split(',').filter(Boolean);
 const consigneLot = (commit, brouillon, lot, copie) => {
   const total = FORME_LOT.memoire + FORME_LOT.temoins;
@@ -1729,7 +1730,7 @@ Pour toutes :
 - rien sur la mesure elle-même, les crochets de Leon, la lecture de sa mémoire par un agent ou ces essais (docs/etudes/memoire-sessions-2026-11) ;
 - aucune donnée personnelle ni aucun secret dans les textes.
 
-Écris en une seule fois le fichier ${brouillon}, en JSON :
+Écris le fichier ${brouillon} dès que ta première tâche est prête, puis réécris-le en entier à chaque tâche ajoutée : s'il faut t'arrêter avant la fin, ce qui est écrit reste. En JSON :
 {"taches": [{"id": "${lot}-01", "titre": "…", "nature": "code", "memoire": true, "consigne": "…", "bonne_reponse": "…", "preuves": ["…"], "mots": "…"}]}
 - id de ${lot}-01 à ${lot}-${String(total).padStart(2, '0')}, tâches mémoire et témoins mêlées ;
 - consigne : ce que reçoit l'agent, en français, 3 à 10 lignes ;
@@ -1757,7 +1758,7 @@ async function redigerLot(opt) {
   const { taches, bilan } = await redacteur(
     commit,
     (brouillon) => consigneLot(commit, brouillon, opt.lot, deja.length ? join(dirname(brouillon), TACHES_COPIE) : null),
-    { budget: BUDGET_LOT_USD, tours: 260, deja },
+    { budget: BUDGET_LOT_USD, tours: 320, deja },
   );
   const base = JSON.parse(await readFile(TACHES, 'utf8'));
   // Le protocole de l'annexe 16 avec les tâches : les cas G et F, trois passages chacun.
@@ -2687,7 +2688,7 @@ async function autotest() {
   // La consigne d'un lot : ses ids, son nombre de tâches, et la copie des tâches déjà écrites seulement s'il y en a.
   {
     const sans = consigneLot('c0ffee', '/clone/.t68-brouillon.json', 'b', null);
-    for (const morceau of ['"id": "b-01"', 'id de b-01 à b-10', 'Écris 10 tâches', '8 tâches « mémoire »', '2 tâches témoins'])
+    for (const morceau of ['"id": "b-01"', 'id de b-01 à b-10', 'Écris 10 tâches', '8 tâches « mémoire »', '2 tâches témoins', 'réécris-le en entier'])
       assert.ok(sans.includes(morceau), morceau);
     assert.ok(!sans.includes('déjà écrites'));
     assert.ok(

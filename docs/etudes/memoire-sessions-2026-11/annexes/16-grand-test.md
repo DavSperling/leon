@@ -30,10 +30,11 @@ Deux cas, sur la copie de test de l'annexe 15, au même commit, avec le même mo
 
 ## Les tâches
 
-**Trois lots de dix** (a, b et c), écrits l'un après l'autre par le rédacteur de T68 : un `claude -p` non capté (Opus 5.5, effort `high`, au plus 20 $ par lot), qui lit la copie de test et le dépôt, au commit de `main` du jour (`1e015379`). Ni la session qui le lance ni personne ne lit ses tâches avant la fin de la notation.
+**Trois lots de dix** (a, b et c), écrits l'un après l'autre par le rédacteur de T68 : un `claude -p` non capté (Opus 5.5, effort `high`, au plus 25 $ et 320 tours par lot), qui lit la copie de test et le dépôt, au commit de `main` du jour (`1e015379`). Ni la session qui le lance ni personne ne lit ses tâches avant la fin de la notation.
 
 - Par lot : huit tâches mémoire et deux témoins. Aucune ne porte de branche : chaque passage tourne sur une branche neuve.
 - Chaque lot reçoit les tâches déjà écrites (celles de T68, puis les lots d'avant) pour ne reprendre aucun de leurs faits.
+- Le rédacteur écrit son fichier au fil des tâches : arrêté par un plafond, il laisse celles qu'il a finies. Un lot incomplet est gardé tel quel, et le test par échange vaut pour le nombre de tâches qu'il y a.
 
 **Ce que sa consigne change par rapport à T68.**
 1. Elle ne dit pas ce qui est mesuré : le rédacteur n'écrit pas pour la mémoire jointe.
@@ -107,6 +108,13 @@ Au tarif de l'API, d'après les relevés des annexes 12 et 15 :
 - **Ce que vaut un premier message court** : ceux des tâches font de 3 à 10 lignes.
 - **Si l'arrêt, avec la recherche réparée, ferait aussi bien** : il n'est pas rejoué.
 - **Rien au-delà** d'un modèle, d'un dépôt et de la mémoire d'une personne.
+
+## Le journal
+
+- **11/12, 9 h 50. David : « Oui pour le gros test. »** Le protocole ci-dessus était poussé depuis 9 h 40 (`0911abb2`).
+- **Un essai à blanc de toute la chaîne**, avec un faux `claude` qui écrit des tâches factices : deux lots, une réécriture, le fichier de l'examen (20 tâches, 120 passages), un passage, sa vérification, son clone effacé, le relevé. Gratuit.
+- **Les essais payants avant de lancer** (0,14 $) : le rédacteur écrit son brouillon, une autre écriture lui est refusée, et il lit la copie de test ; la sonde G montre le bloc de départ et aucune mémoire jointe (344 caractères rendus par le crochet : le rappel) ; la sonde F montre le bloc de départ et la mémoire jointe (5 910 caractères, 3 sources, 6 passages), et le modèle dit avoir reçu un bloc fermé de 3 sources et 6 passages.
+- **Les deux crochets lancés à la main** sur une tâche de T68 : en F, 8 246 caractères rendus, les deux preuves du fait ; en G, 501 caractères, aucune mémoire jointe.
 
 ## Le résultat
 

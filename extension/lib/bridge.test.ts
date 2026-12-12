@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { forwardCaptureMessage, startCaptureSignal } from './bridge';
 import { CAPTURE_ALIVE_EVENT, CAPTURE_MESSAGE_SOURCE, type CapturedExchange } from './exchange';
 import { createMemoryStore } from './memory-store';
+import { OUTBOX_KEY } from './outbox';
 import {
   CONSENT_VERSION,
   type KeyValueStore,
@@ -9,6 +10,7 @@ import {
   type Settings,
   STATUS_KEY,
   saveSettings,
+  saveStatus,
 } from './settings';
 
 const pageWindow = { name: 'page' };
@@ -220,6 +222,13 @@ describe('startCaptureSignal', () => {
       },
     ],
     ['hors schéma', { get: async () => ({ paused: 'oui' }), set: async () => {} }],
+    [
+      'lisibles, mais un état de la connexion hors schéma',
+      {
+        get: async (key: string) => (key === STATUS_KEY ? { connection: 'peut-être' } : ALLOWED),
+        set: async () => {},
+      },
+    ],
   ])('dit faux avec des réglages illisibles (%s)', async (_label, store) => {
     const { said } = start({ store });
     await vi.waitFor(() => expect(said()).toEqual([signal(false)]));
@@ -262,29 +271,59 @@ describe('startCaptureSignal', () => {
     expect(said()).toHaveLength(1);
   });
 
-  it('redit l’état quand les réglages changent, et seulement eux, dans le stockage local', async () => {
+  it('redit l’état quand les réglages changent, dans le stockage local seulement, pas pour une autre clé', async () => {
     const store = createMemoryStore();
     const { said, changed, ready } = start({ store, settings: ALLOWED });
     await ready;
     await vi.waitFor(() => expect(said()).toEqual([signal(true)]));
     await saveSettings(store, { paused: true });
-    changed({ [STATUS_KEY]: {} }, 'local');
+    changed({ [OUTBOX_KEY]: {} }, 'local');
     changed({ [SETTINGS_KEY]: {} }, 'sync');
+    changed({ [STATUS_KEY]: {} }, 'sync');
     await settle();
     expect(said()).toEqual([signal(true)]);
     changed({ [SETTINGS_KEY]: {} }, 'local');
     await vi.waitFor(() => expect(said()).toEqual([signal(true), signal(false)]));
   });
 
+  it('un jeton que Leon refuse : faux au démarrage, vrai quand le refus est levé, faux quand il revient', async () => {
+    const store = createMemoryStore();
+    await saveStatus(store, { connection: 'unauthorized' });
+    const { said, changed, ready } = start({ store, settings: ALLOWED });
+    await ready;
+    await vi.waitFor(() => expect(said()).toEqual([signal(false)]));
+    // « Se connecter » remet l'état à « unknown » ; l'arrière-plan, qui rappelle Leon chaque minute, écrit le sien.
+    await saveStatus(store, { connection: 'unknown' });
+    changed({ [STATUS_KEY]: {} }, 'local');
+    await vi.waitFor(() => expect(said()).toEqual([signal(false), signal(true)]));
+    await saveStatus(store, { connection: 'unauthorized' });
+    changed({ [STATUS_KEY]: {} }, 'local');
+    await vi.waitFor(() => expect(said()).toEqual([signal(false), signal(true), signal(false)]));
+  });
+
+  it.each(['connected', 'unreachable', 'unknown', 'not_configured'] as const)(
+    'seul le refus du jeton coupe la lecture : vrai quand l’état de la connexion est « %s »',
+    async (connection) => {
+      const store = createMemoryStore();
+      await saveStatus(store, { connection });
+      const { said, ready } = start({ store, settings: ALLOWED });
+      await ready;
+      await vi.waitFor(() => expect(said()).toEqual([signal(true)]));
+    },
+  );
+
   it.each([
     ['la dernière finit la première', [1, 0]],
     ['la première finit la première', [0, 1]],
   ])('deux lectures croisées : seule la dernière lancée parle (%s)', async (_label, order) => {
     // Le magasin rend les réglages quand le test le dit : la première lecture voit la capture permise, la seconde
-    // la pause.
+    // la pause. L'état de la connexion, lui, répond tout de suite (aucun refus).
     const answers: Array<(value: unknown) => void> = [];
     const store: KeyValueStore = {
-      get: () => new Promise((resolve) => answers.push(resolve)),
+      get: (key) =>
+        key === SETTINGS_KEY
+          ? new Promise((resolve) => answers.push(resolve))
+          : Promise.resolve(undefined),
       set: async () => {},
     };
     const { said, changed } = start({ store });

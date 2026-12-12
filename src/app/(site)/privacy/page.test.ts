@@ -39,6 +39,9 @@ describe('la page Privacy, rubrique de l’extension', () => {
     );
     expect(text).toContain('none while capture is paused or turned off for that site');
     expect(text).toContain('the page’s calls pass through it unread');
+    expect(text).toContain(
+      'Once Leon refuses its token, the extension learns it the next time it reaches Leon, normally within a minute. From then on it reads nothing until it is connected again',
+    );
   });
 
   it('porte la déclaration Limited Use du Chrome Web Store, avec son lien', () => {

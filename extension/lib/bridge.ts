@@ -8,7 +8,14 @@ import {
   type Site,
   siteOfMessage,
 } from './exchange';
-import { canCapture, type KeyValueStore, loadSettings, SETTINGS_KEY } from './settings';
+import {
+  canCapture,
+  type KeyValueStore,
+  loadSettings,
+  loadStatus,
+  SETTINGS_KEY,
+  STATUS_KEY,
+} from './settings';
 
 // Un échange, ou un rejet (site et raison, rien d'autre : le schéma retire les clés en trop).
 const CaptureMessageSchema = z.union([
@@ -47,8 +54,8 @@ export function forwardCaptureMessage(
 }
 
 // Monde isolé : dit au script de la page s'il peut lire les appels ({ source, capture }), c'est-à-dire si tout est réuni
-// (accord, jeton, pas de pause, site de la page actif) : au démarrage, à chaque « ready » de la page et à chaque
-// écriture des réglages. Réglages illisibles : faux.
+// (accord, jeton que Leon n'a pas refusé, pas de pause, site de la page actif) : au démarrage, à chaque « ready » de la
+// page et à chaque écriture des réglages ou de l'état. Réglages ou état illisibles : faux.
 export function startCaptureSignal({
   page,
   store,
@@ -77,7 +84,12 @@ export function startCaptureSignal({
     const call = ++latest;
     let capture = false;
     try {
-      capture = site !== undefined && canCapture(await loadSettings(store), site);
+      capture =
+        site !== undefined &&
+        canCapture(await loadSettings(store), site) &&
+        // Un jeton que Leon refuse (« Disconnect » dans ses Réglages) ne branche plus rien : on ne lit plus tant que
+        // ce refus est noté. flush.ts le garde pendant une panne ; Leon qui accepte le jeton ou un autre jeton le lève.
+        (await loadStatus(store)).connection !== 'unauthorized';
     } catch {}
     if (call === latest) page.postMessage({ source: CAPTURE_MESSAGE_SOURCE, capture }, origin);
   }
@@ -88,7 +100,7 @@ export function startCaptureSignal({
     }
   });
   onStorageChanged((changes, area) => {
-    if (area === 'local' && SETTINGS_KEY in changes) void tell();
+    if (area === 'local' && (SETTINGS_KEY in changes || STATUS_KEY in changes)) void tell();
   });
   void tell();
 }

@@ -172,6 +172,8 @@ export async function savePastedToken(
   if (token !== previous.token) {
     // Le compte affiché était celui de l'ancien jeton ; l'arrière-plan relit celui du nouveau par /me.
     await saveSettings(deps.store, { token, account: null, signedIn: false });
+    // Comme à « Se connecter » : un refus noté valait pour l'ancien jeton, et une panne du serveur ne le lève pas.
+    await saveStatus(deps.store, { connection: 'unknown' });
     if (
       previous.signedIn &&
       previous.token !== null &&

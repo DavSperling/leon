@@ -213,6 +213,41 @@ describe('le compte et l’état', () => {
     expect((await loadStatus(store)).connection).toBe('unauthorized');
   });
 
+  // Sans cela, la lecture des pages, que le refus coupe (bridge.ts), reprendrait à la première coupure de réseau.
+  it('un échange attend : un serveur en panne, ou qui ne répond pas, ne lève pas un refus', async () => {
+    const store = createMemoryStore();
+    await connect(store, TOKEN_A);
+    await capture(store, 'a1');
+    expect(await send(store, 401)).toEqual([]);
+    expect((await loadStatus(store)).connection).toBe('unauthorized');
+    // /ingest en panne, puis sans réponse du tout : l'échange attend toujours, le jeton reste refusé.
+    expect(await send(store, 503)).toEqual([]);
+    expect((await loadStatus(store)).connection).toBe('unauthorized');
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    await flush(store);
+    expect(await loadStatus(store)).toMatchObject({ connection: 'unauthorized', pending: 1 });
+  });
+
+  it('rien à envoyer : /me en panne ne lève pas un refus, /me qui accepte le jeton le lève', async () => {
+    const store = createMemoryStore();
+    await connect(store, TOKEN_A);
+    await saveStatus(store, { connection: 'unauthorized' });
+    await send(store, 202, 'down');
+    expect((await loadStatus(store)).connection).toBe('unauthorized');
+    await send(store);
+    expect((await loadStatus(store)).connection).toBe('connected');
+  });
+
+  it('sans refus avant, une panne est notée « injoignable »', async () => {
+    const store = createMemoryStore();
+    await connect(store, TOKEN_A);
+    await send(store);
+    await send(store, 202, 'down');
+    expect((await loadStatus(store)).connection).toBe('unreachable');
+  });
+
   // « Se connecter » pendant un envoi fait avec l'ancien jeton : son refus ne vaut pas pour le nouveau.
   it('n’écrit pas l’état de l’ancien jeton une fois le jeton changé pendant l’envoi', async () => {
     const store = createMemoryStore();

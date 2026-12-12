@@ -13,6 +13,7 @@ import {
   canCapture,
   type KeyValueStore,
   loadSettings,
+  loadStatus,
   refreshAccount,
   saveStatus,
 } from './settings';
@@ -56,7 +57,11 @@ export async function flush(store: KeyValueStore): Promise<void> {
   // celui du nouveau.
   const note = async (connection: CaptureStatus['connection']): Promise<void> => {
     const pending = await countPending(store);
-    await saveStatus(store, { connection, pending }, token);
+    // Un serveur qui ne répond pas ne lève pas un refus : sinon la lecture des pages, que ce refus coupe (bridge.ts),
+    // reprendrait à la première coupure de réseau. Seuls Leon qui accepte le jeton ou un autre jeton le lèvent.
+    const refused =
+      connection === 'unreachable' && (await loadStatus(store)).connection === 'unauthorized';
+    await saveStatus(store, { connection: refused ? 'unauthorized' : connection, pending }, token);
   };
   // Tout envoi passe ici, après le changement de jeton : rien de l'ancien tampon ne part avec le nouveau. Seul un refus
   // du jeton tranche sans compte ; une panne passagère laisse la décision à l'envoi suivant.

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { CAPTURE_MESSAGE_SOURCE } from './exchange';
 import { createMemoryStore } from './memory-store';
-import { CONSENT_VERSION, type Settings, saveSettings } from './settings';
+import { CONSENT_VERSION, type Settings, saveSettings, saveStatus } from './settings';
 
 // Les deux scripts de contenu tels quels, sur une même fenêtre : le script de la page (monde MAIN) et le script isolé.
 // Rien d'autre que la forme des messages qu'ils se postent ne les relie : ce test la tient des deux côtés.
@@ -42,13 +42,15 @@ function chatgptPage() {
 // entendus.
 async function load(
   order: ReadonlyArray<'page' | 'isolated'>,
-  { settings = ALLOWED, extensionGone = false } = {},
+  { settings = ALLOWED, extensionGone = false, refused = false } = {},
 ) {
   vi.resetModules();
   const { page, posted } = chatgptPage();
   vi.stubGlobal('window', page);
   const store = createMemoryStore();
   await saveSettings(store, settings);
+  // Leon a refusé le jeton (« Disconnect » dans ses Réglages) : l'arrière-plan l'a noté.
+  if (refused) await saveStatus(store, { connection: 'unauthorized' });
   const sendMessage = vi.fn(async (_message: unknown) => {});
   vi.doMock('#imports', () => ({
     defineContentScript: (definition: unknown) => definition,
@@ -118,6 +120,17 @@ describe('les deux scripts de contenu ensemble', () => {
     const { chat, posted, sendMessage } = await load(['page', 'isolated'], {
       settings: { ...ALLOWED, consentAt: null },
     });
+    await chat();
+    await settle();
+    expect(posted).toEqual([
+      { source: CAPTURE_MESSAGE_SOURCE, ready: true },
+      { source: CAPTURE_MESSAGE_SOURCE, capture: false },
+    ]);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('jeton refusé par Leon : seul « capture: false » est dit, et rien n’est lu', async () => {
+    const { chat, posted, sendMessage } = await load(['page', 'isolated'], { refused: true });
     await chat();
     await settle();
     expect(posted).toEqual([

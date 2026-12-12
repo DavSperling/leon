@@ -280,10 +280,10 @@ const SECTIONS: LegalSection[] = [
           chatgpt.com pages. It reads the messages you send and the replies the site sends back to
           your browser, as they arrive in the tab, only while you have accepted the consent screen,
           the extension is connected, and capture is neither paused nor turned off for that site. It
-          stops reading as soon as one of these is no longer true; the rest of the time, the page’s
-          calls pass through it unread. It changes nothing that the page shows, sends or receives.
-          All of the extension’s code is in the package you install: it loads no code from
-          elsewhere, and it calls no server other than leonmemory.com.
+          stops reading as soon as it learns that one of these is no longer true; the rest of the
+          time, the page’s calls pass through it unread. It changes nothing that the page shows,
+          sends or receives. All of the extension’s code is in the package you install: it loads no
+          code from elsewhere, and it calls no server other than leonmemory.com.
         </p>
         <p>
           <strong>Why, and who can read them.</strong> Leon stores and indexes your conversations so
@@ -327,8 +327,11 @@ const SECTIONS: LegalSection[] = [
           token is removed by emptying its field and saving; the extension never revokes it, so
           revoke it in Leon’s Settings if you no longer use it. In Leon’s Settings, under
           Assistants, the extension appears as “Browser extension”, and “Disconnect” revokes its
-          token. Removing the extension from your browser does not revoke its token. None of this
-          deletes what the extension already sent: it stays in Leon until it is deleted.
+          token. Once Leon refuses its token, the extension learns it the next time it reaches Leon,
+          normally within a minute. From then on it reads nothing until it is connected again, and
+          the exchanges still waiting in it are sent only if the same account is connected again.
+          Removing the extension from your browser does not revoke its token. None of this deletes
+          what the extension already sent: it stays in Leon until it is deleted.
         </p>
         <p>
           <strong>Chrome Web Store.</strong> The use of information received from Leon’s browser

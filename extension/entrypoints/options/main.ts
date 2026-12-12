@@ -1,3 +1,4 @@
+import '../../lib/zod-jitless';
 import { browser } from '#imports';
 import { API_TOKEN_PATTERN, ViewerProfileSchema } from '../../../src/capture/api-contract';
 import { deleteJeton, getMe, postOrdinateurs, SERVER_URL } from '../../lib/api';

@@ -4,7 +4,7 @@ import { recordExchange, recordRejection, relayIfAllowed } from './capture';
 import type { CapturedExchange, RuntimeMessage } from './exchange';
 import { createMemoryStore } from './memory-store';
 import { countPending } from './outbox';
-import { CONSENT_VERSION, loadStatus, saveSettings } from './settings';
+import { CONSENT_VERSION, loadStatus, STATUS_KEY, saveSettings } from './settings';
 
 const exchange: CapturedExchange = {
   site: 'claude_ai',
@@ -40,6 +40,20 @@ describe('relayIfAllowed', () => {
   it.each(refusals)('ne relaie rien %s', async (_label, settings) => {
     const store = createMemoryStore();
     await saveSettings(store, settings);
+    const send = vi.fn();
+    await relayIfAllowed(store, message, send);
+    await relayIfAllowed(store, rejection, send);
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  // Le script de la page a pu lire avant d'apprendre le refus (onglet sorti du cache du navigateur) : rien ne passe.
+  it.each([
+    ['quand Leon refuse le jeton', { connection: 'unauthorized' }],
+    ['quand l’état est illisible', { connection: 'valeur-d-une-autre-version' }],
+  ])('ne relaie rien %s', async (_label, status) => {
+    const store = createMemoryStore();
+    await saveSettings(store, CONSENT);
+    await store.set(STATUS_KEY, status);
     const send = vi.fn();
     await relayIfAllowed(store, message, send);
     await relayIfAllowed(store, rejection, send);

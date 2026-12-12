@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
-import type { CapturedExchange } from './exchange';
-import { installFetchInterceptor, STREAM_MAX_CHARS } from './intercept';
+import { CAPTURE_MESSAGE_SOURCE, type CapturedExchange, type CaptureMessage } from './exchange';
+import { captureSignal, installFetchInterceptor, STREAM_MAX_CHARS } from './intercept';
 import { chatgptParser } from './parsers/chatgpt';
 import { createClaudeAiParser } from './parsers/claude-ai';
 import {
@@ -75,12 +75,68 @@ const abortError = () => new DOMException('The user aborted a request.', 'AbortE
 // Le flux réel de ChatGPT en morceaux de 200 caractères (le vrai en comptait 13 pour 8 240).
 const inChunks = (text: string) => text.match(/[\s\S]{1,200}/g) ?? [];
 
+// L'intercepteur actif, comme une fois l'état « actif » reçu du script isolé, qui est toujours là.
+function installActive(
+  target: { fetch: typeof fetch },
+  parsers: readonly (SiteParser | StreamParser)[],
+  emit: (message: CaptureMessage) => void,
+  now?: () => Date,
+) {
+  const setActive = installFetchInterceptor(
+    target,
+    () => parsers,
+    emit,
+    () => true,
+    now,
+  );
+  setActive(true);
+  return setActive;
+}
+
 function setup(response: () => Response | Promise<Response>, parser = fakeParser()) {
   const original = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => response());
   const target = { fetch: original as typeof fetch };
   const emit = vi.fn();
-  installFetchInterceptor(target, [parser], emit, () => NOW);
-  return { target, original, emit };
+  const setActive = installActive(target, [parser], emit, () => NOW);
+  return { target, original, emit, setActive };
+}
+
+// Un flux d'octets piloté par le test : il reste ouvert tant qu'on ne le ferme pas.
+function pagedStream() {
+  let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+  });
+  return {
+    body,
+    push: (bytes: Uint8Array) => controller?.enqueue(bytes),
+    fail: (error: Error) => controller?.error(error),
+    close: () => controller?.close(),
+  };
+}
+
+// Un objet qui note chaque accès : une propriété lue, son prototype (instanceof), ses clés.
+function watched<T extends object>(value: T, seen: string[]): T {
+  return new Proxy(value, {
+    get(target, key, receiver) {
+      seen.push(String(key));
+      return Reflect.get(target, key, receiver);
+    },
+    has(target, key) {
+      seen.push(`in ${String(key)}`);
+      return Reflect.has(target, key);
+    },
+    getPrototypeOf(target) {
+      seen.push('prototype');
+      return Reflect.getPrototypeOf(target);
+    },
+    ownKeys(target) {
+      seen.push('keys');
+      return Reflect.ownKeys(target);
+    },
+  });
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -215,7 +271,7 @@ describe('installFetchInterceptor', () => {
   it('ne casse pas la page quand l’émission lève', async () => {
     const original = sseResponse({ contentType: 'application/json' });
     const target = { fetch: (async () => original) as typeof fetch };
-    installFetchInterceptor(target, [fakeParser()], () => {
+    installActive(target, [fakeParser()], () => {
       throw new Error('postMessage impossible');
     });
     expect(await target.fetch(COMPLETION, { method: 'POST', body: '{}' })).toBe(original);
@@ -252,7 +308,7 @@ describe('installFetchInterceptor', () => {
     });
     const target = { fetch: original as typeof fetch };
     const emit = vi.fn();
-    installFetchInterceptor(target, [fakeParser()], emit, () => NOW);
+    installActive(target, [fakeParser()], emit, () => NOW);
     const request = new Request(COMPLETION, { method: 'POST', body: '{"prompt":"Requête"}' });
     const response = await target.fetch(request);
     expect(await response.text()).toBe(SSE);
@@ -268,7 +324,7 @@ describe('installFetchInterceptor', () => {
     });
     const target = { fetch: original as typeof fetch };
     const emit = vi.fn();
-    installFetchInterceptor(target, [fakeParser()], emit, () => NOW);
+    installActive(target, [fakeParser()], emit, () => NOW);
     const request = new Request(COMPLETION, { method: 'POST', body: '{}' });
     await request.text();
     await expect(target.fetch(request)).rejects.toThrow();
@@ -310,20 +366,6 @@ describe('installFetchInterceptor : claude.ai au fil de l’eau', () => {
   });
   const timelineInit = { method: 'POST', body: envelope(proto([1, CONV])) };
 
-  // Un flux d'octets piloté par le test : il reste ouvert tant qu'on ne le ferme pas.
-  function pagedStream() {
-    let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
-    const body = new ReadableStream<Uint8Array>({
-      start(c) {
-        controller = c;
-      },
-    });
-    return {
-      body,
-      push: (bytes: Uint8Array) => controller?.enqueue(bytes),
-      fail: (error: Error) => controller?.error(error),
-    };
-  }
   const timelineResponse = (
     body: ReadableStream<Uint8Array>,
     contentType = 'application/connect+proto',
@@ -347,8 +389,11 @@ describe('installFetchInterceptor : claude.ai au fil de l’eau', () => {
       return next;
     });
     const target = { fetch: original as typeof fetch };
-    installFetchInterceptor(target, [createClaudeAiParser(() => NOW), chatgptParser], emit);
-    return { target, emit };
+    // Des analyseurs neufs à chaque activation, comme dans la page.
+    const makeParsers = vi.fn(() => [createClaudeAiParser(() => NOW), chatgptParser]);
+    const setActive = installFetchInterceptor(target, makeParsers, emit, () => true);
+    setActive(true);
+    return { target, emit, setActive, makeParsers };
   }
 
   // La page lit son flux jusqu'à en avoir size octets.
@@ -522,7 +567,7 @@ describe('installFetchInterceptor : claude.ai au fil de l’eau', () => {
         return new Response(proto([6, 4]), { headers: { 'content-type': 'application/proto' } });
       }) as typeof fetch,
     };
-    installFetchInterceptor(target, [createClaudeAiParser()], vi.fn());
+    installActive(target, [createClaudeAiParser()], vi.fn());
     const response = await target.fetch(PERFORM, { method: 'POST', body: smallActionBody() });
     expect(new Uint8Array(await response.arrayBuffer())).toEqual(proto([6, 4]));
     expect(clone).not.toHaveBeenCalled();
@@ -542,7 +587,7 @@ describe('installFetchInterceptor : claude.ai au fil de l’eau', () => {
       );
       const target = { fetch: original as typeof fetch };
       const emit = vi.fn();
-      installFetchInterceptor(target, [createClaudeAiParser(() => clock)], emit);
+      installActive(target, [createClaudeAiParser(() => clock)], emit);
       // La page reçoit la réponse ou le rejet d'origine.
       const page = await target.fetch(PERFORM, await sendInit()).then(
         () => 'reçue',
@@ -580,7 +625,7 @@ describe('installFetchInterceptor : claude.ai au fil de l’eau', () => {
     ] as const) {
       const pending = Promise.resolve(new Response('{}'));
       const target = { fetch: (() => pending) as typeof fetch };
-      installFetchInterceptor(target, [createClaudeAiParser(), chatgptParser], vi.fn());
+      installActive(target, [createClaudeAiParser(), chatgptParser], vi.fn());
       expect(target.fetch(href, init)).toBe(pending);
     }
   });
@@ -603,11 +648,371 @@ describe('installFetchInterceptor : claude.ai au fil de l’eau', () => {
     for (const parser of throwing) {
       const sent = new Response('ok');
       const target = { fetch: (async () => sent) as typeof fetch };
-      installFetchInterceptor(target, [parser], vi.fn());
+      installActive(target, [parser], vi.fn());
       const response = await target.fetch(TIMELINE, timelineInit);
       expect(response).toBe(sent);
       expect(await response.text()).toBe('ok');
     }
     await settle();
+  });
+
+  it('coupé pendant la lecture du flux : la copie est annulée tout de suite, rien n’est émis même quand la réponse finit d’arriver', async () => {
+    const cancel = vi.spyOn(ReadableStreamDefaultReader.prototype, 'cancel');
+    const stream = pagedStream();
+    const { target, emit, setActive } = setupClaude([timelineResponse(stream.body)]);
+    const page = await target.fetch(TIMELINE, timelineInit);
+    await target.fetch(PERFORM, await sendInit());
+    const envelopes = await exchangeEnvelopes(X);
+    for (const one of envelopes.slice(0, 8)) stream.push(one);
+    await settle();
+    expect(cancel).not.toHaveBeenCalled();
+    setActive(false);
+    expect(cancel).toHaveBeenCalled();
+    for (const one of envelopes.slice(8)) stream.push(one);
+    const reader = page.body?.getReader();
+    if (!reader) throw new Error('pas de corps');
+    const all = concat(envelopes);
+    expect(await readBytes(reader, all.length)).toEqual(all);
+    await settle();
+    expect(emit).not.toHaveBeenCalled();
+    cancel.mockRestore();
+  });
+
+  it('activé de nouveau sans avoir été coupé : rien ne repart à zéro, l’envoi en attente garde sa réponse', async () => {
+    const stream = pagedStream();
+    const { target, emit, setActive, makeParsers } = setupClaude([timelineResponse(stream.body)]);
+    await target.fetch(PERFORM, await sendInit());
+    await settle();
+    // Le script isolé redit l'état à chaque écriture des réglages.
+    setActive(true);
+    await target.fetch(TIMELINE, timelineInit);
+    for (const one of await exchangeEnvelopes(X)) stream.push(one);
+    await vi.waitFor(() => expect(emit).toHaveBeenCalledExactlyOnceWith({ exchange: captured }));
+    expect(makeParsers).toHaveBeenCalledOnce();
+  });
+
+  it('coupé puis réactivé : des analyseurs neufs, l’envoi d’avant est oublié', async () => {
+    const stream = pagedStream();
+    const { target, emit, setActive, makeParsers } = setupClaude([timelineResponse(stream.body)]);
+    await target.fetch(PERFORM, await sendInit());
+    await settle();
+    setActive(false);
+    setActive(true);
+    expect(makeParsers).toHaveBeenCalledTimes(2);
+    await target.fetch(TIMELINE, timelineInit);
+    for (const one of await exchangeEnvelopes(X)) stream.push(one);
+    await settle();
+    expect(emit).not.toHaveBeenCalled();
+    // Le nouveau tour suit bien le flux : le même envoi, fait après la reprise, est capté.
+    await target.fetch(PERFORM, await sendInit());
+    for (const one of await exchangeEnvelopes(X)) stream.push(one);
+    await vi.waitFor(() => expect(emit).toHaveBeenCalledExactlyOnceWith({ exchange: captured }));
+  });
+
+  it('un flux ouvert avant l’activation n’est pas lu : la réponse qui y arrive est perdue, la capture reprend au flux suivant', async () => {
+    const before = pagedStream();
+    const after = pagedStream();
+    const { target, emit, setActive } = setupClaude([
+      timelineResponse(before.body),
+      timelineResponse(after.body),
+    ]);
+    // Inactif (au chargement, ou en pause), la page ouvre son flux de conversation, qui reste ouvert.
+    setActive(false);
+    await target.fetch(TIMELINE, timelineInit);
+    setActive(true);
+    // Un envoi suivi, dont la réponse arrive sur ce flux-là.
+    await target.fetch(PERFORM, await sendInit());
+    for (const one of await exchangeEnvelopes(X)) before.push(one);
+    await settle();
+    expect(emit).not.toHaveBeenCalled();
+    // Le flux suivant que la page ouvre (une conversation neuve, un rechargement) est suivi.
+    await target.fetch(TIMELINE, timelineInit);
+    await target.fetch(PERFORM, await sendInit());
+    for (const one of await exchangeEnvelopes(X)) after.push(one);
+    await vi.waitFor(() => expect(emit).toHaveBeenCalledExactlyOnceWith({ exchange: captured }));
+  });
+});
+
+describe('installFetchInterceptor : inactif tant que le script isolé ne l’a pas dit', () => {
+  const PERFORM = `${RPC}/PerformAction`;
+  const TIMELINE = `${RPC}/StreamTimeline`;
+
+  it('inactif au départ : l’appel traverse sans que rien n’en soit lu, et la page reçoit la promesse d’origine', async () => {
+    const seen: string[] = [];
+    const response = sseResponse();
+    const clone = vi.spyOn(response, 'clone');
+    const pending = Promise.resolve(response);
+    const then = vi.spyOn(pending, 'then');
+    // Pas de vi.fn : il suit lui-même la promesse rendue (mock.settledResults).
+    const calls: unknown[][] = [];
+    const target = {
+      fetch: ((...args: unknown[]) => {
+        calls.push(args);
+        return pending;
+      }) as typeof fetch,
+    };
+    const parser = fakeParser();
+    const matchesRequest = vi.spyOn(parser, 'matchesRequest');
+    const makeParsers = vi.fn(() => [parser]);
+    const isAlive = vi.fn(() => true);
+    const emit = vi.fn();
+    installFetchInterceptor(target, makeParsers, emit, isAlive, () => NOW);
+    const input = watched(new URL(COMPLETION), seen);
+    const init = watched({ method: 'POST', body: '{}' }, seen);
+    expect(target.fetch(input, init)).toBe(pending);
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.[0]).toBe(input);
+    expect(calls[0]?.[1]).toBe(init);
+    await settle();
+    expect(seen).toEqual([]);
+    expect(then).not.toHaveBeenCalled();
+    expect(clone).not.toHaveBeenCalled();
+    expect(makeParsers).not.toHaveBeenCalled();
+    expect(matchesRequest).not.toHaveBeenCalled();
+    expect(isAlive).not.toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('suit un appel lancé après l’activation, même par une référence à fetch gardée avant', async () => {
+    const target = { fetch: (async () => sseResponse()) as typeof fetch };
+    const emit = vi.fn();
+    const setActive = installFetchInterceptor(
+      target,
+      () => [fakeParser()],
+      emit,
+      () => true,
+      () => NOW,
+    );
+    // Comme claude.ai, qui enveloppe lui-même window.fetch dès son chargement.
+    const pageFetch = target.fetch;
+    await (await pageFetch(COMPLETION, { method: 'POST', body: '{}' })).text();
+    await settle();
+    expect(emit).not.toHaveBeenCalled();
+    setActive(true);
+    await (await pageFetch(COMPLETION, { method: 'POST', body: '{}' })).text();
+    await vi.waitFor(() =>
+      expect(emit).toHaveBeenCalledExactlyOnceWith({ exchange: exchangeFrom('{}', SSE) }),
+    );
+  });
+
+  it('coupé pendant la lecture d’un flux SSE : la copie est annulée tout de suite, rien n’est analysé ni émis ; la page lit tout', async () => {
+    const cancel = vi.spyOn(ReadableStreamDefaultReader.prototype, 'cancel');
+    const encoder = new TextEncoder();
+    const stream = pagedStream();
+    const parse = vi.fn(fakeParser().parse);
+    const { target, emit, setActive } = setup(
+      () => new Response(stream.body, { headers: { 'content-type': 'text/event-stream' } }),
+      fakeParser(parse),
+    );
+    const page = await target.fetch(COMPLETION, { method: 'POST', body: '{}' });
+    stream.push(encoder.encode('data: un\n\n'));
+    await settle();
+    expect(cancel).not.toHaveBeenCalled();
+    setActive(false);
+    expect(cancel).toHaveBeenCalled();
+    stream.push(encoder.encode('data: deux\n\n'));
+    stream.close();
+    expect(await page.text()).toBe(SSE);
+    await settle();
+    expect(parse).not.toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalled();
+    cancel.mockRestore();
+  });
+
+  it('coupé avant que l’analyseur au fil de l’eau ne commence à lire : il ne reçoit rien, la page reçoit tout', async () => {
+    let open: () => void = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const read: Uint8Array[] = [];
+    const parser: StreamParser = {
+      site: 'claude_ai',
+      matchesRequest: () => true,
+      observe: async ({ response }) => {
+        const answer = await response;
+        await gate;
+        for await (const chunk of answer?.chunks ?? []) read.push(chunk);
+      },
+    };
+    const stream = pagedStream();
+    const target = { fetch: (async () => new Response(stream.body)) as typeof fetch };
+    const setActive = installActive(target, [parser], vi.fn());
+    const page = await target.fetch(TIMELINE, { method: 'POST' });
+    await settle();
+    setActive(false);
+    open();
+    stream.push(new Uint8Array([1, 2, 3]));
+    stream.close();
+    expect(new Uint8Array(await page.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+    await settle();
+    expect(read).toEqual([]);
+  });
+
+  it.each([
+    [
+      'un flux SSE',
+      COMPLETION,
+      (gate: Promise<void>): SiteParser =>
+        fakeParser(async (input) => {
+          await gate;
+          return exchangeFrom(input.requestBody, input.sseText);
+        }),
+    ],
+    [
+      'un analyseur au fil de l’eau',
+      TIMELINE,
+      (gate: Promise<void>): StreamParser => ({
+        site: 'claude_ai',
+        matchesRequest: () => true,
+        observe: async ({ report }) => {
+          await gate;
+          report(exchangeFrom('{}', SSE));
+        },
+      }),
+    ],
+  ])(
+    'coupé pendant l’analyse d’%s : ce qu’il rend ensuite ne part pas',
+    async (_label, href, parserFor) => {
+      let open: () => void = () => {};
+      const parser = parserFor(new Promise<void>((resolve) => (open = resolve)));
+      const target = { fetch: (async () => sseResponse()) as typeof fetch };
+      const emit = vi.fn();
+      const setActive = installActive(target, [parser], emit, () => NOW);
+      await (await target.fetch(href, { method: 'POST', body: '{}' })).text();
+      await settle();
+      setActive(false);
+      open();
+      await settle();
+      expect(emit).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['un flux SSE', COMPLETION, () => [fakeParser()]],
+    ['un StreamTimeline', TIMELINE, () => [createClaudeAiParser(() => NOW)]],
+  ])('ne copie pas la réponse d’%s arrivée après la coupure', async (_label, href, makeParsers) => {
+    const clone = vi.spyOn(Response.prototype, 'clone');
+    let arrive: (response: Response) => void = () => {};
+    const target = {
+      fetch: (() => new Promise<Response>((resolve) => (arrive = resolve))) as typeof fetch,
+    };
+    const emit = vi.fn();
+    const setActive = installFetchInterceptor(
+      target,
+      makeParsers,
+      emit,
+      () => true,
+      () => NOW,
+    );
+    setActive(true);
+    const pending = target.fetch(href, { method: 'POST', body: '{}' });
+    setActive(false);
+    arrive(sseResponse());
+    expect(await (await pending).text()).toBe(SSE);
+    await settle();
+    expect(clone).not.toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalled();
+    clone.mockRestore();
+  });
+
+  it.each([
+    ['un flux SSE', COMPLETION, () => [fakeParser()]],
+    ['un envoi de claude.ai', PERFORM, () => [createClaudeAiParser(() => NOW)]],
+  ])(
+    'preuve de vie fausse à %s reconnu : rien n’est lu, et l’intercepteur se coupe',
+    async (_label, href, makeParsers) => {
+      const clone = vi.spyOn(Response.prototype, 'clone');
+      const isAlive = vi.fn(() => false);
+      const target = { fetch: (async () => sseResponse()) as typeof fetch };
+      const emit = vi.fn();
+      const setActive = installFetchInterceptor(target, makeParsers, emit, isAlive, () => NOW);
+      setActive(true);
+      const seen: string[] = [];
+      const init = watched({ method: 'POST', body: '{}', headers: {} }, seen);
+      await (await target.fetch(href, init)).text();
+      await settle();
+      expect(isAlive).toHaveBeenCalledOnce();
+      expect(seen).not.toContain('body');
+      expect(seen).not.toContain('headers');
+      expect(clone).not.toHaveBeenCalled();
+      expect(emit).not.toHaveBeenCalled();
+      // Coupé : l'appel suivant passe sans être lu, sans redemander.
+      isAlive.mockReturnValue(true);
+      await (await target.fetch(href, { method: 'POST', body: '{}' })).text();
+      await settle();
+      expect(isAlive).toHaveBeenCalledOnce();
+      expect(clone).not.toHaveBeenCalled();
+      expect(emit).not.toHaveBeenCalled();
+      clone.mockRestore();
+    },
+  );
+
+  it('preuve de vie fausse juste avant d’émettre : rien n’est émis, et l’intercepteur se coupe', async () => {
+    // Vrai à l'appel, faux à l'émission : l'extension a été retirée pendant la réponse.
+    const isAlive = vi.fn(() => false).mockReturnValueOnce(true);
+    const target = { fetch: (async () => sseResponse()) as typeof fetch };
+    const emit = vi.fn();
+    installFetchInterceptor(
+      target,
+      () => [fakeParser()],
+      emit,
+      isAlive,
+      () => NOW,
+    )(true);
+    await (await target.fetch(COMPLETION, { method: 'POST', body: '{}' })).text();
+    await vi.waitFor(() => expect(isAlive).toHaveBeenCalledTimes(2));
+    await settle();
+    expect(emit).not.toHaveBeenCalled();
+    isAlive.mockReturnValue(true);
+    await (await target.fetch(COMPLETION, { method: 'POST', body: '{}' })).text();
+    await settle();
+    expect(isAlive).toHaveBeenCalledTimes(2);
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('pas de preuve de vie pour un appel qu’aucun analyseur ne reconnaît', async () => {
+    const isAlive = vi.fn(() => true);
+    const target = { fetch: (async () => new Response('{}')) as typeof fetch };
+    installFetchInterceptor(target, () => [fakeParser()], vi.fn(), isAlive)(true);
+    await target.fetch('https://claude.ai/api/autre', { method: 'POST', body: '{}' });
+    expect(isAlive).not.toHaveBeenCalled();
+  });
+});
+
+describe('captureSignal', () => {
+  const page = { name: 'page' };
+  const expected = { source: page, origin: 'https://claude.ai' };
+  const event = (data: unknown, other: object = {}) => ({
+    source: page,
+    origin: 'https://claude.ai',
+    data,
+    ...other,
+  });
+  const signal = { source: CAPTURE_MESSAGE_SOURCE, capture: true };
+
+  it.each([true, false])('rend l’état %s posté par le script isolé', (capture) => {
+    expect(captureSignal(event({ source: CAPTURE_MESSAGE_SOURCE, capture }), expected)).toBe(
+      capture,
+    );
+  });
+
+  it.each([
+    ['venu d’une autre fenêtre', event(signal, { source: { name: 'iframe' } })],
+    ['venu d’une autre origine', event(signal, { origin: 'https://evil.example' })],
+    ['à l’état en chaîne', event({ ...signal, capture: 'true' })],
+    ['à l’état en nombre', event({ ...signal, capture: 1 })],
+    ['sans état', event({ source: CAPTURE_MESSAGE_SOURCE })],
+    ['d’une autre source', event({ ...signal, source: 'autre' })],
+    ['« ready » de ce script', event({ source: CAPTURE_MESSAGE_SOURCE, ready: true })],
+    [
+      'd’échange de ce script',
+      event({ source: CAPTURE_MESSAGE_SOURCE, exchange: exchangeFrom('{}', SSE) }),
+    ],
+    [
+      'de rejet de ce script',
+      event({ source: CAPTURE_MESSAGE_SOURCE, rejection: { site: 'claude_ai', reason: 'format' } }),
+    ],
+    ['sans données', event(null)],
+    ['en chaîne', event(CAPTURE_MESSAGE_SOURCE)],
+  ])('ignore un message %s', (_label, message) => {
+    expect(captureSignal(message, expected)).toBeNull();
   });
 });

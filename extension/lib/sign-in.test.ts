@@ -440,6 +440,17 @@ describe('savePastedToken', () => {
     expect((await loadSettings(store)).token).toBe(other);
   });
 
+  it('un autre jeton : le refus noté pour l’ancien est effacé ; le même jeton recollé : il reste', async () => {
+    const { store, deps } = await setup({ settings: WITH_PASTED });
+    await saveStatus(store, { connection: 'unauthorized' });
+
+    expect(await savePastedToken(deps, PASTED)).toBe('saved');
+    expect((await loadStatus(store)).connection).toBe('unauthorized');
+
+    expect(await savePastedToken(deps, `leon_${'q'.repeat(43)}`)).toBe('saved');
+    expect((await loadStatus(store)).connection).toBe('unknown');
+  });
+
   it('champ vide avec un jeton tiré : rien ne change (« Se déconnecter » le retire)', async () => {
     const { store, deps, calls, before } = await setup({ settings: WITH_DRAWN });
 

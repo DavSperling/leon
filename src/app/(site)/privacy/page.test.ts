@@ -33,6 +33,20 @@ describe('la page Privacy, rubrique de l’extension', () => {
     expect(text).toContain('chatgpt.com');
   });
 
+  it('dit que le script de la page ne lit rien avant l’accord et la connexion, ni en pause, ni site coupé', () => {
+    expect(text).toContain(
+      'It reads none of your conversations until you have accepted its consent screen',
+    );
+    expect(text).toContain('none while capture is paused or turned off for that site');
+    expect(text).toContain('the page’s calls pass through it unread');
+    expect(text).toContain(
+      'The claude.ai or chatgpt.com page could turn this reading on by itself, even then: the script would only read that page’s own calls, in your tab, and nothing would be kept or sent, because the extension checks these conditions again first.',
+    );
+    expect(text).toContain(
+      'Once Leon refuses its token, the extension learns it the next time it reaches Leon, normally within a minute. From then on it reads nothing until it is connected again',
+    );
+  });
+
   it('porte la déclaration Limited Use du Chrome Web Store, avec son lien', () => {
     expect(text).toContain(
       'will adhere to the Chrome Web Store User Data Policy , including the Limited Use requirements.',

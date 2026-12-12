@@ -1,3 +1,4 @@
+import '../lib/zod-jitless';
 import { browser, defineBackground } from '#imports';
 import { browserStore as store } from '../lib/browser-store';
 import { recordExchange, recordRejection } from '../lib/capture';

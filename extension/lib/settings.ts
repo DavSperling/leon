@@ -13,9 +13,11 @@ export const STATUS_KEY = 'leon.status';
 // vous et, sur le site, par vos managers (décision d'Amos du 18/11 : un manager ne lit pas quand un interrupteur est
 // coupé) ; 5 : la destination est nommée, Leon (leonmemory.com) au lieu de « votre serveur » (décision O4) ; 6 : la
 // conversation est lue aussi par ceux à qui la personne ouvre ses conversations, et leurs questions peuvent en envoyer
-// des passages (0109, partage de la mémoire). Un réglage enregistré avant les versions vaut 0.
+// des passages (0109, partage de la mémoire) ; 7 : tout ce qui part est nommé (identifiants, titre ChatGPT, site, heure,
+// jeton), la coupe à 20 000 caractères, le modèle de recherche ; plus « tel quel ». Un réglage enregistré avant les
+// versions vaut 0.
 // consent-version.test.ts lie le texte à cette version : changer le texte impose de la monter.
-export const CONSENT_VERSION = 6;
+export const CONSENT_VERSION = 7;
 
 export type KeyValueStore = {
   get(key: string): Promise<unknown>;
@@ -121,15 +123,51 @@ export async function loadStatus(store: KeyValueStore): Promise<CaptureStatus> {
   return StatusSchema.parse((await store.get(STATUS_KEY)) ?? {});
 }
 
-// `forToken` : l'état ne vaut que pour ce jeton, vérifié sous le verrou de l'état. « Se connecter » écrit le nouveau
-// jeton avant de prendre ce verrou : un envoi fait avec l'ancien ne peut plus écrire après lui.
+// Ce que les deux scripts de contenu vérifient avant de lire une page et avant de relayer un échange : les réglages
+// (canCapture) et un jeton que Leon n'a pas refusé (« Disconnect » dans ses Réglages). Le refus coupe tout tant qu'il
+// est noté : flush.ts le garde pendant une panne ; Leon qui accepte le jeton, ou un autre jeton, le lève.
+export async function captureAllowed(store: KeyValueStore, site: Site): Promise<boolean> {
+  return (
+    canCapture(await loadSettings(store), site) &&
+    (await loadStatus(store)).connection !== 'unauthorized'
+  );
+}
+
+// L'état à réécrire. Hors schéma, on repart des défauts : sinon plus rien ne pourrait l'écrire, et la lecture des
+// pages, qu'un état illisible coupe (bridge.ts), ne reprendrait jamais.
+async function statusToRewrite(store: KeyValueStore): Promise<CaptureStatus> {
+  const stored = StatusSchema.safeParse((await store.get(STATUS_KEY)) ?? {});
+  return stored.success ? stored.data : StatusSchema.parse({});
+}
+
+// `forToken` : l'état ne vaut que pour ce jeton, vérifié sous le verrou de l'état : un envoi fait avec l'ancien jeton
+// n'écrit plus rien une fois le nouveau enregistré (saveToken). `patch` peut se calculer sur l'état relu sous ce
+// verrou : lu avant, il a pu être remplacé entre-temps.
 export function saveStatus(
   store: KeyValueStore,
-  patch: Partial<CaptureStatus>,
+  patch: Partial<CaptureStatus> | ((previous: CaptureStatus) => Partial<CaptureStatus>),
   forToken?: string | null,
 ): Promise<void> {
   return exclusive(STATUS_KEY, async () => {
     if (forToken !== undefined && (await loadSettings(store)).token !== forToken) return;
-    await store.set(STATUS_KEY, { ...(await loadStatus(store)), ...patch });
+    const previous = await statusToRewrite(store);
+    await store.set(STATUS_KEY, {
+      ...previous,
+      ...(typeof patch === 'function' ? patch(previous) : patch),
+    });
+  });
+}
+
+// Un autre jeton (« Se connecter », jeton collé ou retiré) : écrit, puis l'état de la connexion remis à « inconnu »,
+// les deux sous le verrou de l'état. Le refus noté valait pour l'ancien jeton, et une panne ne le lève pas. Un envoi
+// fait avec le nouveau jeton attend ce verrou : il ne reprend pas le refus de l'ancien, et le sien n'est pas effacé.
+// Le verrou des réglages est pris sous celui de l'état, jamais l'inverse.
+export function saveToken(
+  store: KeyValueStore,
+  patch: Pick<Settings, 'token' | 'account' | 'signedIn'>,
+): Promise<void> {
+  return exclusive(STATUS_KEY, async () => {
+    await saveSettings(store, patch);
+    await store.set(STATUS_KEY, { ...(await statusToRewrite(store)), connection: 'unknown' });
   });
 }

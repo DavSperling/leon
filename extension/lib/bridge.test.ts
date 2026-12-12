@@ -180,6 +180,17 @@ describe('startCaptureSignal', () => {
   const settle = () => new Promise((resolve) => setTimeout(resolve, 10));
   const signal = (capture: boolean) => ({ source: CAPTURE_MESSAGE_SOURCE, capture });
 
+  // Une page gardée dans le cache du navigateur a pu manquer le changement : rien ne lui rejoue l'événement du stockage.
+  it('redit l’état au retour de la page (« pageshow »), sans événement du stockage', async () => {
+    const store = createMemoryStore();
+    const { fire, said, ready } = start({ settings: ALLOWED, store });
+    await ready;
+    await vi.waitFor(() => expect(said()).toEqual([signal(true)]));
+    await saveSettings(store, { paused: true });
+    fire('pageshow', {});
+    await vi.waitFor(() => expect(said()).toEqual([signal(true), signal(false)]));
+  });
+
   it('dit l’état au démarrage, vers sa propre origine : vrai quand tout est réuni', async () => {
     const { posted, ready } = start({ settings: ALLOWED });
     await ready;

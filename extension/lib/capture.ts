@@ -6,7 +6,14 @@ import {
   siteOfMessage,
 } from './exchange';
 import { enqueuePayload } from './outbox';
-import { canCapture, type KeyValueStore, loadSettings, loadStatus, saveStatus } from './settings';
+import {
+  canCapture,
+  captureAllowed,
+  type KeyValueStore,
+  loadSettings,
+  loadStatus,
+  saveStatus,
+} from './settings';
 import { exchangeToPayload } from './to-payload';
 
 const ExchangeMessageSchema = z.object({
@@ -18,7 +25,8 @@ const RejectionMessageSchema = CaptureRejectionSchema.extend({
   type: z.literal('leon/rejection'),
 });
 
-// Rien ne quitte la page sans accord : consentement, pas de pause, site actif (C13). Un rejet passe la même porte.
+// Rien ne quitte la page sans accord : consentement, jeton que Leon n'a pas refusé, pas de pause, site actif (C13). Un
+// rejet passe la même porte. Réglages ou état illisibles : rien ne passe.
 // Service worker sans écouteur ou extension rechargée : l'échange est perdu, la page n'en sait rien.
 export async function relayIfAllowed(
   store: KeyValueStore,
@@ -26,7 +34,7 @@ export async function relayIfAllowed(
   send: (message: RuntimeMessage) => Promise<unknown>,
 ): Promise<void> {
   try {
-    if (canCapture(await loadSettings(store), siteOfMessage(message))) await send(message);
+    if (await captureAllowed(store, siteOfMessage(message))) await send(message);
   } catch {}
 }
 

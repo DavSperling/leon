@@ -8,14 +8,7 @@ import {
   type Site,
   siteOfMessage,
 } from './exchange';
-import {
-  canCapture,
-  type KeyValueStore,
-  loadSettings,
-  loadStatus,
-  SETTINGS_KEY,
-  STATUS_KEY,
-} from './settings';
+import { captureAllowed, type KeyValueStore, SETTINGS_KEY, STATUS_KEY } from './settings';
 
 // Un échange, ou un rejet (site et raison, rien d'autre : le schéma retire les clés en trop).
 const CaptureMessageSchema = z.union([
@@ -54,8 +47,9 @@ export function forwardCaptureMessage(
 }
 
 // Monde isolé : dit au script de la page s'il peut lire les appels ({ source, capture }), c'est-à-dire si tout est réuni
-// (accord, jeton que Leon n'a pas refusé, pas de pause, site de la page actif) : au démarrage, à chaque « ready » de la
-// page et à chaque écriture des réglages ou de l'état. Réglages ou état illisibles : faux.
+// (captureAllowed : accord, jeton que Leon n'a pas refusé, pas de pause, site de la page actif) : au démarrage, à chaque
+// « ready » de la page, à chaque écriture des réglages ou de l'état et au retour de la page. Réglages ou état
+// illisibles : faux.
 export function startCaptureSignal({
   page,
   store,
@@ -84,15 +78,12 @@ export function startCaptureSignal({
     const call = ++latest;
     let capture = false;
     try {
-      capture =
-        site !== undefined &&
-        canCapture(await loadSettings(store), site) &&
-        // Un jeton que Leon refuse (« Disconnect » dans ses Réglages) ne branche plus rien : on ne lit plus tant que
-        // ce refus est noté. flush.ts le garde pendant une panne ; Leon qui accepte le jeton ou un autre jeton le lève.
-        (await loadStatus(store)).connection !== 'unauthorized';
+      capture = site !== undefined && (await captureAllowed(store, site));
     } catch {}
     if (call === latest) page.postMessage({ source: CAPTURE_MESSAGE_SOURCE, capture }, origin);
   }
+  // Une page que le navigateur ressort de son cache (retour arrière) a pu manquer un changement pendant son sommeil.
+  page.addEventListener('pageshow', () => void tell());
   page.addEventListener('message', (event) => {
     const { source, origin: from, data } = event as MessageEvent;
     if (source === page && from === origin && ReadyMessageSchema.safeParse(data).success) {

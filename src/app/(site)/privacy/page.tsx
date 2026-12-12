@@ -281,9 +281,12 @@ const SECTIONS: LegalSection[] = [
           your browser, as they arrive in the tab, only while you have accepted the consent screen,
           the extension is connected, and capture is neither paused nor turned off for that site. It
           stops reading as soon as it learns that one of these is no longer true; the rest of the
-          time, the page’s calls pass through it unread. It changes nothing that the page shows,
-          sends or receives. All of the extension’s code is in the package you install: it loads no
-          code from elsewhere, and it calls no server other than leonmemory.com.
+          time, the page’s calls pass through it unread. The claude.ai or chatgpt.com page could
+          turn this reading on by itself, even then: the script would only read that page’s own
+          calls, in your tab, and nothing would be kept or sent, because the extension checks these
+          conditions again first. It changes nothing that the page shows, sends or receives. All of
+          the extension’s code is in the package you install: it loads no code from elsewhere, and
+          it calls no server other than leonmemory.com.
         </p>
         <p>
           <strong>Why, and who can read them.</strong> Leon stores and indexes your conversations so

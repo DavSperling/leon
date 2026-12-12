@@ -10,7 +10,7 @@ import {
   loadSettings,
   type Settings,
   saveSettings,
-  saveStatus,
+  saveToken,
 } from './settings';
 
 // « Se connecter » et « Se déconnecter » (W14). Ce qui dépend du navigateur arrive en paramètre, pour les tests. Le
@@ -123,10 +123,8 @@ export async function signIn(deps: SignInDeps): Promise<SignInOutcome> {
 
   const previous = await loadSettings(deps.store);
   const account = { space: body.data.espace, email: body.data.compte };
-  // Le refus noté par l'arrière-plan valait pour l'ancien jeton : effacé une fois le nouveau écrit. Un envoi en cours
-  // avec l'ancien jeton n'écrit plus son état dès que le jeton a changé (saveStatus le vérifie sous son verrou).
-  await saveSettings(deps.store, { token, account, signedIn: true });
-  await saveStatus(deps.store, { connection: 'unknown' });
+  // Le refus noté par l'arrière-plan valait pour l'ancien jeton : effacé avec l'écriture du nouveau (saveToken).
+  await saveToken(deps.store, { token, account, signedIn: true });
   if (previous.token === null) return { kind: 'connected', account, previous: 'none' };
   // Un jeton collé peut servir ailleurs : l'extension ne révoque que ceux qu'elle a tirés (X7).
   if (!previous.signedIn) return { kind: 'connected', account, previous: 'pasted' };
@@ -170,10 +168,9 @@ export async function savePastedToken(
   const previous = await loadSettings(deps.store);
   if (token === null && previous.signedIn) return 'kept_signed_in';
   if (token !== previous.token) {
-    // Le compte affiché était celui de l'ancien jeton ; l'arrière-plan relit celui du nouveau par /me.
-    await saveSettings(deps.store, { token, account: null, signedIn: false });
-    // Comme à « Se connecter » : un refus noté valait pour l'ancien jeton, et une panne du serveur ne le lève pas.
-    await saveStatus(deps.store, { connection: 'unknown' });
+    // Le compte affiché était celui de l'ancien jeton ; l'arrière-plan relit celui du nouveau par /me. Comme à « Se
+    // connecter », le refus noté pour l'ancien jeton est effacé avec lui.
+    await saveToken(deps.store, { token, account: null, signedIn: false });
     if (
       previous.signedIn &&
       previous.token !== null &&

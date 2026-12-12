@@ -10,10 +10,12 @@ import {
   type KeyValueStore,
   loadSettings,
   loadStatus,
+  SETTINGS_KEY,
+  STATUS_KEY,
   saveSettings,
   saveStatus,
 } from './settings';
-import { signOut } from './sign-in';
+import { savePastedToken, signOut } from './sign-in';
 
 // Jetons inventés. A a deux jetons, B est du même espace ; un jeton absent de PROFILES est refusé (401).
 const TOKEN_A = 'leon_jeton-invente-a';
@@ -240,6 +242,19 @@ describe('le compte et l’état', () => {
     expect((await loadStatus(store)).connection).toBe('connected');
   });
 
+  // Le tampon d'un autre jeton attend que /me dise à qui il est : cette panne-là ne lève pas un refus non plus.
+  it('tampon d’un autre jeton à trancher, /me en panne : ne lève pas un refus', async () => {
+    const store = createMemoryStore();
+    await connect(store, TOKEN_A);
+    await send(store);
+    await capture(store, 'a1');
+    expect(await send(store, 503)).toEqual([]);
+    await connect(store, TOKEN_B);
+    await saveStatus(store, { connection: 'unauthorized' });
+    expect(await send(store, 202, 'down')).toEqual([]);
+    expect(await loadStatus(store)).toMatchObject({ connection: 'unauthorized', pending: 1 });
+  });
+
   it('sans refus avant, une panne est notée « injoignable »', async () => {
     const store = createMemoryStore();
     await connect(store, TOKEN_A);
@@ -283,6 +298,56 @@ describe('le compte et l’état', () => {
     await flush(store);
     expect(signedIn).toBe(true);
     expect((await loadStatus(store)).connection).toBe('unknown');
+  });
+});
+
+// La page d'options enregistre un autre jeton pendant que l'arrière-plan envoie : le refus noté ne vaut que pour le
+// jeton que Leon a refusé. Le magasin de la page lance l'envoi de l'arrière-plan au moment voulu, puis tarde un peu.
+describe('un autre jeton est enregistré pendant un envoi', () => {
+  const tarde = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const paste = (store: KeyValueStore, token: string) =>
+    savePastedToken({ store, revoke: async () => new Response(null, { status: 204 }) }, token);
+
+  it('le refus de l’ancien jeton ne passe pas au nouveau, même serveur en panne', async () => {
+    const memory = createMemoryStore();
+    await connect(memory, TOKEN_A, false);
+    await saveStatus(memory, { connection: 'unauthorized' });
+    server.me = 'down';
+    let sending: Promise<void> | undefined;
+    const page: KeyValueStore = {
+      get: (key) => memory.get(key),
+      set: async (key, value) => {
+        // L'envoi part avec le nouveau jeton juste avant que la page remette l'état à « inconnu ».
+        if (key === STATUS_KEY && sending === undefined) {
+          sending = flush(memory);
+          await tarde();
+        }
+        await memory.set(key, value);
+      },
+    };
+    expect(await paste(page, TOKEN_B)).toBe('saved');
+    await sending;
+    expect((await loadStatus(memory)).connection).toBe('unreachable');
+  });
+
+  it('le refus du nouveau jeton n’est pas effacé par la remise à « inconnu »', async () => {
+    const memory = createMemoryStore();
+    await connect(memory, TOKEN_A, false);
+    let sending: Promise<void> | undefined;
+    const page: KeyValueStore = {
+      get: (key) => memory.get(key),
+      set: async (key, value) => {
+        await memory.set(key, value);
+        // L'envoi part dès que le nouveau jeton est écrit, et Leon le refuse avant la suite de la page.
+        if (key === SETTINGS_KEY && sending === undefined) {
+          sending = flush(memory);
+          await tarde();
+        }
+      },
+    };
+    expect(await paste(page, 'leon_jeton-invente-refuse')).toBe('saved');
+    await sending;
+    expect((await loadStatus(memory)).connection).toBe('unauthorized');
   });
 });
 

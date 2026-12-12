@@ -4,6 +4,7 @@ import {
   type CaptureStatus,
   CONSENT_VERSION,
   canCapture,
+  captureAllowed,
   hasConsent,
   loadSettings,
   loadStatus,
@@ -11,8 +12,10 @@ import {
   rejectionToShow,
   SETTINGS_KEY,
   type Settings,
+  STATUS_KEY,
   saveSettings,
   saveStatus,
+  saveToken,
 } from './settings';
 
 const CONSENTED: Settings = {
@@ -174,6 +177,63 @@ describe('saveStatus', () => {
       saveStatus(store, { pending: 3 }),
     ]);
     expect(await loadStatus(store)).toMatchObject({ connection: 'connected', pending: 3 });
+  });
+
+  // L'arrière-plan décide sur l'état qu'il relit (flush.ts) : lu avant le verrou, il a pu être remplacé.
+  it('calcule l’écriture sur l’état relu sous le verrou', async () => {
+    const store = createMemoryStore();
+    const oneMore = (previous: CaptureStatus) => ({ pending: previous.pending + 1 });
+    await Promise.all([saveStatus(store, oneMore), saveStatus(store, oneMore)]);
+    expect((await loadStatus(store)).pending).toBe(2);
+  });
+
+  // Sans cela, plus rien ne réécrirait l'état, et la lecture des pages, qu'un état illisible coupe, ne reprendrait pas.
+  it('repart des défauts quand l’état enregistré est hors schéma', async () => {
+    const store = createMemoryStore();
+    await store.set(STATUS_KEY, { connection: 'valeur-d-une-autre-version', pending: 4 });
+    await expect(loadStatus(store)).rejects.toThrow();
+    await saveStatus(store, { pending: 1 });
+    expect(await loadStatus(store)).toEqual({
+      lastCaptureAt: {},
+      lastRejection: {},
+      connection: 'unknown',
+      pending: 1,
+    });
+  });
+});
+
+describe('saveToken', () => {
+  it('écrit le jeton et remet la connexion à « inconnu », sans toucher au reste', async () => {
+    const store = createMemoryStore();
+    await saveSettings(store, { ...CONFIGURED, paused: true });
+    await saveStatus(store, { connection: 'unauthorized', pending: 2 });
+    await saveToken(store, { token: 'leon_autre-jeton-invente', account: null, signedIn: false });
+    expect(await loadSettings(store)).toMatchObject({
+      token: 'leon_autre-jeton-invente',
+      paused: true,
+    });
+    expect(await loadStatus(store)).toMatchObject({ connection: 'unknown', pending: 2 });
+  });
+
+  it('repart des défauts quand l’état enregistré est hors schéma', async () => {
+    const store = createMemoryStore();
+    await store.set(STATUS_KEY, { connection: 'valeur-d-une-autre-version' });
+    await saveToken(store, { token: 'leon_autre-jeton-invente', account: null, signedIn: false });
+    expect((await loadStatus(store)).connection).toBe('unknown');
+  });
+});
+
+describe('captureAllowed', () => {
+  it('suit les réglages, et devient faux tant que Leon refuse le jeton', async () => {
+    const store = createMemoryStore();
+    await saveSettings(store, CONFIGURED);
+    expect(await captureAllowed(store, 'chatgpt')).toBe(true);
+    await saveStatus(store, { connection: 'unauthorized' });
+    expect(await captureAllowed(store, 'chatgpt')).toBe(false);
+    await saveStatus(store, { connection: 'unreachable' });
+    expect(await captureAllowed(store, 'chatgpt')).toBe(true);
+    await saveSettings(store, { paused: true });
+    expect(await captureAllowed(store, 'chatgpt')).toBe(false);
   });
 });
 

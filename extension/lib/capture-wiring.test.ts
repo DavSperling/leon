@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { CAPTURE_MESSAGE_SOURCE } from './exchange';
 import { createMemoryStore } from './memory-store';
-import { CONSENT_VERSION, type Settings, saveSettings, saveStatus } from './settings';
+import { CONSENT_VERSION, type Settings, STATUS_KEY, saveSettings, saveStatus } from './settings';
 
 // Les deux scripts de contenu tels quels, sur une même fenêtre : le script de la page (monde MAIN) et le script isolé.
 // Rien d'autre que la forme des messages qu'ils se postent ne les relie : ce test la tient des deux côtés.
@@ -52,12 +52,20 @@ async function load(
   // Leon a refusé le jeton (« Disconnect » dans ses Réglages) : l'arrière-plan l'a noté.
   if (refused) await saveStatus(store, { connection: 'unauthorized' });
   const sendMessage = vi.fn(async (_message: unknown) => {});
+  // L'écouteur que le script isolé pose sur le stockage : le navigateur l'appelle à chaque écriture.
+  let onChanged = (_changes: Record<string, unknown>, _area: string) => {};
   vi.doMock('#imports', () => ({
     defineContentScript: (definition: unknown) => definition,
     browser: {
       // Plus de runtime.id dans un script resté dans la page après le retrait ou le rechargement de l'extension.
       runtime: { id: extensionGone ? undefined : 'id-de-l-extension', sendMessage },
-      storage: { onChanged: { addListener: () => {} } },
+      storage: {
+        onChanged: {
+          addListener: (listener: typeof onChanged) => {
+            onChanged = listener;
+          },
+        },
+      },
     },
   }));
   vi.doMock('./browser-store', () => ({ browserStore: store }));
@@ -77,7 +85,8 @@ async function load(
         body: fixture('chatgpt-reel-request.json'),
       })
       .then((response) => response.text());
-  return { posted, sendMessage, chat };
+  const stored = (key: string) => onChanged({ [key]: {} }, 'local');
+  return { posted, sendMessage, chat, store, stored };
 }
 
 afterEach(() => {
@@ -138,5 +147,20 @@ describe('les deux scripts de contenu ensemble', () => {
       { source: CAPTURE_MESSAGE_SOURCE, capture: false },
     ]);
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('« Disconnect » pendant qu’un onglet capte : l’échange suivant n’est plus lu', async () => {
+    const { chat, posted, sendMessage, store, stored } = await load(['page', 'isolated']);
+    await chat();
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledOnce());
+    // L'arrière-plan note le refus de Leon, et le navigateur prévient le script isolé.
+    await saveStatus(store, { connection: 'unauthorized' });
+    stored(STATUS_KEY);
+    await settle();
+    await chat();
+    await settle();
+    expect(posted.filter((message) => 'exchange' in message)).toHaveLength(1);
+    expect(posted.at(-1)).toEqual({ source: CAPTURE_MESSAGE_SOURCE, capture: false });
+    expect(sendMessage).toHaveBeenCalledOnce();
   });
 });
